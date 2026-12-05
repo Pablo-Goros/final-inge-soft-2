@@ -1,33 +1,36 @@
-# Course Wiki Template
+# Informe final de Ingeniería del Software II
 
-A local workspace for organizing course material into a traceable,
-concept-oriented wiki and study environment.
+Este repositorio reúne el informe del equipo, sus decisiones de diseño y el
+material de referencia para fundamentarlas.
 
-To use the template for a course, configure `course.yaml` and `study.yaml`, then
-add course material under `sources/inbox`. The repository skills support the main
-workflows:
+- [Índice del informe](tp/indice.md). Orden de lectura y enlace a la consigna.
+- [Reglas de diseño y redacción](tp/AGENTS.md). Criterios para tomar decisiones
+  y mantener el informe coherente entre colaboradores.
+- [Wiki](wiki/indice.md). Conceptos de arquitectura con referencias a fuentes
+  teóricas.
+- [Catálogo](fuentes/catalogo.yaml). Material teórico y precedentes de otros
+  finales.
 
-- `ingest-material` catalogs sources, creates searchable extracts, and builds
-  the course wiki from teaching material.
-- `study-plan` and `study-block` create learning maps of single-concept blocks and
-  teach one concept per loop: presentation, learner questions or answers, then
-  feedback.
-- `assignment-plan` and `assignment-step` plan and carry out practical
-  assignment work.
-- `audit-wiki` reviews the wiki's structure and content.
+Cada integrante puede trabajar en una sección de `tp/informe/`. Las decisiones
+que afectan varias secciones se registran en `tp/decisiones/` y se enlazan desde
+el informe. Las figuras (Graficos) se guardan en `tp/recursos/`.
 
-Practical assignments are kept separately from teaching sources and the
-compiled wiki. They can provide optional examples while studying or be worked
-through directly.
+## Incorporar material
 
-Install the script dependencies with:
+Dejá material teórico pendiente en `fuentes/teoria-pendiente/` y ejemplos de
+finales anteriores en `fuentes/practica-pendiente/`. La
+[skill de ingesta](.agents/skills/incorporar-material/SKILL.md) incorpora los
+originales y sus extractos a la carpeta procesada correspondiente. Los
+extractos en Markdown facilitan la búsqueda. Para diagramas y otros detalles
+visuales, se consulta el original.
+
+## Verificar el repositorio
+
+Con Python 3.11 o posterior, instalá las dependencias y ejecutá las
+comprobaciones:
 
 ```bash
-python -m pip install -r requirements.txt
+python -m pip install -r dependencias.txt
+python herramientas/validar_repo.py
+python -m unittest discover -s pruebas
 ```
-
-Searchable Markdown extraction is built in for PDF, DOCX, and PPTX sources.
-PDF extracts preserve page boundaries; PowerPoint extracts preserve slide
-boundaries. Office extraction includes textual document content, tables, and
-PowerPoint speaker notes, and warns when visual or unsupported content requires
-inspection of the immutable original.

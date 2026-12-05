@@ -1,0 +1,85 @@
+fuentes:
+- id: EXT-001
+  titulo: Apuntes de Ingeniería del Software II, 1Q 2026 (autoría no verificada)
+  tipo: externa
+  ruta: teoria-procesada/originales/final-inge-soft-2-apuntes.docx
+  extracto: teoria-procesada/extractos/EXT-001.md
+- id: PR-001
+  titulo: 'Consigna histórica de final: siete sistemas candidatos'
+  tipo: practica
+  ruta: practica-procesada/originales/final-inge-soft-2-consigna.pdf
+  extracto: practica-procesada/extractos/PR-001.md
+  clase: consigna
+- id: PR-002
+  titulo: 'Consigna histórica de final: seis sistemas candidatos'
+  tipo: practica
+  ruta: practica-procesada/originales/final-inge-soft-2-consigna-2.pdf
+  extracto: practica-procesada/extractos/PR-002.md
+  clase: consigna
+  casos:
+  - campanas-sms
+  - clases-virtuales
+- id: PR-003
+  titulo: 'Informe de final: Sistema de Liquidación de Haberes y RRHH'
+  tipo: practica
+  ruta: practica-procesada/originales/final-inge-soft-2-informe-0.docx
+  extracto: practica-procesada/extractos/PR-003.md
+  clase: informe
+  casos:
+  - liquidacion-de-haberes
+- id: PR-004
+  titulo: 'Informe de final: Clases Virtuales (incluye enunciado)'
+  tipo: practica
+  ruta: practica-procesada/originales/final-inge-soft-2-informe-consigna-1.pdf
+  extracto: practica-procesada/extractos/PR-004.md
+  clase: informe
+  casos:
+  - clases-virtuales
+- id: PR-005
+  titulo: Devolución del informe Clases Virtuales
+  tipo: practica
+  ruta: practica-procesada/originales/final-inge-soft-2-correcciones-1.txt
+  extracto: practica-procesada/extractos/PR-005.md
+  clase: devolucion
+  casos:
+  - clases-virtuales
+- id: PR-006
+  titulo: 'Informe de final: Plataforma de campañas SMS'
+  tipo: practica
+  ruta: practica-procesada/originales/final-inge-soft-2-informe-2.pdf
+  extracto: practica-procesada/extractos/PR-006.md
+  clase: informe
+  casos:
+  - campanas-sms
+- id: PR-007
+  titulo: Devolución del informe Plataforma de campañas SMS
+  tipo: practica
+  ruta: practica-procesada/originales/final-inge-soft-2-correcciones-2.txt
+  extracto: practica-procesada/extractos/PR-007.md
+  clase: devolucion
+  casos:
+  - campanas-sms
+- id: PR-008
+  titulo: 'Consigna histórica de final: febrero de 2021, tercer llamado'
+  tipo: practica
+  ruta: practica-procesada/originales/final-inge-soft-2-consigna-3.pdf
+  extracto: practica-procesada/extractos/PR-008.md
+  clase: consigna
+  casos:
+  - vigilancia-on-line
+- id: PR-009
+  titulo: 'Informe de final: Vigilancia On-Line'
+  tipo: practica
+  ruta: practica-procesada/originales/final-inge-soft-2-informe-3.pdf
+  extracto: practica-procesada/extractos/PR-009.md
+  clase: informe
+  casos:
+  - vigilancia-on-line
+- id: PR-010
+  titulo: Notas y correcciones del informe Vigilancia On-Line
+  tipo: practica
+  ruta: practica-procesada/originales/final-inge-soft-2-correcciones-3.docx
+  extracto: practica-procesada/extractos/PR-010.md
+  clase: devolucion
+  casos:
+  - vigilancia-on-line

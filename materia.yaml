@@ -1,0 +1,16 @@
+version_esquema: 1
+
+materia:
+  nombre: "Ingeniería del Software II"
+  institucion: "Instituto Tecnológico de Buenos Aires"
+  periodo: ""
+  idioma: es
+
+fuentes:
+  prioridad:
+    - oficial
+    - externa
+    - conocimiento_general
+
+citas:
+  por_pagina: true
