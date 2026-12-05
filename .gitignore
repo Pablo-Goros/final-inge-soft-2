@@ -1,0 +1,6 @@
+__pycache__/
+*.py[cod]
+/study_*.md
+/tmp/*
+!/tmp/.gitkeep
+/study/
