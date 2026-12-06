@@ -6,142 +6,304 @@
 
 La consigna pide videollamadas en alta definición entre profesionales y
 pacientes, con "cero fluctuación en las transmisiones de video", "protección
-absoluta del tráfico contra intercepciones" y operación continua ante fallas,
-también en zonas remotas (PR-001, p. 2). Durante la consulta, el médico además
-visualiza estudios, receta y registra en la historia clínica sin interrumpir la
-transmisión.
+absoluta del tráfico contra intercepciones" y "operación continua
+ininterrumpida ante cualquier eventualidad o fallas en zonas remotas"
+(PR-001, p. 2). Durante la consulta el médico también ve estudios, receta y
+registra en la historia clínica sin interrumpir la transmisión.
 
-En toda videollamada existe un **servidor de señalización** que pone en
-contacto a los participantes: intercambia la descripción de la sesión (códecs,
-claves de cifrado) y las direcciones de red. Por ese servidor no pasa video,
-solo mensajes de control. La decisión es **por dónde viaja el audio y el
-video** una vez establecida la sesión:
-
-- **Directo entre participantes:** menor latencia y casi sin costo de
-  infraestructura, pero sin control centralizado (sin grabación del lado del
-  servidor, sin medición de calidad, sin adaptación por participante) y sin
-  escala más allá de 3 o 4 personas.
-- **A través de un servidor:** más costo de ancho de banda y algo más de
-  latencia, a cambio de control: grabación, adaptación de calidad, métricas y
-  escala.
-
-Además, algunas redes (firewalls corporativos, NAT estrictos) bloquean la
-conexión directa, así que hace falta un respaldo.
+En toda videollamada WebRTC un **servidor de señalización** intercambia la
+descripción de la sesión y las direcciones de red. Por ese servidor no pasa
+video. Esta decisión define **por dónde viajan el audio y el video** una vez
+establecida la sesión, qué servidor de medios open source se usa y qué
+propiedad de confidencialidad debe cumplir ese camino.
 
 ### Restricciones
 
 - **Solo IaaS:** si se usa nube pública, los servicios gestionados o
-  privativos del proveedor implican reprobación automática (PR-001, p. 1). Los
-  proveedores de video como servicio (Twilio, Vonage, Agora) quedan
-  descartados: el servidor de medios y el TURN deben desplegarse sobre
-  infraestructura propia o IaaS.
-- **Antecedente:** la devolución de Clases Virtuales (PR-005) señala como
-  falta no detallar la implementación de los servidores TURN ("coturn o
-  similares, o consideraciones para una implementación in-house").
+  privativos del proveedor implican reprobación automática (PR-001, p. 1).
+  Quedan descartados Twilio, Vonage y Agora, LiveKit Cloud, los TURN
+  gestionados y cualquier balanceador de medios del proveedor. El servidor de
+  medios y el TURN se despliegan sobre VMs propias.
+- **Antecedentes:** el informe de Clases Virtuales eligió mediasoup como SFU
+  (PR-004, p. 14) y su SFU descifraba SRTP salto a salto (PR-004, p. 13). La
+  devolución no objetó el SFU, pero sí que no se detallara la implementación
+  de los TURN ("coturn o similares") y que no se documentara de punta a punta
+  el balanceo del SFU con estado (PR-005). Lo primero se resuelve acá; lo
+  segundo, en [asignación de servidores de medios](asignacion-de-servidores-de-medios.md).
 
 ### Supuestos y preguntas abiertas
 
-- Las consultas son mayormente 1 a 1 (médico y paciente), con terceros
-  ocasionales (intérprete, especialista o familiar). Es un supuesto a validar.
-- Los umbrales de "cero fluctuación" están pendientes de definir (ver las
-  preguntas abiertas en [la consigna](../consigna.md)).
+- **Carga (supuesto):** las consultas son mayormente 1 a 1 (médico y
+  paciente), con un tercero ocasional (intérprete, especialista o familiar).
+- **Umbrales de "cero fluctuación" (supuestos).** La consigna no da números
+  (ver las preguntas abiertas en [la consigna](../consigna.md)). Se proponen:
+  - latencia boca a oído < 150 ms en un sentido (recomendación ITU-T G.114,
+    conocimiento general);
+  - jitter visto por el receptor < 30 ms;
+  - ningún congelamiento de video > 500 ms por consulta en condiciones
+    nominales;
+  - en red degradada, el video baja de calidad o se suspende antes de que se
+    corte el audio.
+- **Pregunta abierta para el equipo:** ¿se admite alguna excepción para
+  clientes sin soporte de cifrado por cuadro? El debate propone que no:
+  la compatibilidad se controla antes de la llamada (ver Consecuencias).
 
 ## Alternativas
 
 El fundamento técnico de esta sección es conocimiento general sobre WebRTC, no
 material de la materia.
 
-### 1. P2P (conexión directa)
+### A. P2P puro (solo STUN)
 
-```
-PC A ═════════ video ═════════ PC B
-   ╲                          ╱
-    └── señalización (solo texto) ──┘
-```
+- **Ventajas:** el camino más corto; DTLS-SRTP de punta a punta sin servidor
+  que descifre; sin costo de ancho de banda en servidores.
+- **Desventajas:** falla detrás de NAT simétricos o redes que bloquean UDP,
+  lo que incumple la continuidad; expone la IP del paciente al médico y
+  viceversa (candidatos ICE, dato personal); malla limitada a 3 o 4
+  participantes. **Descartada.**
 
-- El video viaja directo entre los dos equipos. Con STUN, cada uno descubre su
-  IP pública; es el caso más común en redes hogareñas.
-- **Ventajas:** mínima latencia; sin costo de ancho de banda en servidores.
-- **Desventajas:** sin grabación del lado del servidor, sin métricas
-  centralizadas ni adaptación por receptor; no escala a más de 3 o 4
-  participantes; no funciona detrás de NAT estrictos sin un relay.
+### B. P2P con relay TURN propio (coturn)
 
-### 2. P2P con relay (TURN)
+- **Ventajas:** conserva el cifrado de punta a punta (coturn reenvía bytes
+  cifrados); con `iceTransportPolicy: relay` también oculta las IP; atraviesa
+  firewalls por TLS/443; sin servidor de medios con estado en el camino.
+- **Desventajas:**
+  - Las retransmisiones (NACK/RTX) cuestan un RTT completo de punta a punta.
+    Con un paciente rural de RTT alto, el paquete llega tarde al buffer de
+    jitter y se ve como congelamiento.
+  - Sin adaptación por receptor: con un tercero, el emisor sube una copia
+    por participante y su enlace de subida degrada a todos.
+  - Las métricas dependen de lo que reporten los clientes (`getStats`), así
+    que no hay medición del lado servidor para verificar el umbral.
+  - Sumar un tercero obliga a cambiar de topología durante la consulta.
 
-```
-PC A ══ video ══> [TURN] ══ video ══> PC B
-```
+### C. SFU siempre + coturn de respaldo, solo DTLS-SRTP salto a salto
 
-- Se usa cuando la red bloquea la conexión directa.
-- El video pasa por el servidor, pero cifrado de punta a punta: el TURN solo
-  reenvía bytes y no puede ver el contenido.
-- Suele hacer falta en aproximadamente el 10–20 % de las llamadas, según la
-  red (estimación general, no medida).
-- **Ventajas:** atraviesa casi cualquier firewall (puede ir por TLS en el
-  puerto 443); preserva el cifrado de punta a punta.
-- **Desventajas:** más latencia y ancho de banda; no aporta control sobre la
-  calidad.
+- **Ventajas:**
+  - Un solo camino de medios que operar, medir y probar.
+  - Adaptación por receptor con simulcast/SVC y bajada a solo audio.
+  - NACK/RTX y PLI en el tramo corto, si el SFU está cerca del paciente.
+  - Medición central de pérdida, jitter y bitrate por participante.
+  - Las IP de los participantes quedan ocultas, y un tercero se suma sin
+    cambiar de topología.
+- **Desventajas:** el SFU termina DTLS-SRTP, así que **el medio queda en
+  claro en la memoria de una VM**. Un SFU comprometido o un acceso al
+  hipervisor de la IaaS permitiría interceptar la consulta, lo que no cumple
+  "protección absoluta". Además agrega un salto, un componente con estado y
+  costo de ancho de banda en todas las llamadas.
 
-### 3. Servidor de medios (SFU)
+### D. SFU siempre + coturn, con un SFU que no inspecciona la carga útil y es compatible con cifrado por cuadro
 
-```
-PC A ══ video ══> [SFU] ══ video ══> PC B
-```
+- El cliente cifra cada cuadro codificado antes de empaquetarlo (por
+  ejemplo SFrame o Encoded Transforms). El SFU sigue leyendo los encabezados
+  RTP, RTCP y la información de capas, pero no el contenido. DTLS-SRTP salto
+  a salto se mantiene como segunda capa.
+- **Ventajas:** conserva todas las de C y cierra su hueco. Ni el SFU ni la
+  IaaS ven el contenido, lo que también permite ubicar SFU en IaaS o en el
+  borde regional sin exponer el medio. Un ICE restart contra otro SFU no
+  exige volver a negociar claves, porque las claves viven en los clientes.
+- **Desventajas:**
+  - Excluye las funciones de servidor que necesitan el contenido: MCU,
+    transcodificación, composición y grabación en servidor sin claves.
+  - Exige clientes compatibles (navegadores recientes con
+    `RTCRtpScriptTransform` o insertable streams, apps nativas con
+    `FrameEncryptor` de libwebrtc; versiones a verificar).
+  - El cambio de capa con SVC (VP9/AV1) exige que la información de capa
+    siga legible, por ejemplo con la extensión *Dependency Descriptor*. Hay
+    que verificarlo con mediasoup.
+  - Rotar claves no fuerza un cuadro clave gracias al KID de SFrame, salvo
+    para el participante que entra (corrección de la
+    [protección del tráfico](proteccion-del-trafico.md)).
 
-- El video **siempre** pasa por el servidor.
-- El SFU lee encabezados, elige qué calidad enviar a cada receptor
-  (simulcast/SVC), retransmite paquetes perdidos, mide la calidad y puede
-  grabar.
-- **Ventajas:** adaptación de calidad por participante; métricas; grabación;
-  escala; facilita sumar terceros a la consulta.
-- **Desventajas:** más costo de infraestructura; latencia levemente mayor; el
-  SFU descifra la capa de transporte (SRTP), así que para que el servidor no
-  vea el contenido hace falta cifrado adicional de punta a punta (insertable
-  streams / SFrame).
+### E. Híbrido P2P → SFU
 
-### Referencia de mercado (conocimiento general)
+- **Ventajas:** la latencia y el costo de P2P en el caso común; pasa a SFU
+  cuando entra un tercero o cuando cae la calidad.
+- **Desventajas:**
+  - Son dos caminos de medios y dos modelos de cifrado que operar, auditar
+    y verificar.
+  - La conmutación renegocia la sesión y corta de cientos de ms a segundos,
+    justo cuando la calidad ya es mala, lo que va contra "sin interrumpir la
+    transmisión".
+  - El E2EE "gratis" del tramo P2P desaparece al pasar a SFU, así que la
+    seguridad igual tiene que cubrir el caso SFU.
+  - Es mucha complejidad para ahorrar centavos por consulta. **Descartada.**
 
-- Twilio ofrece salas P2P y salas con SFU, y recomienda SFU.
-- Vonage ofrece modo *relayed* (P2P) y modo *routed* (SFU).
-- Agora envía siempre el video por su propia red de servidores.
-- En telemedicina y educación online predomina el SFU. El antecedente de
-  Clases Virtuales (PR-004) usó SFU con mediasoup.
+### F. MCU (mezcla en servidor)
+
+Decodifica y recodifica, lo que suma latencia y CPU por sala y es
+incompatible con el cifrado por cuadro. **Descartada.**
+
+### Servidor de medios (SFU) open source, autoalojado
+
+| | mediasoup | LiveKit OSS | Janus | Jitsi Videobridge |
+|---|---|---|---|---|
+| Forma | Librería (Node.js o Rust) con *workers* en C++ | Servidor en Go (Pion) | Servidor en C con plugins | Java + Jicofo + Prosody (XMPP) |
+| Licencia (verificar) | ISC | Apache 2.0 | GPLv3 | Apache 2.0 |
+| Señalización y salas | Propias | Incluidas, con SDK | API del plugin | XMPP/Jicofo |
+| Multinodo | `PipeTransport` + orquestación propia | Ruteo con Redis propio | Sin clustering nativo | Octo / relays |
+| Cifrado por cuadro | No toca la carga útil | SDK con E2EE incorporado | Soportado en VideoRoom | Vía Jitsi Meet |
+| Superficie a operar | Mínima, pero con código propio | Servidor + Redis (+ egress) | Plugins amplios | Varios componentes |
+
+- **mediasoup:** tiene la mayor eficiencia por núcleo y la menor superficie
+  de ataque, con control total para el failover (decidir el SFU de cada
+  sala, ICE restart y SFU de reserva) y para la cascada entre regiones. El
+  costo es escribir la señalización y la orquestación.
+- **LiveKit OSS:** es el que menos código propio exige, pero su modelo de
+  ruteo fijaría de antemano la asignación de medios y el balanceo de la
+  señalización. Solo es válido **autoalojado, nunca LiveKit Cloud**.
+- **Janus:** no tiene clustering nativo, sus plugins amplían la superficie y
+  tiene antecedentes de CVE de memoria en C (conocimiento general).
+- **Jitsi Videobridge:** el stack completo agrega demasiados componentes
+  para consultas 1 a 1.
 
 ## Elección
 
-_Pendiente de decisión del equipo._ Recomendación: **SFU propio sobre IaaS
-(por ejemplo, mediasoup), con TURN propio (coturn) como respaldo** para redes
-que bloqueen UDP.
+**Recomendada por el debate: D. SFU propio con mediasoup sobre VMs, ubicado
+en el borde regional. El SFU no inspecciona la carga útil y la topología
+exige compatibilidad con cifrado por cuadro, sobre DTLS-SRTP salto a salto.
+coturn propio endurecido queda como respaldo.** Segunda opción: LiveKit OSS
+autoalojado. Si se adopta, las decisiones de asignación y de balanceo deben
+adoptar explícitamente su modelo de ruteo.
+
+Así se resolvieron las objeciones del debate:
+
+- **SFU o P2P.** El arquitecto de rendimiento sostuvo que la fluctuación se
+  decide en el último tramo del paciente remoto, y que solo un SFU cercano
+  adapta por receptor, recupera pérdidas en el tramo corto y mide el SLO del
+  lado servidor. El arquitecto de seguridad concedió y reconoció que el
+  cifrado por cuadro no impide esa medición.
+- **Confidencialidad frente al propio SFU.** El arquitecto de seguridad
+  objetó que C deja el medio en claro en una VM de IaaS. Se resolvió con D,
+  que divide el tema así:
+  - **acá** se fija la **propiedad**: un SFU que no ve el contenido y que
+    lee las capas por encabezados;
+  - en [protección del tráfico](proteccion-del-trafico.md) se decide el
+    **mecanismo**: SFrame u otro, distribución y rotación de claves (por
+    ejemplo MLS), protección contra la sustitución de claves por la
+    señalización, política para clientes sin soporte y alcance de la
+    grabación.
+- **Cláusula de reapertura.** Si la decisión de protección del tráfico
+  concluye que el cifrado por cuadro no es viable en los clientes objetivo y
+  aun así se exige que ninguna infraestructura vea el medio, esta decisión se
+  reabre hacia B (P2P forzado por TURN) para las consultas 1 a 1.
+- **Clientes sin soporte.** Ninguno de los dos acepta pasar en silencio a
+  una llamada sin cifrado por cuadro. La compatibilidad se controla antes de
+  la consulta, y cualquier excepción queda como pregunta abierta del equipo.
+- **Híbrido.** Se descartó por unanimidad por la conmutación en caliente y
+  los dos modelos de cifrado.
 
 ## Justificación
 
-- **Cero fluctuación:** el SFU permite adaptar la calidad por receptor y
-  recuperar paquetes perdidos; el P2P depende solo de los dos extremos.
-- **Zonas remotas:** con simulcast/SVC, un paciente con mala conectividad
-  recibe una capa más baja sin degradar al médico, y el sistema puede pasar a
-  solo audio. TURN cubre las redes restrictivas.
-- **Protección del tráfico:** DTLS-SRTP cifra el transporte. Si se exige que
-  el servidor tampoco pueda ver el contenido, se agrega cifrado de punta a
-  punta sobre el SFU.
-- **Restricción IaaS:** mediasoup y coturn son open source y se despliegan en
-  máquinas propias.
+- **Cero fluctuación:** un único camino de medios, con simulcast/SVC por
+  receptor, NACK/RTX cerca del paciente y prioridad del audio sobre el video.
+  El SFU mide el SLO del lado servidor por RTCP y encabezados aun con el
+  contenido cifrado.
+- **Zonas remotas:** el paciente con mala conectividad recibe una capa más
+  baja, o solo audio, sin degradar al médico. El SFU acepta ICE por UDP y por
+  TCP, y coturn cubre las redes que solo permiten TLS/443. La adaptación se
+  detalla en [adaptación a conectividad limitada](adaptacion-a-conectividad-limitada.md).
+- **Protección del tráfico:** DTLS-SRTP en cada salto, más cifrado por cuadro
+  que ni el SFU ni el operador de la IaaS pueden leer. Las IP de los
+  participantes no se exponen entre ellos.
+- **Restricción IaaS:** mediasoup y coturn son open source y corren sobre VMs
+  propias. No se usa ningún servicio de medios gestionado.
+- **Costo (supuesto):** 720p a unos 2 Mbps por sentido implica unos 600 MB de
+  egreso del SFU por consulta 1 a 1 de 20 min. Con egreso de IaaS a USD
+  0,05–0,09/GB (precio de lista general, a verificar) son USD 0,03–0,05 por
+  consulta. Es un costo marginal frente al beneficio de control.
 
 ## Consecuencias
 
-- Hay que operar, escalar y balancear servidores SFU con estado. Ver
-  [asignación de servidores de medios](asignacion-de-servidores-de-medios.md).
-- Hay que desplegar y dimensionar TURN propio (coturn) en varias regiones.
-- Mayor costo de ancho de banda que con P2P puro.
-- Si se suma cifrado de punta a punta, la grabación del lado del servidor
-  deja de ser posible sin las claves. Es un trade-off a resolver con los
-  requisitos regulatorios.
+- Hay que operar servidores SFU con estado. El flujo completo de asignación,
+  failover y cascada se documenta en
+  [asignación de servidores de medios](asignacion-de-servidores-de-medios.md),
+  y la ubicación de los sitios en
+  [plataforma de infraestructura](plataforma-de-infraestructura.md).
+- La señalización, la gestión de salas y la orquestación de mediasoup son
+  código propio.
+- coturn se despliega en varias instancias por región, con UDP 3478, TCP y
+  TLS 443. Se endurece así:
+  - credenciales efímeras (TURN REST con HMAC y TTL corto);
+  - `denied-peer-ip` para loopback, rangos privados y 169.254.169.254;
+  - sin relay a destinos que no sean SFU o clientes de la sala.
+- El sistema no tiene modo sin cifrado por cuadro. Una prueba previa a la
+  llamada bloquea los navegadores o apps no soportados y pide actualizarlos.
+- No hay funciones de servidor que lean el medio: ni MCU, ni
+  transcodificación, ni grabación sin claves. El alcance de la grabación se
+  decide en [protección del tráfico](proteccion-del-trafico.md) y en la
+  historia clínica.
+- **Conflicto con la decisión 10:** un *gateway* SIP/PSTN para zonas sin
+  datos ([adaptación a conectividad limitada](adaptacion-a-conectividad-limitada.md))
+  no admite cifrado por cuadro, porque necesita el audio en claro y la red
+  telefónica no cifra. Esa decisión debe tratarlo como excepción explícita y
+  aceptada, o descartar el *gateway*.
+- Las IP, los horarios y la duración siguen siendo metadatos visibles para la
+  plataforma. Su tratamiento corresponde a la protección del tráfico y a la
+  plataforma de infraestructura.
+
+### Modos de falla
+
+| Falla | Efecto | Respuesta esperada |
+|---|---|---|
+| Cae un *worker* de mediasoup | Se cortan las salas de ese núcleo | Se reinicia el *worker* y los clientes hacen ICE restart. Medios recuperados en < 2 s (supuesto) |
+| Cae una VM SFU | Se cortan sus salas | La señalización reasigna a otro SFU y los clientes reconectan sin renegociar claves. Medios en < 3 s (supuesto) |
+| Cae una región | Se cortan las salas de esa región | Reconexión a un SFU de otra región (despliegue geográfico) |
+| Red del paciente con pérdida o jitter | Riesgo de congelamientos | Baja de capa simulcast/SVC, prioridad del audio, NACK/RTX en el tramo corto |
+| UDP bloqueado | No hay medios por UDP | ICE-TCP directo al SFU; si no, TURN/TLS 443 (TCP agrega bloqueo de cabecera) |
+| Cae un coturn | Afecta solo a los clientes en relay | Varias instancias por región; el cliente usa otra |
+| Cliente sin cifrado por cuadro | Se pondría en riesgo la confidencialidad | Bloqueado en la prueba previa; nunca se conecta sin cifrar |
 
 ## Verificación
 
-- Pruebas con emulación de red (pérdida, jitter, ancho de banda limitado; por
-  ejemplo `tc netem`) que midan jitter, pérdida y congelamientos de video
-  frente a los umbrales que se definan.
-- Pruebas desde redes que bloqueen UDP para confirmar el respaldo por TURN/TLS
-  en el puerto 443.
-- Revisión de que ningún componente intermedio vea medios en claro (si se
-  adopta cifrado de punta a punta).
+- **Red emulada (`tc netem`)** entre paciente y SFU, con pérdida de 1–5 %,
+  jitter de 30–100 ms y ancho de banda de 1 Mbps, y con cifrado por cuadro
+  activo. Se mide contra los umbrales supuestos: jitter < 30 ms, ningún
+  congelamiento > 500 ms en condiciones nominales y bajada a solo audio sin
+  cortar el audio.
+- **Cambio de capa y solo audio con cifrado:** el SFU conmuta las capas
+  simulcast/SVC y baja a solo audio igual que sin cifrado, en cada navegador
+  y app soportados. Se verifica que la extensión *Dependency Descriptor* se
+  lea en mediasoup. El sobrecosto de latencia por cuadro debe ser < 5 ms
+  (supuesto).
+- **Confidencialidad:** el volcado de memoria y la captura en la VM del SFU y
+  en coturn no deben contener ningún cuadro decodificable.
+- **Pentest de coturn:** se rechaza el relay a 127.0.0.1, 10/8 y
+  169.254.169.254, y también las credenciales vencidas.
+- **Failover:** se mata un *worker* y una VM SFU con llamadas activas, y los
+  medios deben recuperarse en < 2 s y < 3 s respectivamente (supuestos).
+- **Redes restrictivas:** un cliente que solo puede usar el puerto 443 debe
+  establecer la llamada por ICE-TCP o TURN/TLS.
+- **Clientes no soportados:** se bloquean en la prueba previa.
+- **Dimensionamiento:** consultas 1 a 1 por núcleo hasta el 70 % de CPU
+  (supuesto) en cada VM SFU.
+
+## Votación del equipo
+
+Cada integrante indica qué alternativa prefiere (por su letra o nombre en la
+sección Alternativas, o "la recomendada por el debate") y la justifica en
+pocas líneas.
+
+### Lucas
+
+**Voto:**
+
+**Justificación:**
+
+### Mateo
+
+**Voto:**
+
+**Justificación:**
+
+### Manu
+
+**Voto:**
+
+**Justificación:**
+
+### Pablo
+
+**Voto:**
+
+**Justificación:**

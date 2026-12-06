@@ -4,120 +4,281 @@
 
 ## Contexto
 
-Con la [topología SFU](topologia-de-transmision-de-video.md), cada consulta
-vive en la memoria de un servidor de medios: los SFU son, por definición,
-servidores con estado. Hay que decidir cómo se reparten las salas entre los
-SFU y cómo llega el tráfico de cada participante al SFU correcto.
-
-En un balanceo web común, el balanceador reparte cada request a cualquier
-servidor. En video eso no alcanza:
-
-1. **Los participantes de una misma sala tienen que coincidir** en el mismo SFU
-   (o en SFU conectados entre sí).
-2. **El video viaja por UDP en tiempo real.** Un balanceador clásico en el
-   medio agrega latencia, se vuelve cuello de botella y complica el
-   establecimiento de la conexión, porque ICE y DTLS necesitan una IP:puerto
-   estable del servidor.
-
-### Antecedente
-
-La devolución de Clases Virtuales (PR-005) marca como **omisión crítica** no
-documentar el proceso completo de balanceo de los SFU. El equipo proponía que
-una aplicación eligiera la instancia SFU, pero también que el servicio interno
-de Kubernetes enrutara el tráfico hacia los pods, y la devolución señala que
-no queda claro cómo llega el tráfico externo a esa instancia. Esta decisión
-tiene que documentar el flujo de punta a punta.
+Con la [topología](topologia-de-transmision-de-video.md) elegida (SFU
+mediasoup en el borde regional, cifrado por cuadro sobre DTLS-SRTP, coturn de
+respaldo), cada consulta vive en la memoria de un SFU. Hay que decidir quién
+elige el SFU de cada sala, por qué camino de red llega cada paquete, qué pasa
+cuando un SFU cae y cómo se verifica todo esto.
 
 La consigna exige cero fluctuación y operación continua ante fallas, incluso
-en zonas remotas (PR-001, p. 2), y prohíbe servicios gestionados de nube
-pública (PR-001, p. 1).
+en zonas remotas (PR-001, p. 2), y solo IaaS: un balanceador, DNS o IP
+flotante gestionados del proveedor reprueban (PR-001, p. 1). PR-005 calificó
+de **omisión crítica** no documentar el balanceo completo de un SFU con
+estado: era ambiguo si la aplicación elegía la instancia o si "el servicio
+interno de Kubernetes enruta el tráfico", y el "health status en un Redis con
+TTL" era una pieza suelta. Por eso cada paso del flujo nombra software,
+protocolo y dónde vive el estado.
+
+### Dependencias y conflictos resueltos
+
+- [Plataforma](plataforma-de-infraestructura.md): base en dos colocation y
+  borde provincial, desborde en IaaS; RTT p95 cliente→SFU ≤ 40 ms (nacional)
+  y ≤ 80 ms (desborde); ningún SFU fuera del país sin E2EE. "GeoDNS" y
+  "LB L7" pasan a **PowerDNS** y **HAProxy** propios.
+- [Descomposición](descomposicion-del-sistema.md): señalización y
+  orquestador en Node.js/TypeScript; **el estado pasa de Redis a NATS KV**;
+  claim-check; *leaf nodes* de borde limitados a la cuenta de medios.
+- [Identidad](identidad-y-control-de-acceso.md): la señalización valida el
+  token de consulta. **La API clínica no habla con el orquestador** (la
+  versión anterior sí, cruzando la cuenta clínica hacia la de medios).
+- **Carga (supuesto de la plataforma):** 10.000 consultas simultáneas a
+  ≈ 5 Mbps de egreso cada una, ≈ 50 Gbps en el pico.
 
 ## Alternativas
 
-El fundamento técnico de esta sección es conocimiento general.
+El fundamento técnico es conocimiento general sobre WebRTC, mediasoup y NATS.
 
-### A. Balanceador UDP (capa 4) delante de los SFU
+### A. Balanceador UDP L4 propio (IPVS/LVS) delante de los SFU
 
-- Todos los clientes apuntan a una IP virtual; el balanceador reparte los
-  flujos UDP entre los SFU.
-- **Ventajas:** modelo conocido; los SFU no necesitan IP pública propia.
-- **Desventajas:** no garantiza que los participantes de una sala coincidan
-  en el mismo SFU; es un cuello de botella para tráfico de gigabits; agrega
-  latencia y complica ICE/DTLS. Es la ambigüedad que señaló PR-005.
+- **Ventajas:** una sola IP pública.
+- **Desventajas:** reparte por flujo y no por sala, así que no garantiza que
+  los participantes coincidan; rompe la ligadura de ICE/DTLS a un IP:puerto
+  estable; concentra ≈ 50 Gbps, el DDoS y la falla en una pieza. Es la
+  ambigüedad que marcó PR-005. **Descartada.**
 
-### B. Orquestador asigna SFU por sala + conexión directa
+### B. Orquestador por sala + conexión directa a la IP pública del SFU
 
-- Cada SFU tiene IP pública propia y reporta su carga (CPU, ancho de banda,
-  pistas activas) y su estado de salud varias veces por segundo.
-- Al crear la sala, un orquestador elige el SFU según región, carga y estado
-  de salud, y registra "sala X → SFU 7" en un almacén compartido.
-- La señalización le entrega al cliente la IP del SFU, y el cliente se conecta
-  **directo**, sin balanceador en el camino del video. El balanceo ocurre una
-  vez por sala, no por paquete.
-- **Ventajas:** sin cuello de botella ni latencia extra; todos los de la sala
-  coinciden en el mismo SFU; el flujo es explícito y verificable.
-- **Desventajas:** hay que construir el orquestador; si un SFU cae, la sala
-  se reasigna y los clientes hacen *ICE restart* (corte breve de 1 a 3 s,
-  estimado).
+- **Ventajas:** el balanceo ocurre una vez por sala y nada se interpone
+  entre el cliente y el SFU.
+- **Desventajas:** tal como estaba escrita, no decía cuándo se asigna, con
+  qué criterio de cercanía ni cómo se detecta la caída.
 
-### C. SFU en cascada
+### C. *Rendezvous hashing* sin orquestador
 
-- Igual que B, pero cada participante se conecta al SFU más cercano a él, y
-  los SFU de una misma sala se conectan entre sí.
-- **Ventajas:** menor latencia para participantes lejanos (por ejemplo, un
-  paciente en una zona remota y un especialista en otra provincia); escala a
-  salas grandes.
-- **Desventajas:** más complejidad (sincronizar SFU, enrutar entre regiones);
-  más costo de infraestructura.
+- **Ventajas:** sin componente central.
+- **Desventajas:** ignora carga, RTT y residencia; con vistas distintas los
+  participantes pueden divergir. Sirve **solo como modo degradado**.
+
+### D. Cascada siempre (cada uno a su SFU cercano, unidos por `PipeTransport`)
+
+- **Desventajas:** en 1 a 1 duplica SFU y puntos de falla, y el tramo entre
+  SFU es largo: no baja el RTT total. **Descartada como base.**
+
+### E. B + asignación al admitir según el RTT medido + reserva preasignada + cascada condicional
+
+- **Ventajas:** un solo SFU por sala en el caso típico; la cercanía se mide,
+  no se infiere; el failover no elige destino en plena falla.
+- **Desventajas:** más lógica en el orquestador; la prueba previa suma ≈ 1 s;
+  capacidad ociosa para las reservas.
+
+### Variantes de conmutación
+| Variante | Veredicto |
+|---|---|
+| Reasignación reactiva (se elige el destino al caer el SFU) | Más lenta, porque decide en plena falla |
+| **Reserva preasignada, sin conexión** | **Elegida** |
+| Transporte de reserva precalentado, o audio duplicado hacia la reserva | Duplica el estado DTLS por consulta para cubrir un evento raro. Se reabre si la verificación no logra < 3 s |
 
 ## Elección
 
-_Pendiente de decisión del equipo._ Recomendación: **B**, dejando C como
-evolución si la distribución geográfica de médicos y pacientes lo justifica.
+**Recomendada por el debate: E.** Un orquestador propio es el único escritor
+de la asignación. La señalización se la pide recién cuando el médico admite
+al paciente y elige con el RTT medido. Cada sala tiene un SFU de reserva
+preasignado en otro dominio de falla. La cascada solo se usa por excepción.
+Si el orquestador o el KV fallan, hay un modo degradado por *rendezvous
+hashing*.
+
+Veredictos del debate (R: rendimiento y operación; S: seguridad):
+
+| Tema | Ganó | Resolución |
+|---|---|---|
+| Quién escribe en `salas` | S | **Solo el orquestador.** El permiso de NATS es por sujeto, y si la señalización (lo más expuesto) escribiera, podría redirigir salas ajenas. El failover no necesita escritura, porque la reserva ya está en el KV |
+| Modo degradado | R | *Rendezvous* dentro del orquestador, solo sobre SFU **nacionales**, sin escribir en el KV (condiciones de S) |
+| Latido | R | Cada 500 ms con TTL de 2 s. Con TTL de 3 s la detección sola consumía el umbral de < 3 s de la topología |
+| Atributos de residencia (país, sitio, tipo) | S | Se toman del certificado de la PKI propia, la NKey y el inventario de Terraform. Del latido solo se toman la carga y la salud |
+| Failover pedido por los clientes | R, con condiciones de S | Siempre hacia la reserva. Exige el reporte de ambos clientes, o el de uno corroborado por las estadísticas del SFU. Máximo 2 migraciones cada 5 min por sala (supuesto) |
+| SFU aislado del control pero con medios sanos | R, con condiciones de S | No se migra la sala. El agente cierra localmente las salas vencidas y la expulsión se garantiza rotando las claves de cuadro ([protección del tráfico](proteccion-del-trafico.md)) |
+| Cercanía | R | Sondeo de RTT en la prueba previa en lugar de GeoIP, porque en redes móviles con CGNAT la IP de salida no está en la provincia del paciente. El sondeo va contra el STUN de coturn, ya que el `WebRtcServer` es ICE-lite. Los resultados no se persisten |
+| Cuándo se asigna | R | Al admitir: así hay dos sondeos y un solo SFU, y el paciente sin admitir no recibe ninguna IP de SFU |
+| Cascada | R en el criterio, S en los controles | `PipeTransport` con SRTP dentro de WireGuard, nunca hacia el exterior sin E2EE |
+| KV local en el borde | Acuerdo | No. Habría dos dominios para la misma sala |
+| Endurecimiento | S | `allowed-peer-ip` en coturn por CIDR de los SFU, DNSSEC, keepalived, migración inmediata ante un CVE crítico |
 
 ## Justificación
 
-- Resuelve de forma explícita la omisión señalada en PR-005: queda claro quién
-  elige el SFU, dónde se registra la asignación y por qué camino llega el
-  tráfico.
-- Sin balanceador en el camino del video, no se suma latencia ni un punto
-  único de falla, en línea con el requisito de cero fluctuación.
-- Se implementa con software propio sobre IaaS, sin servicios gestionados.
+- **PR-005:** el flujo nombra quién elige el SFU (el orquestador), dónde
+  queda la decisión (NATS KV `salas`) y por qué camino llega el medio (UDP
+  directo a la IP pública del SFU, sin Service de Kubernetes, VIP ni NAT).
+- **Cero fluctuación:** se minimiza el RTT del paciente, cuyo tramo es el que
+  fluctúa; el failover cuesta detección (≤ 2 s) más ICE restart, sin
+  renegociar las claves de cuadro, que viven en los clientes.
+- **Continuidad:** las consultas en curso no dependen del orquestador ni del
+  KV. Si alguno de los dos cae, las nuevas se asignan igual por el modo
+  degradado (PR-001, p. 2).
+- **Seguridad:** la señalización solo lee y pide; la residencia no depende
+  de lo que declara el nodo; un SFU comprometido ve metadatos, no contenido.
+- **Solo IaaS:** todo es open source sobre VM o bare metal (PR-001, p. 1).
 
 ## Flujo de punta a punta
 
-1. El cliente resuelve el dominio; GeoDNS devuelve la región más cercana.
-2. El cliente pide unirse a la consulta por HTTPS. El LB L7 lo envía a
-   cualquier instancia de la API, que valida el rol (médico o paciente) y
-   emite un token.
-3. La API consulta al orquestador. Si la sala no existe, el orquestador elige
-   un SFU sano y con capacidad en la región, y registra la asignación.
-4. El cliente abre el WebSocket de señalización y recibe la oferta SDP con la
-   IP del SFU asignado y las direcciones TURN de respaldo.
-5. El cliente se conecta por UDP directo al SFU (o por TURN si UDP está
-   bloqueado).
-6. El otro participante repite los pasos y recibe el mismo SFU desde el
-   registro.
+Dónde vive el estado:
+
+NATS KV (JetStream R=3 en los colocation): `salas/<sala_id>` = {principal,
+reserva, época} y `sfu-estado/<sfu_id>` = carga y salud, TTL 2 s. `sala_id`
+es aleatorio y distinto de `consulta_id`; el KV no guarda datos de salud.
+
+0. **Alta del SFU.** El agente Node de cada host SFU publica en
+   `sfu-estado.<su_id>` cada 500 ms, autenticado con mTLS, su certificado y
+   su NKey: CPU por *worker*, egreso, pistas y si drena. Escucha en
+   `WebRtcServer` (un puerto UDP y uno TCP por *worker*, `announcedIp` = su
+   IP pública), recibe órdenes solo por `sfu.<id>.ctl` desde la cuenta de la
+   señalización y se administra solo por WireGuard.
+1. **DNS.** El cliente resuelve `app.` y `senal.` en PowerDNS, que es
+   autoritativo propio en los dos colocation y usa DNSSEC. PowerDNS devuelve
+   la VIP de HAProxy del sitio sano más cercano. **El DNS elige el sitio de
+   la señalización, no el SFU.** El sitio que vale para la sala es el
+   sitio ancla que `api-clinica` fija en el token de consulta, para que
+   médico y paciente no queden en sitios distintos (ver
+   [balanceo de señalización](balanceo-de-senalizacion.md)); el DNS solo
+   resuelve `senal-<sitio>.`.
+2. **Ingreso por HTTPS.** HAProxy, con su VIP en keepalived/VRRP, termina
+   TLS 1.3 y reparte hacia `api-clinica`. Esta emite el token de consulta con
+   `sala_id` (pasos 1 a 3 de [identidad](identidad-y-control-de-acceso.md)).
+3. **Prueba previa.** El cliente verifica que soporta cifrado por cuadro y
+   mide el RTT por STUN contra los coturn de 3 candidatos: el borde de su
+   provincia y los dos colocation.
+4. **Señalización por WSS.** El cliente se conecta a través de HAProxy (el
+   balanceo lo define [balanceo de señalización](balanceo-de-senalizacion.md)).
+   La señalización valida el token localmente y recibe los sondeos. Mientras
+   el paciente está en la sala de espera, no recibe ninguna IP de SFU.
+5. **Asignación al admitir.**
+   La señalización lee `salas/<sala_id>`; si no existe, pide `orq.asignar`
+   (*request/reply* NATS) a una réplica del orquestador (≥ 2 por sitio, sin
+   estado propio). Este filtra SFU con latido vigente, sin drenar, con CPU y
+   egreso < 70 % (supuesto) y residencia según el certificado (borde →
+   colocation → desborde nacional; exterior solo con E2EE). Elige el que
+   minimiza el RTT del paciente con el del médico ≤ 80 ms, y una reserva en
+   otro host, preferentemente otro sitio. Escribe con **crear si no existe
+   (CAS)**: si dos réplicas compiten, gana una y la otra lee. Los RTT se
+   descartan.
+6. **Alta en el SFU.** La señalización pide por `sfu.<id>.ctl` los
+   transportes del participante. El SFU devuelve IP, puerto, credenciales
+   ICE por transporte y la huella DTLS.
+7. **Oferta.** Por WSS, el cliente recibe esos parámetros y credenciales TURN
+   efímeras (HMAC, TTL ≤ duración de la consulta) para los coturn **del
+   mismo sitio**.
+8. **Medios.** UDP directo al SFU; si falla, ICE-TCP al mismo SFU; si solo
+   hay 443, TURN/TLS (coturn releva solo hacia los CIDR de SFU). DTLS-SRTP
+   salto a salto más cifrado por cuadro.
+9. **Segundo participante o tercero.** Lee la misma clave y llega al mismo
+   SFU. Si un participante no cumple el umbral de RTT con ningún SFU común,
+   el orquestador le asigna su borde y une los dos SFU por `PipeTransport`
+   con SRTP dentro de WireGuard. La cascada se habilita por región cuando la
+   medición lo justifica.
+10. **Failover.** Disparo: latido vencido (≤ 2 s) o 1 s sin medios con el
+    WSS vivo, reportado por ambos clientes o por uno y corroborado por el
+    SFU. Cada nodo de señalización lee la reserva en `salas` y manda ICE
+    restart (los dos llegan al mismo SFU porque leen el mismo valor); en
+    paralelo publica `orq.falla.<sala>` y el orquestador escribe la época+1
+    y una reserva nueva.
+11. **Drenado y cierre.** Al desplegar, el SFU drena: sin salas nuevas; las
+    que siguen al tope de 60 min (supuesto) migran a su reserva, y ante un
+    CVE crítico migran de inmediato. Al cerrar la consulta, el orquestador
+    borra la clave.
+
+### Modo degradado (sin orquestador o KV sin quórum)
+
+Las réplicas vivas asignan por *rendezvous hashing* sobre su caché de
+`sfu-estado`, **solo SFU nacionales** y **sin escribir el KV**. Si las vistas
+divergen, el primer participante anuncia su `sfu_id` en el sujeto de la sala
+y el segundo lo adopta. Al volver el quórum se reconcilia y se registra.
+
+### Fallas
+
+| Falla | Efecto | Respuesta |
+|---|---|---|
+| Cae un *worker* de mediasoup | Se cortan las salas de ese núcleo | El agente reinicia el *worker* y se hace ICE restart en el mismo host (< 2 s) |
+| Cae una VM o un host SFU | Se cortan sus salas | Reserva preasignada e ICE restart (< 3 s) |
+| SFU aislado del control con medios sanos | Ninguno para las salas en curso | No se migra. No recibe salas nuevas. El agente cierra las salas vencidas. Alerta si el aislamiento supera 5 min |
+| Cae una réplica del orquestador | Ninguno | Otra réplica atiende |
+| Caen todas las réplicas, o el KV pierde el quórum | Las salas en curso siguen intactas | Las salas nuevas se asignan en modo degradado y las reasignaciones van a las reservas que ya se leyeron |
+| Cae un nodo de señalización | El medio no se corta | El cliente reconecta el WSS a otro nodo, revalida el token y lee el KV |
+| Cae un colocation | Se cortan sus salas y su señalización | PowerDNS deja de anunciar el sitio, las salas van a sus reservas en el otro sitio y se pide el alta de SFU de desborde (≤ 5 min, plataforma) |
+| Un borde pierde el enlace con el centro | Las salas del borde siguen | El borde deja de ser elegible (su latido no llega) y los ingresos nuevos van a los colocation |
+| Cliente que reporta pérdidas falsas | Riesgo de migraciones en bucle | Sin corroboración no se migra. El destino es siempre la reserva, con un límite por sala |
+| SFU falsificado o con certificado revocado | — | No recibe salas |
+| Capacidad nacional > 70 % | Riesgo de saturación | El orquestador pide el alta de SFU de desborde nacional. Sin E2EE, nada va al exterior. Si no alcanza, se aplica el modo degradado de la [adaptación a conectividad limitada](adaptacion-a-conectividad-limitada.md) |
 
 ## Consecuencias
 
-- **Health checks:** cada SFU publica su estado con un TTL. Si deja de
-  hacerlo, el orquestador lo considera caído.
-- **Conmutación ante fallas:** el orquestador reasigna las salas de un SFU
-  caído, la señalización avisa a los clientes y estos hacen *ICE restart*
-  hacia el nuevo SFU.
-- **Autoescalado** según ancho de banda o pistas activas, no solo CPU.
-- **Drenado:** antes de apagar un SFU, se deja de asignarle salas nuevas y se
-  espera a que terminen las actuales.
-- **TURN de respaldo** (coturn) si el UDP directo al SFU está bloqueado.
-- El orquestador y su almacén de asignaciones pasan a ser críticos; requieren
-  réplica.
+- **Dimensionamiento (supuesto):** con NIC de 25 Gbps al 70 %, un host
+  atiende ≈ 3.500 consultas y el pico de 50 Gbps entra en ≈ 3 hosts; cada
+  colocation lleva N+1 y margen para las reservas del otro sitio. El cuello
+  es la red, por eso se filtra por egreso. Sitios y modo los fija el
+  [despliegue geográfico](despliegue-geografico-y-continuidad.md); VM u
+  `hostNetwork`, la [orquestación](orquestacion-y-despliegue.md). Acá se fija
+  el invariante: **IP pública propia, sin NAT ni proxy en el medio**.
+- **Código propio (Node.js/TS):** orquestador, agente del SFU y failover en
+  la señalización.
+- **NATS:** la señalización solo lee `salas` y publica en `orq.*`; cada SFU
+  publica solo en su `sfu-estado`.
+- **Bloques de IP:** CIDR reservados para SFU por sitio, borde y desborde,
+  versionados en Ansible (los usa `allowed-peer-ip` de coturn).
+- **Registro operativo:** `sala_id`, `sfu_id` y motivo de cada asignación y
+  migración, sin datos de salud ni RTT, 90 días (supuesto).
+- **Dependencia hacia la ola 3:**
+  [balanceo de señalización](balanceo-de-senalizacion.md) debe adoptar
+  HAProxy con keepalived, NATS en lugar de Redis y el sujeto de sala que usa
+  el modo degradado.
 
 ## Verificación
 
-- Prueba de caída de un SFU en plena consulta: medir el tiempo hasta que el
-  video se restablece en el nuevo SFU.
-- Prueba de carga: confirmar que el orquestador no asigna salas a SFU
-  saturados y que los participantes de una sala siempre coinciden.
-- Prueba de drenado: un SFU marcado para apagarse no recibe salas nuevas y no
-  corta las existentes.
+| Qué | Umbral | Origen |
+|---|---|---|
+| Matar un host SFU con 200 consultas: tiempo hasta restablecer los medios | p95 < 3 s | [topología](topologia-de-transmision-de-video.md) |
+| Participantes de una sala en SFU distintos sin `PipeTransport` (carga con orquestadores concurrentes) | 0 | invariante de la decisión |
+| Asignaciones a SFU con CPU o egreso > 70 %, o drenando | 0 | supuesto |
+| Latencia de asignación (desde la admisión hasta los parámetros ICE) | p95 < 300 ms | supuesto |
+| RTT p95 paciente→SFU asignado | ≤ 40 ms nacional / ≤ 80 ms desborde | [plataforma](plataforma-de-infraestructura.md) |
+| Salas con SFU fuera del país sin E2EE | 0 | plataforma (Ley 25.326, art. 12) |
+| SFU aislado del control con clientes sanos: salas migradas | 0 | regla de la elección |
+| Orquestador y KV caídos 10 min: llamadas cortadas | 0 (las salas nuevas se crean en modo degradado) | PR-001, p. 2 |
+| Drenado en despliegue: salas cortadas sin ICE restart controlado | 0 | [descomposición](descomposicion-del-sistema.md) |
+| Escaneo del KV en busca de DNI, CUIR o `paciente_id` | 0 coincidencias | descomposición (claim-check) |
+| Escritura en `$KV.salas.>` desde la señalización | 0 éxitos | mínimo privilegio |
+| Publicación de un SFU en el `sfu-estado` de otro ID | 0 éxitos | residencia por certificado |
+| Salas recibidas por un SFU cuyo país declarado difiere del certificado | 0 | Ley 25.326, art. 12 |
+| Migraciones disparadas por reportes falsos de un solo cliente | 0 sin corroboración | regla de la elección |
+| Relay de coturn hacia destinos que no son SFU | 0 éxitos | [topología](topologia-de-transmision-de-video.md) |
+| Participantes sin admitir que reciben la IP de un SFU | 0 | regla de la elección |
+| Sondeos de RTT persistidos en el KV o en los logs | 0 | regla de la elección |
+| Política de Terraform: LB, DNS o IP flotante gestionados | 0 recursos | PR-001, p. 1 |
+
+## Votación del equipo
+
+Cada integrante indica qué alternativa prefiere (por su letra o nombre en la
+sección Alternativas, o "la recomendada por el debate") y la justifica en
+pocas líneas.
+
+### Lucas
+
+**Voto:**
+
+**Justificación:**
+
+### Mateo
+
+**Voto:**
+
+**Justificación:**
+
+### Manu
+
+**Voto:**
+
+**Justificación:**
+
+### Pablo
+
+**Voto:**
+
+**Justificación:**
