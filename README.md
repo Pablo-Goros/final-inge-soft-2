@@ -1,7 +1,9 @@
 # Informe final de Ingeniería del Software II
 
-Este repositorio reúne el informe del equipo, sus decisiones de diseño y el
-material de referencia para fundamentarlas.
+El trabajo final consiste en elaborar y defender un informe escrito grupal que
+defina y justifique la arquitectura de la Plataforma de Telemedicina en Tiempo
+Real. La entrega se limita al diseño. Este repositorio reúne el informe, las
+decisiones de arquitectura y el material de referencia para fundamentarlas.
 
 - [Índice del informe](tp/indice.md). Orden de lectura y enlace a la consigna.
 - [Reglas de diseño y redacción](tp/AGENTS.md). Criterios para tomar decisiones

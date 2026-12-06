@@ -21,11 +21,16 @@ El Sistema 2 es el tema asignado al equipo (PR-001, p. 2).
 
 ## Entrega y defensa
 
-La consigna pide un informe escrito grupal que defina la arquitectura y una
-defensa oral virtual. Indica que la defensa comienza el día 10 a las 19 h y
-que el informe se entrega por correo electrónico a más tardar a la medianoche
-del día anterior (PR-001, p. 1). Queda por confirmar el mes y el año de la
-defensa.
+> El final consiste en la elaboración de un informe escrito grupal definiendo
+> la arquitectura a utilizarse para el sistema planteado.
+
+La entrega se limita al diseño y su justificación. El informe describe cómo se
+implementaría y desplegaría la plataforma con el nivel de detalle indicado abajo
+(PR-001, p. 1).
+
+La defensa oral es virtual y comienza el día 10 a las 19 h. El informe se
+entrega por correo electrónico a más tardar a la medianoche del día anterior
+(PR-001, p. 1). Queda por confirmar el mes y el año de la defensa.
 
 ## Contenido mínimo del informe
 
