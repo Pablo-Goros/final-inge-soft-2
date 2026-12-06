@@ -1,7 +1,8 @@
 # Propósito
 
-Este repositorio reúne el diseño de arquitectura y el informe final del equipo
-para Ingeniería del Software II.
+El entregable del equipo para Ingeniería del Software II es un informe escrito
+grupal que define y justifica la arquitectura del sistema asignado. El alcance
+de la entrega figura en la [consigna vigente](tp/consigna.md#entrega-y-defensa).
 
 ## Por dónde empezar
 

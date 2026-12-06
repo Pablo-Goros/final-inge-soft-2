@@ -20,10 +20,12 @@
   el atributo de calidad que la motiva. Para los atributos que guían el
   diseño, describí el escenario, las condiciones de operación y la respuesta
   medible. Indicá de dónde sale cada umbral o si es un supuesto.
-- Compará alternativas viables según la carga, las restricciones y los modos
-  de falla del caso. Explicá los compromisos de la opción elegida y cómo
-  verificarla. Documentá los flujos críticos de punta a punta, incluidas
-  las fallas que afectan el nivel de servicio requerido.
+- Compará alternativas viables según los requisitos, los atributos de calidad,
+  la carga, las restricciones y los modos de falla del caso. Identificá las
+  dependencias y condiciones operativas necesarias para cumplir los requisitos.
+  Describí los flujos críticos de punta a punta, incluidas las fallas que afectan
+  el nivel de servicio requerido, y explicá cómo se verificaría la opción
+  elegida en una implementación futura.
 - Registrá las decisiones que afectan varias secciones en archivos
   individuales dentro de `decisiones/`. Incluí estado, contexto,
   alternativas, elección, justificación, consecuencias y verificación. Marcá
