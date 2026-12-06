@@ -1,7 +1,5 @@
 # Orquestación y despliegue
 
-**Estado:** propuesta
-
 ## Contexto
 
 Esta decisión define con qué se ejecutan, actualizan y reponen las unidades

@@ -1,7 +1,5 @@
 # Topología de transmisión de video
 
-**Estado:** propuesta
-
 ## Contexto
 
 La consigna pide videollamadas en alta definición entre profesionales y
@@ -36,7 +34,7 @@ propiedad de confidencialidad debe cumplir ese camino.
 - **Carga (supuesto):** las consultas son mayormente 1 a 1 (médico y
   paciente), con un tercero ocasional (intérprete, especialista o familiar).
 - **Umbrales de "cero fluctuación" (supuestos).** La consigna no da números
-  (ver las preguntas abiertas en [la consigna](../consigna.md)). Se proponen:
+  (ver las preguntas abiertas en [la consigna](../../consigna.md)). Se proponen:
   - latencia boca a oído < 150 ms en un sentido (recomendación ITU-T G.114,
     conocimiento general);
   - jitter visto por el receptor < 30 ms;

@@ -1,7 +1,5 @@
 # Protección del tráfico
 
-**Estado:** propuesta
-
 ## Contexto
 
 La consigna exige "protección absoluta del tráfico contra intercepciones",

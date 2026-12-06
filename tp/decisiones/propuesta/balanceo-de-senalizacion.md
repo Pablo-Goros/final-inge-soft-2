@@ -1,7 +1,5 @@
 # Balanceo de la señalización
 
-**Estado:** propuesta
-
 ## Contexto
 
 La señalización lleva por WebSocket seguro (WSS) la descripción de sesión,

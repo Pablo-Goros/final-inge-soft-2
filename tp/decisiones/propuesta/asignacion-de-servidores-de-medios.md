@@ -1,7 +1,5 @@
 # Asignación de servidores de medios
 
-**Estado:** propuesta
-
 ## Contexto
 
 Con la [topología](topologia-de-transmision-de-video.md) elegida (SFU

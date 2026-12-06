@@ -5,33 +5,40 @@ arquitectura a los requisitos. Enlazar las decisiones que la fundamentan. -->
 
 ## Decisiones relacionadas
 
-Todas están en estado **propuesta**: la elección que figura en cada una es la
-recomendada por un debate entre dos arquitectos (rendimiento y operación
-frente a seguridad y cumplimiento) y queda pendiente de que el equipo la
-acepte. Se listan en orden de dependencia.
+El estado de cada decisión se determina por su carpeta. Las propuestas reúnen
+las elecciones recomendadas por el debate entre rendimiento y operación frente
+a seguridad y cumplimiento, pendientes de aceptación por el equipo.
 
-### Infraestructura y estructura
+### Aceptadas
 
-- [Plataforma de infraestructura](../decisiones/plataforma-de-infraestructura.md) (propuesta)
-- [Descomposición del sistema](../decisiones/descomposicion-del-sistema.md) (propuesta)
-- [Despliegue geográfico y continuidad](../decisiones/despliegue-geografico-y-continuidad.md) (propuesta)
-- [Orquestación y despliegue](../decisiones/orquestacion-y-despliegue.md) (propuesta)
+Todavía no hay decisiones aceptadas.
 
-### Seguridad
+### Propuestas
 
-- [Identidad y control de acceso](../decisiones/identidad-y-control-de-acceso.md) (propuesta)
-- [Custodia de claves y firma de recetas](../decisiones/custodia-de-claves-y-firma-de-recetas.md) (propuesta)
-- [Protección del tráfico](../decisiones/proteccion-del-trafico.md) (propuesta)
+Se listan en orden de dependencia.
 
-### Videollamada
+#### Infraestructura y estructura
 
-- [Topología de transmisión de video](../decisiones/topologia-de-transmision-de-video.md) (propuesta)
-- [Asignación de servidores de medios](../decisiones/asignacion-de-servidores-de-medios.md) (propuesta)
-- [Balanceo de la señalización](../decisiones/balanceo-de-senalizacion.md) (propuesta)
-- [Adaptación a conectividad limitada](../decisiones/adaptacion-a-conectividad-limitada.md) (propuesta)
+- [Plataforma de infraestructura](../decisiones/propuesta/plataforma-de-infraestructura.md)
+- [Descomposición del sistema](../decisiones/propuesta/descomposicion-del-sistema.md)
+- [Despliegue geográfico y continuidad](../decisiones/propuesta/despliegue-geografico-y-continuidad.md)
+- [Orquestación y despliegue](../decisiones/propuesta/orquestacion-y-despliegue.md)
 
-### Datos clínicos, recetas y estudios
+#### Seguridad
 
-- [Historia clínica: alcance y persistencia](../decisiones/historia-clinica-alcance-y-persistencia.md) (propuesta)
-- [Registro y validación de recetas](../decisiones/registro-y-validacion-de-recetas.md) (propuesta)
-- [Acceso y visualización de estudios](../decisiones/acceso-y-visualizacion-de-estudios.md) (propuesta)
+- [Identidad y control de acceso](../decisiones/propuesta/identidad-y-control-de-acceso.md)
+- [Custodia de claves y firma de recetas](../decisiones/propuesta/custodia-de-claves-y-firma-de-recetas.md)
+- [Protección del tráfico](../decisiones/propuesta/proteccion-del-trafico.md)
+
+#### Videollamada
+
+- [Topología de transmisión de video](../decisiones/propuesta/topologia-de-transmision-de-video.md)
+- [Asignación de servidores de medios](../decisiones/propuesta/asignacion-de-servidores-de-medios.md)
+- [Balanceo de la señalización](../decisiones/propuesta/balanceo-de-senalizacion.md)
+- [Adaptación a conectividad limitada](../decisiones/propuesta/adaptacion-a-conectividad-limitada.md)
+
+#### Datos clínicos, recetas y estudios
+
+- [Historia clínica: alcance y persistencia](../decisiones/propuesta/historia-clinica-alcance-y-persistencia.md)
+- [Registro y validación de recetas](../decisiones/propuesta/registro-y-validacion-de-recetas.md)
+- [Acceso y visualización de estudios](../decisiones/propuesta/acceso-y-visualizacion-de-estudios.md)

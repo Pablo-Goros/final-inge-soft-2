@@ -1,7 +1,5 @@
 # Despliegue geográfico y continuidad
 
-**Estado:** propuesta
-
 ## Contexto
 
 Esta decisión fija los sitios, el modo de operación de cada plano, el RTO y

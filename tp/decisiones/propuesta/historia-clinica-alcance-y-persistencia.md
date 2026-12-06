@@ -1,7 +1,5 @@
 # Historia clínica: alcance y persistencia
 
-**Estado:** propuesta
-
 ## Contexto
 
 La consigna pide que, durante la videollamada, el médico acceda a la
@@ -28,7 +26,7 @@ qué motor y cómo se comporta ante fallas.
   usar una base de datos de documentos como MongoDb". Por eso el motor se
   elige a partir de las operaciones reales del caso (EXT-001, «Bases No
   Relacionales»; wiki
-  [selección de persistencia](../../wiki/temas/seleccion-de-persistencia.md)).
+  [selección de persistencia](../../../wiki/temas/seleccion-de-persistencia.md)).
 
 ### Decisiones de las que depende (no se re-debaten)
 

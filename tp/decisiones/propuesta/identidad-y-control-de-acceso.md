@@ -1,7 +1,5 @@
 # Identidad y control de acceso
 
-**Estado:** propuesta
-
 ## Contexto
 
 La funcionalidad 6 (definida por el equipo) pide identificar qué paciente y

@@ -1,7 +1,5 @@
 # Custodia de claves y firma de recetas
 
-**Estado:** propuesta
-
 ## Contexto
 
 La consigna pide "prescribir medicamentos con **firma digital** validada al

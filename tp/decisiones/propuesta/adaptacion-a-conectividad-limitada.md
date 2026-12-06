@@ -1,7 +1,5 @@
 # Adaptación a conectividad limitada
 
-**Estado:** propuesta
-
 ## Contexto
 
 La consigna exige "cero fluctuación en las transmisiones de video",
@@ -171,7 +169,7 @@ a verificar). FreeSWITCH llama al paciente. La sala E2EE no se toca.
   - Una `Idempotency-Key` (UUIDv7) por observación y por pedido de emisión
     de receta.
   - Reintentos con *backoff* exponencial con *jitter* y un cortacircuitos
-    por destino (wiki: [cortacircuitos](../../wiki/temas/cortacircuitos.md),
+    por destino (wiki: [cortacircuitos](../../../wiki/temas/cortacircuitos.md),
     EXT-001, «Patrones a Nivel de Comunicación»).
   - Una prueba DPoP nueva al **enviar**, no al encolar.
 - **En el servidor:**

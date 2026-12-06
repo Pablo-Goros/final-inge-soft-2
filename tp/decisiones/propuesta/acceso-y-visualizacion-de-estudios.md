@@ -1,7 +1,5 @@
 # Acceso y visualización de estudios
 
-**Estado:** propuesta
-
 ## Contexto
 
 La funcionalidad 5 pide que el médico vea "estudios de alta resolución"

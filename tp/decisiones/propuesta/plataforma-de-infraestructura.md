@@ -1,7 +1,5 @@
 # Plataforma de infraestructura
 
-**Estado:** propuesta
-
 ## Contexto
 
 Esta decisión define el tipo de infraestructura en el que corre cada plano

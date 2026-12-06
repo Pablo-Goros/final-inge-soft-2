@@ -1,7 +1,5 @@
 # Registro y validación de recetas
 
-**Estado:** propuesta
-
 ## Contexto
 
 La consigna pide recetas con "firma digital validada al instante por

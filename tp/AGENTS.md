@@ -27,10 +27,11 @@
   el nivel de servicio requerido, y explicá cómo se verificaría la opción
   elegida en una implementación futura.
 - Registrá las decisiones que afectan varias secciones en archivos
-  individuales dentro de `decisiones/`. Incluí estado, contexto,
-  alternativas, elección, justificación, consecuencias y verificación. Marcá
-  la propuesta como aceptada cuando el equipo la elija. Enlazala desde las
-  secciones correspondientes.
+  individuales en `decisiones/propuesta/` o `decisiones/aceptado/`: la carpeta
+  determina el estado. Incluí contexto, alternativas, elección, justificación,
+  consecuencias y verificación. Cuando el equipo acepte una propuesta, movela
+  a `aceptado/` y actualizá sus enlaces entrantes y salientes, incluidos los
+  del informe. Enlazá las decisiones desde las secciones correspondientes.
 
 ## Editar y revisar el informe
 

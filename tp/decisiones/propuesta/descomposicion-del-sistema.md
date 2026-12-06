@@ -1,7 +1,5 @@
 # Descomposición del sistema
 
-**Estado:** propuesta
-
 ## Contexto
 
 La consigna pide videollamadas HD en las que el médico vea estudios, recete
