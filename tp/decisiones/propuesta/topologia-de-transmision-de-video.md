@@ -302,6 +302,28 @@ pocas líneas.
 
 ### Pablo
 
-**Voto:**
+**Voto:** D. SFU con mediasoup y coturn de respaldo, con cifrado por cuadro
+de extremo a extremo.
 
 **Justificación:**
+
+- **Seguridad:** el cifrado por cuadro protege el contenido de la consulta
+  incluso frente a un SFU comprometido, siempre que las claves se gestionen
+  de forma segura. Esto responde a la protección contra intercepciones que
+  pide la consigna (PR-001, p. 2). No garantiza seguridad absoluta: quedan
+  riesgos como un dispositivo comprometido o la exposición de metadatos.
+- **Privacidad:** los participantes se conectan al SFU, sin intercambiar sus
+  IP entre sí para transmitir los medios. La plataforma sigue viendo las IP
+  necesarias para establecer las conexiones.
+- **Latencia:** un SFU cercano puede mantener un recorrido adecuado para una
+  consulta en tiempo real. Frente a P2P directo agrega un salto, por lo que la
+  diferencia depende de la ubicación y la red; debe medirse, no se puede
+  asumir que sea mínima.
+- **Un tercer participante:** el SFU distribuye los flujos y puede adaptar
+  la calidad a cada receptor, sin que cada emisor deba enviar una copia
+  independiente a cada participante como en una malla P2P. Esto ayuda a
+  evitar la saturación de subida, aunque no garantiza una latencia constante.
+
+Acepto la complejidad adicional del cifrado por cuadro y la gestión de claves,
+así como la necesidad de verificar la compatibilidad de los clientes y el
+rendimiento en las condiciones de red previstas.
