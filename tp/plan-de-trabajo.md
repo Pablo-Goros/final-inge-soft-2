@@ -32,8 +32,10 @@ casos los requisitos de la consigna de los supuestos del equipo.
    plataforma, qué respuesta ofrece ante una emergencia o una desconexión
    total y qué integraciones externas podemos dar por disponibles.
 2. **Carga de referencia.** Acordar demanda habitual y pico, distribución
-   geográfica y uso de estudios, recetas y video. Las 10.000 consultas
-   simultáneas son el supuesto de pico de la
+   geográfica y uso de estudios, recetas y video. El equipo debe resolver
+   la diferencia entre las 200 consultas simultáneas del pico epidémico
+   que [propone Pablo](#decisiones-de-carga-de-referencia-de-pablo) y las
+   10.000 del supuesto de la
    [propuesta de infraestructura](decisiones/propuesta/plataforma-de-infraestructura.md).
 3. **Objetivos de servicio.** Fijar condiciones de red y falla bajo las
    que se evalúa el sistema. Acordar cómo medir «cero fluctuación»,
@@ -43,6 +45,78 @@ casos los requisitos de la consigna de los supuestos del equipo.
    protegidos, frente a qué actores y qué riesgos residuales acepta el
    equipo. Identificar qué se debe verificar para decidir sobre respaldo
    telefónico, desborde fuera del país y contingencias de firma.
+
+### Decisiones de alcance de Pablo
+
+Estas son mis decisiones de alcance para discutir con el grupo. Quedan
+pendientes de acuerdo por el equipo.
+
+1. **Participantes.** Una conexión para el paciente y una para el médico.
+   Un acompañante presencial puede compartir el dispositivo del paciente.
+2. **Atención bajo demanda.** Los pacientes solicitan atención y esperan
+   en una cola por orden de llegada. El primer médico disponible en
+   aceptar toma al paciente que más tiempo lleva esperando. El servidor
+   confirma una sola asignación si dos médicos aceptan a la vez. El flujo
+   se centra en disponibilidad y asignación, sin gestión de turnos.
+3. **Reconexión.** Conservar el lugar en la cola o permitir retomar la misma
+   consulta durante un plazo a definir. Distinguir operaciones confirmadas
+   de pendientes para evitar repetir acciones como la emisión de una receta.
+4. **Historia clínica.** Limitarla a los datos generados en las teleconsultas
+   de la plataforma. El alcance propuesto no depende de acceder a historias
+   clínicas de hospitales u otros prestadores.
+5. **Firma digital.** El médico autoriza la firma mediante un prestador
+   externo. Verificar que el prestador admita la integración necesaria.
+6. **Farmacias.** Validar recetas en un portal propio con cuentas para el
+   personal autorizado. Así cada farmacia puede validar sin integrar su software.
+7. **Estudios (pendiente).** Una opción es que el paciente adjunte archivos
+   antes de entrar a la cola o mientras espera. También se evaluará que la
+   plataforma obtenga los estudios de sus fuentes. Ver el punto 5 de
+   [carga de referencia](#decisiones-de-carga-de-referencia-de-pablo).
+
+### Decisiones de carga de referencia de Pablo
+
+Posturas de Pablo para discutir con el grupo, pendientes de acuerdo por
+el equipo.
+
+1. **Demanda habitual y pico.** Usar 700.000 consultas completadas al año
+   como supuesto de adopción inicial nacional. Se reduce la estimación
+   inicial dado que el volumen anual publicado por IOMA mide solicitudes.
+   Adoptar 200 consultas activas simultáneas en el pico epidémico. La
+   referencia es el máximo de 5.000 consultas diarias informado por
+   Llamando al Doctor durante la segunda ola. Si el 20 % se inicia en la
+   hora más cargada, con una media de 10 minutos se estiman unas 167 salas
+   activas y se redondea a 200. El 20 % es un supuesto de trabajo.
+   [Referencias de demanda](referencias-de-carga.md#1-demanda-habitual-y-pico).
+2. **Duración y simultaneidad.** Usar 10 minutos de duración media por
+   consulta, en línea con los estudios de atención aguda por video. Calcular
+   por separado las consultas activas y los pacientes en espera. Quedan
+   pendientes el perfil horario de llegadas y la dotación médica por franja.
+   [Referencias de duración](referencias-de-carga.md#2-duración-simultaneidad-y-cola).
+3. **Distribución geográfica.** Usar dos sitios nacionales, AMBA y
+   Córdoba, con operadores independientes y video activo en ambos.
+   Dimensionar la reserva nacional para recuperar hasta 200 consultas
+   activas si cae uno de los sitios. Agregar nodos regionales que
+   reenvíen medios cifrados donde la calidad de las rutas o la demanda
+   regional lo justifiquen. Quedan por acordar los umbrales de calidad
+   y el tiempo de reconexión.
+4. **Video.** Adaptar cada sentido por separado. Si se degrada la subida
+   de uno de los participantes, reducir la calidad de la imagen que
+   envía y sostener la del otro mientras su enlace lo permita. Priorizar
+   el audio ante congestión. Queda por confirmar Full HD como perfil
+   nominal y por acordar cómo medir «cero fluctuación» en las condiciones
+   de red cubiertas.
+5. **Estudios (pendiente).** Pablo pidió revisar el origen de los estudios.
+   Queda por elegir entre la carga opcional por el paciente y la obtención
+   por la plataforma. El origen determina quién transfiere los archivos,
+   cuándo pueden estar disponibles y de qué sistemas depende el acceso.
+   Quedan pendientes el perfil de carga, los formatos y tamaños, la
+   conservación y la visualización en alta resolución durante el video.
+6. **Recetas.** Suponer que el 60 % de las consultas emite receta y que se
+   firma un documento por consulta que prescribe. La proporción aproxima
+   lo observado en dos muestras de telemedicina. Con 200 salas ocupadas y
+   10 minutos de duración media, equivale a unas 12 firmas por minuto
+   en régimen sostenido. Queda pendiente el perfil horario de validación
+   en farmacia. [Referencias de recetas](referencias-de-carga.md#6-recetas).
 
 ## Reparto de las 14 decisiones
 
