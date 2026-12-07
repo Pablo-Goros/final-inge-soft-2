@@ -59,9 +59,12 @@ sitios. Se suman cuatro bordes y el desborde en IaaS.
 | **Testigo etcd** | 1.º borde de Cuyo (VM dedicada); 2.º región IaaS del exterior; **nunca** la Local Zone de Buenos Aires | Un votante etcd, sin datos ni secretos |
 | **Desborde** | Orden: Local Zone de Buenos Aires → región sudamericana | SFU/TURN |
 
-Cada núcleo lleva el 50 % del pico de medios; los bordes, su demanda
-regional más el 30 %. Si cae un núcleo, el otro, los bordes y el desborde
-cubren el pico. El plano de datos se dimensiona al 100 % en cada sitio.
+Como punto de partida para el dimensionamiento, cada núcleo prevé el 50 %
+del pico de medios y los bordes su demanda regional más el 30 %. Queda por
+validar que, si cae un núcleo, el otro y los bordes tengan reserva para
+recuperar las llamadas en curso dentro de los objetivos de reconexión.
+El desborde absorbe demanda adicional en picos. El plano de datos se
+dimensiona al 100 % en cada sitio.
 Se agregan bordes (por ejemplo, Patagonia sur) cuando el RTT p95 de las
 capitales supera 40 ms, según el criterio de la plataforma.
 
@@ -132,9 +135,12 @@ Cómo funciona cada pieza:
   claves por cuadro siguen en los clientes, así que solo se renegocian ICE y
   DTLS-SRTP por salto. Orden de asignación: borde → núcleo vivo → Local
   Zone → región sudamericana.
-- **Admisión con capacidad nacional escasa.** Las reconexiones y las
-  guardias van a SFU nacionales; las consultas programadas nuevas van al
-  desborde o se reprograman.
+- **Admisión con capacidad nacional escasa.** La reserva nacional se
+  destina primero a sostener las consultas activas y recuperar las
+  interrumpidas. Dentro de la capacidad restante se mantiene la
+  preferencia nacional para las guardias. Los nuevos ingresos pueden
+  pasar al desborde cuando esté listo. Si se agota la capacidad de
+  admisión, esperan hasta que se libere capacidad.
 - **Costo.** El RTT AMBA–Córdoba se paga solo en el `COMMIT`. El video no
   lo paga, y la HC viaja por HTTPS con reenvío idempotente.
 
@@ -165,8 +171,10 @@ Cómo funciona cada pieza:
    token de consulta y el JWKS en caché.
 8. El chequeo de salud retira A de PowerDNS. El relay de B republica el
    outbox pendiente y los consumidores deduplican por ID.
-9. Si la ocupación supera el 70 %, se enciende el desborde con credenciales
-   emitidas por adelantado (vigencia ≥ 24 h), sin depender de OpenBao.
+9. Si la ocupación supera el umbral preventivo (70 % como supuesto), se
+   enciende el desborde con credenciales emitidas por adelantado
+   (vigencia ≥ 24 h), sin depender de OpenBao. Mientras arranca, rige la
+   prioridad de admisión indicada arriba.
 10. **Failback manual en horario valle:** A vuelve como réplica
     (`pg_rewind`), se verifica la cadena Merkle completa y recién entonces se
     devuelve el primario.
@@ -233,6 +241,7 @@ Cómo funciona cada pieza:
 | Qué | Umbral | Origen |
 |---|---|---|
 | Simulacro trimestral: apagar A en hora pico con carga sintética | 0 `COMMIT` perdidos (LSN idéntico); escritura ≤ 60 s; medios p50 ≤ 5 s, p95 ≤ 10 s; ≤ 0,1 % de consultas cortadas | PR-001, p. 2; supuesto |
+| Apagar A con IaaS indisponible y demanda sostenida dentro de la carga cubierta por la reserva nacional | Medir la recuperación de las consultas activas contra los mismos objetivos de medios. Si se agota la capacidad de admisión, se encolan nuevos ingresos | regla de la [plataforma](plataforma-de-infraestructura.md#capacidad-de-medios-y-admisión-en-picos) |
 | Partición A–B con el testigo visible solo desde B | Un solo primario en todo momento; 0 dispensas dobles | invariante de recetas |
 | Switchover planificado de Patroni | Mensual, en horario valle | supuesto |
 | `COMMIT` síncrono A–B | p95 < 20 ms | supuesto |

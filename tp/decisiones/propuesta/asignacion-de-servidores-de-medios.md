@@ -151,7 +151,10 @@ es aleatorio y distinto de `consulta_id`; el KV no guarda datos de salud.
 5. **Asignación al admitir.**
    La señalización lee `salas/<sala_id>`; si no existe, pide `orq.asignar`
    (*request/reply* NATS) a una réplica del orquestador (≥ 2 por sitio, sin
-   estado propio). Este filtra SFU con latido vigente, sin drenar, con CPU y
+   estado propio). El orquestador distingue los ingresos nuevos de las
+   reconexiones y aplica la [política de admisión de la plataforma](plataforma-de-infraestructura.md#capacidad-de-medios-y-admisión-en-picos).
+   Si se agotó el margen de admisión, la consulta nueva sigue en espera.
+   Para asignar, filtra SFU con latido vigente, sin drenar, con CPU y
    egreso < 70 % (supuesto) y residencia según el certificado (borde →
    colocation → desborde nacional; exterior solo con E2EE). Elige el que
    minimiza el RTT del paciente con el del médico ≤ 80 ms, y una reserva en
@@ -186,7 +189,8 @@ es aleatorio y distinto de `consulta_id`; el KV no guarda datos de salud.
 ### Modo degradado (sin orquestador o KV sin quórum)
 
 Las réplicas vivas asignan por *rendezvous hashing* sobre su caché de
-`sfu-estado`, **solo SFU nacionales** y **sin escribir el KV**. Si las vistas
+`sfu-estado`, **solo SFU nacionales** y **sin escribir el KV**. Las salas
+nuevas pueden asignarse cuando hay margen de admisión. Si las vistas
 divergen, el primer participante anuncia su `sfu_id` en el sujeto de la sala
 y el segundo lo adopta. Al volver el quórum se reconcilia y se registra.
 
@@ -198,13 +202,13 @@ y el segundo lo adopta. Al volver el quórum se reconcilia y se registra.
 | Cae una VM o un host SFU | Se cortan sus salas | Reserva preasignada e ICE restart (< 3 s) |
 | SFU aislado del control con medios sanos | Ninguno para las salas en curso | No se migra. No recibe salas nuevas. El agente cierra las salas vencidas. Alerta si el aislamiento supera 5 min |
 | Cae una réplica del orquestador | Ninguno | Otra réplica atiende |
-| Caen todas las réplicas, o el KV pierde el quórum | Las salas en curso siguen intactas | Las salas nuevas se asignan en modo degradado y las reasignaciones van a las reservas que ya se leyeron |
+| Caen todas las réplicas, o el KV pierde el quórum | Las salas en curso siguen intactas | Las salas nuevas con margen se asignan en modo degradado y las reasignaciones van a las reservas que ya se leyeron |
 | Cae un nodo de señalización | El medio no se corta | El cliente reconecta el WSS a otro nodo, revalida el token y lee el KV |
 | Cae un colocation | Se cortan sus salas y su señalización | PowerDNS deja de anunciar el sitio, las salas van a sus reservas en el otro sitio y se pide el alta de SFU de desborde (≤ 5 min, plataforma) |
 | Un borde pierde el enlace con el centro | Las salas del borde siguen | El borde deja de ser elegible (su latido no llega) y los ingresos nuevos van a los colocation |
 | Cliente que reporta pérdidas falsas | Riesgo de migraciones en bucle | Sin corroboración no se migra. El destino es siempre la reserva, con un límite por sala |
 | SFU falsificado o con certificado revocado | — | No recibe salas |
-| Capacidad nacional > 70 % | Riesgo de saturación | El orquestador pide el alta de SFU de desborde nacional. Sin E2EE, nada va al exterior. Si no alcanza, se aplica el modo degradado de la [adaptación a conectividad limitada](adaptacion-a-conectividad-limitada.md) |
+| Ocupación nacional > 70 % (supuesto) | Riesgo de saturación | El orquestador pide el alta de SFU de desborde. Si se agota la capacidad de admisión, se priorizan consultas activas y reconexiones. Los ingresos nuevos esperan |
 
 ## Consecuencias
 
@@ -239,7 +243,7 @@ y el segundo lo adopta. Al volver el quórum se reconcilia y se registra.
 | RTT p95 paciente→SFU asignado | ≤ 40 ms nacional / ≤ 80 ms desborde | [plataforma](plataforma-de-infraestructura.md) |
 | Salas con SFU fuera del país sin E2EE | 0 | plataforma (Ley 25.326, art. 12) |
 | SFU aislado del control con clientes sanos: salas migradas | 0 | regla de la elección |
-| Orquestador y KV caídos 10 min: llamadas cortadas | 0 (las salas nuevas se crean en modo degradado) | PR-001, p. 2 |
+| Orquestador y KV caídos 10 min: llamadas cortadas | 0. Las salas nuevas se crean en modo degradado si hay margen de admisión | PR-001, p. 2 |
 | Drenado en despliegue: salas cortadas sin ICE restart controlado | 0 | [descomposición](descomposicion-del-sistema.md) |
 | Escaneo del KV en busca de DNI, CUIR o `paciente_id` | 0 coincidencias | descomposición (claim-check) |
 | Escritura en `$KV.salas.>` desde la señalización | 0 éxitos | mínimo privilegio |

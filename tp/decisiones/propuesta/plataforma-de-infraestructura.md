@@ -101,7 +101,9 @@ plano.
   - Admite HSM físico.
   - Los datos quedan en el país.
   - Sin proveedor de nube, el riesgo de usar un servicio gestionado es cero.
-  - Hay antecedente favorable en PR-003.
+  - El informe de Liquidación de Haberes eligió colocation para alojar
+    datos sensibles y señaló el SLA con el operador como condición para
+    la continuidad (PR-003, §4.2.1).
 - **Desventajas:**
   - No hay elasticidad: hay que comprar para el pico más un margen N+1 por
     sitio, con plazos de compra de semanas o meses.
@@ -115,11 +117,14 @@ plano.
   - El núcleo sensible va en colocation nacional.
   - La capacidad base de medios va en esos sitios y en nodos de borde
     provinciales.
-- **IaaS:** solo para el desborde de SFU/TURN y para el testigo de quórum.
+- **IaaS:** para el desborde de SFU/TURN, con la opción de alojar el
+  testigo de quórum si no es viable ubicarlo en un sitio nacional independiente.
 - **Ventajas:**
   - Latencia y costo de B en el caso base.
-  - Elasticidad de IaaS para picos y para cubrir la caída de un sitio.
-  - El tercer votante de quórum cuesta solo unas VM chicas.
+  - Elasticidad de IaaS para absorber picos de demanda de medios, incluso
+    si coinciden con la caída de un sitio.
+  - Un sitio independiente puede alojar el testigo de quórum en una VM,
+    sin agregar una tercera réplica clínica.
   - El HSM y los datos quedan en el país.
   - La superficie de nube pública se reduce a un inventario corto.
 - **Desventajas:**
@@ -150,84 +155,78 @@ destino del desborde, igual que la Local Zone de Buenos Aires.
 
 ## Elección
 
-**Recomendada por el debate: C (híbrido).** Los dos arquitectos llegaron a C
-por caminos distintos. El de rendimiento y operación la eligió por la
-latencia, el costo del egreso y la continuidad ante un corte internacional.
-El de seguridad y cumplimiento la eligió por la residencia de los datos, el
-HSM propio y el menor riesgo de reprobación.
+**Opción C. Arquitectura híbrida con colocation nacional e IaaS acotada.**
+La nube aporta capacidad para absorber picos de videollamadas. La
+capacidad nacional sostiene la operación habitual y la recuperación de
+las consultas en curso dentro de la carga prevista para esa contingencia.
 
-> Lo que guarda datos en reposo o claves corre en **dos colocation
-> nacionales de operadores distintos**: historia clínica, recetas, estudios,
-> identidad, auditoría, PKI, HSM y OpenBao. Ahí corren también la
-> señalización y la capacidad base de SFU/TURN, que se completa con **nodos
-> de borde provinciales**.
->
-> En IaaS solo corren el **SFU/TURN de desborde** y el **testigo de quórum de
-> etcd**, sin datos ni credenciales de larga vida o de alcance mayor que el
-> propio nodo (ver [orquestación](orquestacion-y-despliegue.md)). En IaaS solo se usan VM, disco de bloque,
-> red virtual, IP pública y grupos de seguridad.
+- **Colocation nacional.** En dos centros de datos de operadores distintos
+  se alojan la historia clínica, las recetas, los estudios, la identidad,
+  la auditoría y la custodia de claves de plataforma (PKI, HSM y OpenBao).
+  También corren la señalización y parte de la capacidad base de SFU/TURN.
+- **Bordes provinciales.** Completan la capacidad base de SFU/TURN para
+  reducir el tiempo de ida y vuelta entre los participantes y su servidor
+  de medios. La ubicación y el número de nodos se definen en
+  [despliegue geográfico y continuidad](despliegue-geografico-y-continuidad.md).
+- **IaaS.** Aloja SFU/TURN de desborde y, como alternativa de ubicación,
+  el testigo de quórum de etcd. Se usan VM, discos de bloque, red virtual,
+  IP públicas y grupos de seguridad. Los nodos usan credenciales efímeras
+  limitadas al propio nodo. Los datos clínicos persistentes y las claves
+  del HSM se conservan en los sitios nacionales. El software se opera de
+  forma propia, según la restricción de IaaS (PR-001, p. 1).
 
-Así se resolvió cada objeción:
+### Capacidad de medios y admisión en picos
 
-- **SFU de desborde fuera del país.**
-  - *Objeción (S):* el SFU descifra DTLS-SRTP, y eso es tratamiento de datos
-    sensibles en el exterior (Ley 25.326, art. 12).
-  - *Resolución:* el SFU de desborde va en territorio argentino (Local Zone
-    de Buenos Aires o una región local). Fuera del país solo se admite en
-    salas con E2EE, si la [protección del tráfico](proteccion-del-trafico.md)
-    la adopta. TURN de desborde puede ir en cualquier región porque reenvía
-    SRTP sin tener las claves.
-  - *Actualización posterior:* la
-    [topología](topologia-de-transmision-de-video.md) hizo obligatorio el
-    E2EE en todas las salas, así que el caso "sin E2EE" ya no existe. El
-    orden de preferencia (borde, núcleo vivo, Local Zone, región
-    sudamericana) lo fija el
-    [despliegue geográfico](despliegue-geografico-y-continuidad.md).
-- **Testigo de quórum en IaaS.**
-  - *Objeción (S):* un testigo comprometido puede forzar elecciones de líder
-    espurias o negar el quórum.
-  - *Resolución:* el testigo es solo un miembro votante de etcd, sin
-    PostgreSQL, datos ni secretos; las credenciales viven en OpenBao, en
-    colocation. Se conecta con mTLS de la PKI propia y por un túnel
-    WireGuard/IPsec, con solo los puertos de etcd abiertos hacia los sitios
-    núcleo.
-  - *Actualización posterior:* el
-    [despliegue geográfico](despliegue-geografico-y-continuidad.md) lo ubica
-    en el borde de Cuyo (fuera del AMBA y de Córdoba) o, si no, en una región
-    IaaS del exterior; nunca en la Local Zone, que cae junto con el núcleo
-    AMBA.
-  - Modo de falla aceptado: si cae un colocation y además se corta el enlace
-    al testigo, no hay quórum. La base pasa a solo lectura y se rechaza la
-    dispensa: se prioriza la consistencia sobre la disponibilidad.
-- **Nodos de borde provinciales.**
-  - *Objeción (R):* costo y operación.
-  - *Resolución:* los nodos solo corren SFU/TURN con la misma imagen
-    inmutable. Se agrega un nodo en una región cuando el RTT p95 de sus
-    capitales supera el umbral de la verificación.
-- **Umbral de cercanía.**
-  - *Propuesta (S):* ≤ 150 ms de una vía.
-  - *Resolución:* se descartó, porque los 150 ms de ITU-T G.114
-    (conocimiento general) son el presupuesto boca-oído de punta a punta, con
-    dos tramos de red. Se adoptó RTT p95 ≤ 40 ms (nacional) y ≤ 80 ms
-    (desborde). La métrica boca-oído p95 ≤ 150 ms pasa a la
-    [adaptación a conectividad limitada](adaptacion-a-conectividad-limitada.md).
-- **Solo colocation más borde (B).**
-  - *Propuesta (S):* se podría prescindir de la IaaS si la capacidad
-    colocada alcanza.
-  - *Resolución:* S la retiró. La IaaS aporta el desborde para el pico
-    imprevisible y el tercer votante del quórum a bajo costo.
+La capacidad nacional cubre la demanda habitual y reserva margen para
+recuperar consultas en curso ante la caída de un sitio. Los SFU/TURN en
+IaaS absorben los picos de demanda, incluso si el pico coincide con esa
+caída. Se solicita el alta del desborde antes de que se agote la capacidad
+nacional, con margen para el tiempo de arranque. Si el desborde todavía
+no está disponible o resulta insuficiente, se preservan las consultas
+activas, se da prioridad a sus reconexiones y los nuevos ingresos quedan
+en espera hasta que haya capacidad.
+
+La reserva nacional, el umbral de activación y el tiempo tolerable de
+espera quedan por validar con el perfil de carga y los objetivos de
+[despliegue y continuidad](despliegue-geografico-y-continuidad.md).
+
+### Ubicación, cifrado y quórum
+
+- **Orden de asignación de medios.** Se prioriza el borde, luego el núcleo
+  nacional disponible y, si hace falta desborde, primero la IaaS nacional.
+  Para usar un SFU del exterior, ambos clientes deben confirmar que el
+  cifrado de medios de extremo a extremo está activo, como prevé la
+  [topología de video](topologia-de-transmision-de-video.md). El uso en el
+  exterior queda sujeto a la revisión de metadatos y condiciones con el
+  proveedor que contempla la [protección del tráfico](proteccion-del-trafico.md).
+- **Cercanía de los nodos.** Se toma como supuesto un RTT p95 de hasta 40 ms
+  entre cliente y SFU nacional y de hasta 80 ms en desborde. Si las sondas
+  de una región superan el umbral nacional, se evalúa agregar un nodo de
+  borde. La demora boca a oído se mide por separado en
+  [adaptación a conectividad limitada](adaptacion-a-conectividad-limitada.md).
+- **Testigo de quórum.** Se prefiere ubicarlo en un sitio nacional
+  independiente de los dos núcleos, con Cuyo como ubicación candidata.
+  Si ese sitio no es viable, se evalúa una VM en una región IaaS del
+  exterior con independencia de fallas respecto de los dos núcleos. El
+  testigo participa en las votaciones de etcd y usa mTLS y un túnel
+  propio. No aloja PostgreSQL ni almacena información clínica.
+- **Pérdida de quórum.** Si cae un sitio núcleo y el sobreviviente pierde
+  acceso al testigo, la base queda en solo lectura y se rechaza la
+  dispensa. Esta concesión protege la consistencia de las recetas. El
+  comportamiento por operación se detalla en
+  [despliegue geográfico y continuidad](despliegue-geografico-y-continuidad.md).
 
 ## Justificación
 
 - **Disponibilidad:**
-  - Un corte de los enlaces internacionales o la caída del proveedor IaaS
-    solo elimina el desborde; el servicio nacional sigue funcionando
-    (PR-001, p. 2).
+  - La capacidad nacional sostiene la operación habitual ante una caída
+    del proveedor IaaS. Con demanda por encima de la capacidad disponible,
+    la política de admisión protege las consultas en curso (PR-001, p. 2).
   - Dos operadores de colocation distintos evitan un dominio de falla común
     de energía, tránsito o contrato.
-- **Rendimiento:** el video entre argentinos no sale del país. El *peering*
-  en las IXP regionales y los nodos de borde acortan el tramo a las zonas
-  remotas.
+- **Rendimiento.** En operación habitual, el video se cursa dentro del
+  país. El *peering* en las IXP regionales y los nodos de borde acortan el
+  tramo a las zonas remotas.
 - **Costo:** en el caso base, el egreso masivo sale por tránsito con
   compromiso en lugar de facturarse por GB. Medido con el supuesto de carga,
   esto evita la mayor parte de los ≈ USD 150 k/mes.
@@ -262,18 +261,10 @@ Así se resolvió cada objeción:
   - distinguir la capacidad nacional de la de desborde y preferir la
     nacional;
   - no asignar un SFU fuera del país a una sala sin E2EE.
-- **Conflicto con decisiones existentes.**
-  [Asignación de servidores de medios](asignacion-de-servidores-de-medios.md)
-  menciona "GeoDNS" y "LB L7", y
-  [balanceo de señalización](balanceo-de-senalizacion.md) depende de ese
-  mismo flujo de entrada. Ninguna de las dos dice con qué se implementan.
-  Deben nombrar software propio:
-  - **GeoDNS:** PowerDNS con GeoIP como autoritativo propio en los sitios
-    núcleo, o anycast BGP propio.
-  - **LB L7:** HAProxy o Envoy.
-
-  Route 53, ELB y servicios equivalentes reprueban (PR-001, p. 1). Queda
-  pendiente revisarlas en la ola 3.
+- **Ingreso.** Se opera PowerDNS con GeoIP para DNS y HAProxy para balanceo
+  de capa 7, de acuerdo con la propuesta de
+  [balanceo de señalización](balanceo-de-senalizacion.md) y la restricción
+  de IaaS (PR-001, p. 1).
 - **Persistencia.** La pérdida de quórum pone la base en solo lectura. La
   [historia clínica](historia-clinica-alcance-y-persistencia.md) y el
   [registro de recetas](registro-y-validacion-de-recetas.md) deben definir su
@@ -292,39 +283,11 @@ Así se resolvió cada objeción:
 | RTT p95 cliente → SFU asignado desde capitales provinciales (sondas en ISP regionales) | ≤ 40 ms con capacidad nacional; ≤ 80 ms en desborde | supuesto derivado del reparto de ITU-T G.114 (conocimiento general) |
 | Fracción mensual del egreso de medios servida desde IaaS | ≤ 10 % | supuesto (control de costo) |
 | Tiempo de alta de un SFU de desborde (de la imagen a la sala asignable) | ≤ 5 min | supuesto |
-| Simulacro de corte de los enlaces internacionales | 0 consultas nacionales caídas; solo se pierde el desborde | derivado de PR-001, p. 2 |
-| Simulacro de caída de un colocation en hora pico | las consultas nuevas se aceptan por el otro sitio y el desborde | derivado de PR-001, p. 2 |
+| Simulacro de corte de los enlaces internacionales con carga habitual | 0 consultas activas en servidores nacionales interrumpidas por el corte. Si el testigo es externo, se registra la pérdida del voto y se comprueba el quórum | derivado de PR-001, p. 2 y de la elección |
+| Pico de medios con desborde disponible | El alta se solicita antes de agotar la capacidad nacional. Los nuevos ingresos se asignan al desborde una vez listo | regla de la elección |
+| Pico de medios con IaaS demorada o indisponible | 0 consultas en curso interrumpidas por admitir nuevas. Al agotarse la capacidad de admisión, los nuevos ingresos quedan en espera | regla de la elección |
+| Caída de un colocation en hora pico con IaaS indisponible | Se prueba la recuperación de consultas en la reserva nacional y se mide el tiempo de reconexión. Las nuevas esperan cuando se agota el margen de admisión | regla de la elección. Objetivos en despliegue y continuidad |
 | Política en CI sobre el plan de OpenTofu: rechaza cualquier recurso IaaS fuera de la lista (VM, disco de bloque, red virtual, IP pública, grupo de seguridad) | 0 recursos fuera de la lista | PR-001, p. 1 |
 | Escaneo de volúmenes IaaS en busca de datos clínicos | 0 | regla de la elección |
-| Escaneo de claves y secretos: ninguna clave privada, credencial de larga vida o de alcance mayor que el nodo, ni material del HSM en VMs de IaaS | 0 | regla de la elección |
-| Salas con SFU fuera de Argentina sin E2EE activa | 0 | Ley 25.326, art. 12 (conocimiento general) |
-
-## Votación del equipo
-
-Cada integrante indica qué alternativa prefiere (por su letra o nombre en la
-sección Alternativas, o "la recomendada por el debate") y la justifica en
-pocas líneas.
-
-### Lucas
-
-**Voto:**
-
-**Justificación:**
-
-### Mateo
-
-**Voto:**
-
-**Justificación:**
-
-### Manu
-
-**Voto:**
-
-**Justificación:**
-
-### Pablo
-
-**Voto:**
-
-**Justificación:**
+| Escaneo de VMs en IaaS en busca de material del HSM, claves privadas de plataforma o credenciales de larga vida o de alcance mayor que el nodo | 0 | regla de la elección |
+| Salas con SFU fuera de Argentina sin E2EE activa | 0 | regla de la elección |
