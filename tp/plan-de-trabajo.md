@@ -64,7 +64,7 @@ pendientes de acuerdo por el equipo.
 4. **Historia clínica.** Limitarla a los datos generados en las teleconsultas
    de la plataforma. El alcance propuesto no depende de acceder a historias
    clínicas de hospitales u otros prestadores.
-5. **Firma digital.** El médico autoriza la firma mediante un prestador
+5. **Firma digital.(a confirmar)** El médico autoriza la firma mediante un prestador
    externo. Verificar que el prestador admita la integración necesaria.
 6. **Farmacias.** Validar recetas en un portal propio con cuentas para el
    personal autorizado. Así cada farmacia puede validar sin integrar su software.
