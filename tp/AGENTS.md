@@ -19,7 +19,19 @@
 - Vinculá cada decisión significativa con el requisito, la restricción o
   el atributo de calidad que la motiva. Para los atributos que guían el
   diseño, describí el escenario, las condiciones de operación y la respuesta
-  medible. Indicá de dónde sale cada umbral o si es un supuesto.
+  observable que esperás del sistema.
+  - Cuantificá cuando el valor haga falta para dimensionar la solución, elegir
+    entre alternativas o verificar el nivel de servicio. Usá el volumen anual de
+    consultas para estimar la demanda y el pico de concurrencia para dimensionar
+    el video según la [carga de referencia acordada](requisitos-de-producto.md#carga-de-referencia-y-recuperación).
+    Si la continuidad de una consulta depende de cuánto dura el corte, definí
+    el máximo tolerable. Indicá la fuente de cada cifra o marcala como supuesto.
+    Si un valor necesario queda por definir, registralo como pregunta abierta.
+  - Priorizá un criterio cualitativo cuando el resultado esperado se pueda
+    comprobar directamente. Por ejemplo, si se reintenta guardar una observación
+    clínica, verificá que quede registrada una sola vez. Dejá el ajuste del
+    *jitter* del reintento para la implementación y fijá un valor en el diseño
+    solo si afecta el nivel de servicio que se quiere verificar.
 - Compará alternativas viables según los requisitos, los atributos de calidad,
   la carga, las restricciones y los modos de falla del caso. Identificá las
   dependencias y condiciones operativas necesarias para cumplir los requisitos.
