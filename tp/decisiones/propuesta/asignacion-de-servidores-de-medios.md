@@ -88,7 +88,8 @@ de la asignación. La señalización se la pide recién cuando el médico admite
 al paciente y elige con el RTT medido. Cada sala tiene un SFU de reserva preasignado y disponible. Si el
 principal está en AMBA o Córdoba, la reserva se asigna en el otro
 núcleo. Se usa capacidad ya operativa y se crean transportes al
-conmutar, según la elección para el borrador. La cascada solo se usa por excepción.
+conmutar, según la elección para el borrador. La cascada queda para una
+etapa posterior.
 Si se pierde la autoridad sobre la asignación, se suspenden nuevas
 admisiones y se priorizan las reconexiones que puedan resolverse con
 una asignación confirmada.
@@ -122,7 +123,7 @@ Veredictos del debate (R: rendimiento y operación; S: seguridad):
 | SFU aislado del control pero con medios sanos | R, con condiciones de S | No se migra la sala. El agente cierra localmente las salas vencidas y la expulsión se garantiza rotando las claves de cuadro ([protección del tráfico](proteccion-del-trafico.md)) |
 | Cercanía | R | Sondeo de RTT en la prueba previa en lugar de GeoIP, porque en redes móviles con CGNAT la IP de salida no está en la provincia del paciente. El sondeo va contra el STUN de coturn, ya que el `WebRtcServer` es ICE-lite. Los resultados no se persisten |
 | Cuándo se asigna | R | Al admitir: así hay dos sondeos y un solo SFU, y el paciente sin admitir no recibe ninguna IP de SFU |
-| Cascada | R en el criterio, S en los controles | `PipeTransport` con SRTP dentro de WireGuard, entre nodos nacionales |
+| Cascada futura | R en el criterio, S en los controles | `PipeTransport` con SRTP dentro de WireGuard es una alternativa entre nodos nacionales. La protección del enlace se decide con [Seguridad](proteccion-del-trafico.md#perfil-inicial-de-medios-y-privacidad-del-audio) si se incorpora la cascada |
 | KV local en el borde | Acuerdo | No. Habría dos dominios para la misma sala |
 | Endurecimiento | S | `allowed-peer-ip` en coturn por CIDR de los SFU, DNSSEC, keepalived, migración inmediata ante un CVE crítico |
 
@@ -208,12 +209,10 @@ operación y se prueban durante el alta y la reconexión.
 8. **Medios.** UDP directo al SFU; si falla, ICE-TCP al mismo SFU; si solo
    hay 443, TURN/TLS (coturn releva solo hacia los CIDR de SFU). DTLS-SRTP
    salto a salto más cifrado por cuadro.
-9. **Segundo participante.** Lee la misma clave y llega al mismo
-   SFU. Si un participante no cumple el umbral de RTT con ningún SFU común,
-   el orquestador le asigna su borde y une los dos SFU por `PipeTransport`
-   con SRTP dentro de WireGuard. La cascada se habilita por región cuando la
-   medición lo justifica. En el despliegue inicial, sin bordes, no hay
-   cascada: el médico y el paciente usan siempre el mismo SFU.
+9. **Segundo participante.** Lee la misma clave de asignación y llega al
+   mismo SFU. Si más adelante una medición por región justifica usar una
+   cascada para un par de participantes, se evaluará `PipeTransport` y la
+   protección del enlace entre los SFU.
 10. **Failover.** La señalización detecta pérdida del ingreso o de
     medios según el escenario y solicita la recuperación. El orquestador
     comprueba que la reserva sigue disponible y actualiza de forma

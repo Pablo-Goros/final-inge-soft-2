@@ -112,21 +112,21 @@ flujo. [Propuesta de identidad](../decisiones/propuesta/identidad-y-control-de-a
 | WebAuthn para el personal de farmacias | Frente a TOTP, la credencial ligada al origen reduce el riesgo de phishing. mTLS por mostrador añadiría el control del equipo, con altas y renovación de certificados por establecimiento que podrían bloquear validaciones legítimas. La cuenta individual se vincula a la farmacia habilitada. | Cada usuario necesita un autenticador compatible y un camino seguro de recuperación. Se prueba que una cuenta suspendida o ajena al establecimiento pierda el permiso efectivo. |
 | Auditoría *append-only* en la transacción y sellado Merkle por lotes | El registro común de actividad facilita el diagnóstico, pero puede quedar desfasado de una operación clínica confirmada. Una cadena de hashes actualizada en cada escritura serializaría cambios sobre su cabecera. El registro transaccional con sellado posterior conserva la atomicidad y desplaza el sellado fuera de la escritura clínica. | Hay una ventana entre escritura y sellado y se necesita custodiar la raíz firmada con credenciales separadas. Se prueba la detección de alteraciones y la restauración de la evidencia. La política de auditoría diferida ante fallas sigue pendiente. |
 
-Para servicios internos, una malla reduciría configuración manual
-de mTLS, pero añadiría un plano de control y exigiría integrar
-componentes fuera de Kubernetes. Se propone mTLS nativo con
-certificados de servicio y túneles entre sitios para los tramos
-que lo necesitan. El túnel protege el enlace entre redes y los
-certificados identifican cada extremo del intercambio. Esto exige
-automatizar la renovación y ensayar la expiración y revocación.
-La propuesta de seguridad también evalúa credenciales de
-dispositivo emitidas por una autoridad distinta de la señalización.
-Así, la señalización necesita una credencial válida para representar
-a un dispositivo. Frente a una comprobación manual obligatoria
-entre paciente y médico, se simplifica la entrada a la llamada
-y se asume la protección de la autoridad emisora y el ensayo del
-alta y del cambio de dispositivo.
-[Propuesta de protección del tráfico](../decisiones/propuesta/proteccion-del-trafico.md).
+Para los servicios internos se elige mTLS nativo con OpenBao PKI.
+La raíz se mantiene fuera de línea y hay emisoras separadas para
+servicios y dispositivos de medios. El equipo automatiza la renovación
+de certificados y ensaya su expiración y revocación. Los túneles
+WireGuard protegen el tráfico entre AMBA y Córdoba por rutas
+independientes. mTLS autentica a los dos servicios de cada conexión.
+[Propuesta de protección del tráfico](../decisiones/propuesta/proteccion-del-trafico.md#protección-entre-servicios-y-sitios).
+
+Los clientes de la videollamada verifican la credencial del otro
+dispositivo y que corresponda al paciente o al médico asignado.
+Renuevan las claves de medios cuando pierden el estado criptográfico
+o cambia un dispositivo o la autorización. La plataforma prescinde
+de grabaciones y conserva métricas agregadas, con un registro técnico
+separado de retención corta para investigar incidentes.
+[Propuesta de protección del tráfico](../decisiones/propuesta/proteccion-del-trafico.md#elección).
 
 | Decisión candidata | Alternativa y motivo | Costo o verificación |
 |---|---|---|

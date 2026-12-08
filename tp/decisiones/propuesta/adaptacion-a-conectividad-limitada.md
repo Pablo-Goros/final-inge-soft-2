@@ -149,10 +149,9 @@ asistencial.
 - **Rotación de claves:** la reconexión del mismo participante (mismo
   `consulta_id` y misma clave DPoP, dentro de la pausa y con su estado de
   cifrado vigente) no rota claves, para que cada corte rural no fuerce un
-  cuadro clave. Si se pierde el estado o cambia el dispositivo, se acuerdan
-  claves nuevas. La rotación periódica es independiente de la reconexión.
-  El mecanismo y la cadencia los fija
-  [protección del tráfico](proteccion-del-trafico.md).
+  cuadro clave. Si se pierde el estado o cambia el dispositivo o la
+  autorización, se renuevan las claves antes de retomar los medios,
+  según [protección del tráfico](proteccion-del-trafico.md#elección).
 - **Hora de las observaciones diferidas.** La autorización usa el alcance
   del permiso y la hora del servidor. El sistema puede conservar la hora
   de autoría declarada por el cliente como dato de contexto. La recepción

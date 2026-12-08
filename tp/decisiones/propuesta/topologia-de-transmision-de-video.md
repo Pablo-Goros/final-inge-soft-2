@@ -230,11 +230,10 @@ Así se resolvieron las objeciones del debate:
   que divide el tema así:
   - **acá** se fija la **propiedad**: un SFU que no ve el contenido y que
     lee las capas por encabezados;
-  - en [protección del tráfico](proteccion-del-trafico.md) se decide el
-    **mecanismo**: SFrame u otro, distribución y rotación de claves (por
-    ejemplo MLS), protección contra la sustitución de claves por la
-    señalización, política para clientes sin soporte y alcance de la
-    grabación.
+  - [Protección del tráfico](proteccion-del-trafico.md#elección) fija
+    SFrame y MLS, la autenticación de los dispositivos, las condiciones
+    para renovar claves y la admisión de clientes compatibles. La
+    plataforma prescinde de la grabación de audio y video.
 - **Cláusula de reapertura.** Si la decisión de protección del tráfico
   concluye que el cifrado por cuadro no es viable en los clientes objetivo y
   aun así se exige que ninguna infraestructura vea el medio, esta decisión se
@@ -283,10 +282,9 @@ Así se resolvieron las objeciones del debate:
   - sin relay a destinos que no sean SFU o clientes de la sala.
 - El sistema no tiene modo sin cifrado por cuadro. Una prueba previa a la
   llamada bloquea los navegadores o apps no soportados y pide actualizarlos.
-- No hay funciones de servidor que lean el medio: ni MCU, ni
-  transcodificación, ni grabación sin claves. El alcance de la grabación se
-  decide en [protección del tráfico](proteccion-del-trafico.md) y en la
-  historia clínica.
+- El servidor reenvía el medio cifrado. La plataforma prescinde de MCU,
+  transcodificación y grabación de audio y video.
+  [Protección del tráfico](proteccion-del-trafico.md#elección).
 - **Pérdida total de conectividad IP.** La consulta pasa a pausa según
   [adaptación a conectividad limitada](adaptacion-a-conectividad-limitada.md).
   Los medios se reanudan por un canal cifrado.

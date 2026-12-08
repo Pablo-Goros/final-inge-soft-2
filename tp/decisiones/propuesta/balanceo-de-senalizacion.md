@@ -31,7 +31,8 @@ Base fijada por otras decisiones:
   Service* (DS) **no confiable** de MLS y secuencia los *commits*, cuya tasa se mide con altas y rotaciones.
 - [Identidad](identidad-y-control-de-acceso.md) y
   [adaptación](adaptacion-a-conectividad-limitada.md): token con `cnf`
-  DPoP; reconectar con la misma clave DPoP no rota la época MLS.
+  DPoP. Los dispositivos pueden conservar la época MLS si siguen
+  autorizados y conservan el estado de cifrado de medios.
 - [Despliegue](despliegue-geografico-y-continuidad.md) y
   [orquestación](orquestacion-y-despliegue.md): núcleos A (AMBA) y B
   (Córdoba), sala anclada a su sitio, JetStream R=3 por sitio, VM libvirt,
@@ -151,15 +152,19 @@ reutilizan claves si prueban un estado criptográfico común y vigente.
 Si la rotación se pierde, forman un grupo nuevo con claves nuevas y
 conservan la identidad de la consulta. Si el sistema no puede verificar
 ambos clientes, la llamada queda en pausa. La época MLS y la generación
-de asignación son campos distintos.
+de asignación son campos distintos. Se renuevan las claves ante pérdida
+de estado, reemplazo de dispositivo o cambio de autorización, según
+[protección del tráfico](proteccion-del-trafico.md#elección).
 [RFC 9750, arquitectura MLS](https://www.rfc-editor.org/rfc/rfc9750.html).
 
 ## Justificación
 
 - **Disponibilidad:** caer un nodo cuesta una reconexión sin pérdida de
-  mensajes de estado; sin JetStream se degradan altas, no llamadas.
-- **Cero fluctuación:** el orden total evita bifurcaciones MLS; la
-  reconexión con la misma clave no rota la época ni pide cuadro clave.
+  mensajes de estado. Sin JetStream quedan en espera las altas y las
+  llamadas que requieran renovar las claves.
+- **Cero fluctuación:** el orden total evita bifurcaciones MLS. Si se
+  conserva la época MLS al reconectar, el cifrado puede continuar con
+  las claves vigentes.
 - **Protección:** autenticación ligada a DPoP antes de suscribir a nada; la
   URL no lleva token ni sala; el DS sigue sin poder inyectar miembros.
 - **Simplicidad, costo y solo IaaS:** NATS ya se opera; sin remapeos en
@@ -226,7 +231,10 @@ la caída observada por un solo cliente no autoriza otro destino.
   *Welcome* con cadena X.509); ≤ 50 msg/s por conexión; `timeout tunnel` =
   duración máxima de la consulta; chequeo de salud por puerto de
   administración.
-- **Logs:** sin tokens ni cuerpos; IP 30 días ([protección](proteccion-del-trafico.md)).
+- **Logs:** métricas agregadas y un registro técnico separado, de acceso
+  restringido y retención corta para incidentes. Se excluyen tokens y
+  cuerpos. Solo se registra la IP si es indispensable para investigar un
+  incidente, según [protección del tráfico](proteccion-del-trafico.md#tratamiento-de-metadatos).
 - **Despliegue:** drenado por lotes (≤ 10 % de conexiones/min).
 - **Dimensionamiento pendiente:** recalcular cantidad de nodos, vCPU, RAM,
   conexiones por nodo y capacidad TLS de HAProxy. Usar el peor reparto de
@@ -238,7 +246,7 @@ la caída observada por un solo cliente no autoriza otro destino.
 |---|---|---|
 | Cae un nodo | Sus WSS se cortan; el medio sigue | HAProxy lo saca; reconexión con *jitter* a otro nodo, paso 3 y relectura de `ds` desde su secuencia; sin rotar época MLS. < 2 s |
 | Cae un HAProxy | Se cortan los WSS de su VIP (la mitad) | keepalived mueve la VIP; reconexión con *jitter* |
-| JetStream sin quórum o bus caído | Sin altas, admisiones ni rotación | La época MLS vigente sigue cifrando; el medio no se corta; nunca se degrada a sin cifrar |
+| JetStream sin quórum o bus caído | Sin altas, admisiones ni renovación de claves | La llamada puede seguir cifrada con la época vigente mientras ambos dispositivos conserven el estado y la autorización. Si se requiere renovar claves, el medio queda en pausa hasta completar la renovación |
 | Cae el sitio ancla | WSS y salas de SFU del sitio caen | Re-anclaje en el otro sitio por la lista firmada ([despliegue](despliegue-geografico-y-continuidad.md)) |
 | Token robado sin la clave DPoP | — | Rechazo en el paso 3 |
 | Token y clave DPoP robados | Desplaza la sesión | Dispositivo comprometido: el médico ve el cambio en el roster MLS |
