@@ -11,7 +11,7 @@ su arquitectura. [Consigna vigente, PR-001, pp. 1–2](consigna.md).
   con una conexión por participante. Un acompañante presencial puede
   compartir el dispositivo del paciente. Los pedidos se atienden por orden
   de llegada. Cuando varios médicos intentan tomar el mismo pedido, el
-  sistema confirma una sola asignación. [Plan de trabajo](plan-de-trabajo.md#decisiones-de-alcance-de-pablo).
+  sistema confirma una sola asignación.
 - **Reconexión.** Si se pierde la conexión mientras el paciente espera,
   conserva su lugar durante un plazo configurable. Si el corte ocurre
   durante la llamada, se puede retomar la misma consulta dentro de su
@@ -19,12 +19,10 @@ su arquitectura. [Consigna vigente, PR-001, pp. 1–2](consigna.md).
   asignación y se registra el cierre por falta de conexión. Las
   operaciones clínicas confirmadas se conservan y los reintentos deben
   evitar duplicarlas. Queda por fijar la duración de ambos plazos.
-  [Plan de trabajo](plan-de-trabajo.md#decisiones-de-alcance-de-pablo).
 - **Historia clínica.** La plataforma trabaja con los datos generados en
   sus propias teleconsultas. El médico puede consultar ese historial y
   registrar observaciones durante la llamada.
-  [Consigna vigente, PR-001, p. 2](consigna.md) ·
-  [Plan de trabajo](plan-de-trabajo.md#decisiones-de-alcance-de-pablo).
+  [Consigna vigente, PR-001, p. 2](consigna.md).
 
 ## Carga de referencia y recuperación
 
@@ -32,14 +30,13 @@ su arquitectura. [Consigna vigente, PR-001, pp. 1–2](consigna.md).
   supuesto de adopción inicial, 10 minutos de duración media y un pico
   epidémico de 200 consultas activas simultáneas. Contabilizar la espera
   por separado. El perfil horario de llegadas y la dotación médica por
-  franja quedan pendientes. [Plan de trabajo](plan-de-trabajo.md#decisiones-de-carga-de-referencia-de-pablo).
+  franja quedan pendientes. [Referencias de carga](referencias-de-carga.md#1-demanda-habitual-y-pico).
 - **Recuperación acordada.** Dimensionar la reserva para recuperar hasta
   200 consultas activas si cae uno de los dos sitios nacionales, AMBA o
   Córdoba. Ambos cursan video en operación normal, con operadores
   independientes. Los nodos regionales se incorporan según la calidad de
   las rutas o la demanda. Quedan por definir el tiempo objetivo de
   reconexión y las condiciones de red cubiertas.
-  [Plan de trabajo](plan-de-trabajo.md#decisiones-de-carga-de-referencia-de-pablo).
 
 ## Requisitos y decisiones abiertas
 
@@ -50,8 +47,7 @@ consulta. **El origen está pendiente.** Las opciones son que el paciente
 adjunte archivos o que la plataforma los obtenga de sus fuentes. Si se
 elige la obtención, queda por decidir si se conserva una copia para la
 consulta o se accede en vivo, con la disponibilidad del prestador como
-dependencia. [Consigna vigente, PR-001, p. 2](consigna.md) ·
-[Plan de trabajo](plan-de-trabajo.md#decisiones-de-carga-de-referencia-de-pablo).
+dependencia. [Consigna vigente, PR-001, p. 2](consigna.md).
 
 ### 2. Firma digital de recetas
 
@@ -63,7 +59,7 @@ firma y permitir completarla después. La receta se considera emitida
 cuando cuenta con la firma. Para estimar la carga, se supone que el 60 %
 de las consultas genera receta y que se firma un documento por consulta
 que prescribe. [Consigna vigente, PR-001, p. 2](consigna.md) ·
-[Plan de trabajo](plan-de-trabajo.md#decisiones-de-carga-de-referencia-de-pablo).
+[Referencias de carga](referencias-de-carga.md#6-recetas).
 
 ### 3. Validación en farmacias
 
@@ -74,10 +70,9 @@ acordar el tiempo máximo de respuesta de la validación.
 [Consigna vigente, PR-001, p. 2](consigna.md).
 
 La [propuesta de registro y validación](decisiones/propuesta/registro-y-validacion-de-recetas.md)
-incluye una confirmación de dispensa. Al ajustar la arquitectura a este
-alcance, corresponde revisar esa propuesta y los escenarios de
+aplica ese alcance y contempla auditar la validación. Los escenarios de
 [continuidad](decisiones/propuesta/despliegue-geografico-y-continuidad.md)
-que dependen de registrar la entrega.
+que dependen de registrar la entrega quedan pendientes de alinear.
 
 ### 4. Calidad y continuidad del video
 

@@ -1,8 +1,8 @@
 # Referencias para la carga de telemedicina
 
 Estos datos externos sirven para proponer y comparar escenarios de carga.
-Las cifras de diseño quedan pendientes de acuerdo en el
-[plan de trabajo](plan-de-trabajo.md).
+Las cifras de diseño vigentes se registran en
+[Requisitos de producto](requisitos-de-producto.md#carga-de-referencia-y-recuperación).
 
 ## 1. Demanda habitual y pico
 
@@ -13,11 +13,13 @@ Las cifras de diseño quedan pendientes de acuerdo en el
 | doc24, América Latina | Su web publica más de 13 millones de consultas realizadas, sin indicar el período. | Es una referencia regional de volumen acumulado. Para calcular un promedio diario hace falta conocer el intervalo que cubre. [doc24, Datos que nos respaldan](https://doc24.com.ar/) |
 | Teladoc Health, 2025 | La empresa declaró 17,1 millones de visitas globales en sus canales a empresas y consumidores. | Equivale a 1,43 millones de visitas por mes como promedio aritmético. El total corresponde a un portafolio de servicios y no identifica visitas de video HD bajo demanda en Argentina. [Teladoc Health, Form 10-K 2025, parte I, ítem 1, p. 3](https://www.sec.gov/Archives/edgar/data/1477449/000147744926000022/a2025annualreport.pdf#page=8) |
 
-Los [2 millones de consultas mensuales de la propuesta](decisiones/propuesta/plataforma-de-infraestructura.md#supuesto-de-carga)
-equivalen a 24 millones por año, aproximadamente un 40 % por encima del
-total global reportado por Teladoc en 2025. Es una comparación de escala.
-Las fuentes consultadas no publican un máximo simultáneo comparable con las
-10.000 salas propuestas.
+Para el pico epidémico se tomó como referencia el máximo de 5.000 consultas
+diarias de Llamando al Doctor. Si el 20 % comienza en la hora de mayor
+demanda y la consulta dura 10 minutos en promedio, se estiman unas
+167 consultas activas y se redondea el pico de diseño a 200. El 20 % es un
+supuesto de trabajo. Para la demanda anual se adoptó un supuesto inicial
+de 700.000 consultas completadas, distinguiéndolas de las solicitudes
+publicadas por IOMA.
 
 ## 2. Duración, simultaneidad y cola
 
