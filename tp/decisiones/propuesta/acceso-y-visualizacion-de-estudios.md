@@ -12,34 +12,68 @@ Ley 26.529; conocimiento general, a verificar). La devolución de Clases
 Virtuales pide justificar cada pieza y documentar los flujos de punta a punta
 (PR-005).
 
+La atención es **bajo demanda**, sin turnos
+([requisitos de producto](../../requisitos-de-producto.md)): no se puede
+traer el estudio "al agendar". Lo que haya que reunir se reúne durante la
+espera en la cola (2 a 15 minutos,
+[referencias de carga](../../referencias-de-carga.md)) o durante la
+consulta.
+
 Depende de decisiones ya fijadas:
 [descomposición](descomposicion-del-sistema.md) (el PACS es un producto aparte,
 `api-clinica` guarda los metadatos y el DICOM es entrada no confiable);
 [plataforma](plataforma-de-infraestructura.md) (datos solo en los dos
 colocation); [identidad](identidad-y-control-de-acceso.md) (DPoP, OPA,
 auditoría en la transacción, URL firmadas de vida corta, MinIO con *object
-lock*); [despliegue](despliegue-geografico-y-continuidad.md) (RPO ≤ 15 min,
-lectura ≤ 60 s, bordes sin datos);
+lock*); [despliegue](despliegue-geografico-y-continuidad.md) (lectura ≤ 60 s,
+bordes sin datos);
 [protección del tráfico](proteccion-del-trafico.md) (mTLS interno);
 [conectividad limitada](adaptacion-a-conectividad-limitada.md) (escalera de
-6 niveles, el video primero) y [orquestación](orquestacion-y-despliegue.md)
-(el frente de estudios es una unidad sin estado en VM del núcleo).
+6 niveles, el video primero), [orquestación](orquestacion-y-despliegue.md)
+(el frente de estudios es una unidad sin estado en VM del núcleo) e
+[historia clínica](historia-clinica-alcance-y-persistencia.md) (bus nacional
+primero, carga del paciente como respaldo, rechazo por parte del médico).
 
 La wiki no trata DICOM ni PACS. Son **conocimiento general, a verificar**:
-PS3.18 (DICOMweb), PS3.15 (seguridad), Orthanc, dcm4chee, OHIF y HTJ2K.
+PS3.18 (DICOMweb), PS3.15 (seguridad), Orthanc, dcm4chee, OHIF, HTJ2K y el
+protocolo tus.
 
-### Carga (supuestos)
+### Carga (200 salas simultáneas en el pico)
 
-- 10.000 consultas simultáneas en el pico; el 30 % usa estudios, ≈ 3.000
-  visores (supuesto). Radiografía 10–30 MB, TC 100–500 MB, RM 50–300 MB;
-  promedio de 150 MB (conocimiento general).
-- **Egreso:** sin precarga, si todos bajan en 2 min, 3.000 × 150 MB × 8 /
-  120 s ≈ **30 Gbps**; con precarga en la hora previa, ≈ **1 Gbps**. Un
-  colocation no tiene elasticidad: la precarga vuelve dimensionable el egreso.
+- **Visores:** 200 salas × 30 % con estudios ≈ **60 visores** en el pico
+  (el 30 % es un supuesto sin fuente; con atención bajo demanda,
+  predominantemente aguda, probablemente sea menor). Radiografía 10–30 MB,
+  TC 100–500 MB, RM 50–300 MB; promedio de 150 MB (conocimiento general).
+- **Egreso:** sin precarga, si los 60 bajan en 2 min, 60 × 150 MB × 8 /
+  120 s ≈ **0,6 Gbps**. Con la precarga durante la cola, menos. Un enlace
+  de 10 GbE por sitio sobra.
+- **En cuántas consultas el bus no tiene el estudio (*f*).** Se estima como
+  *f* = 1 − *c* × *p*, con *c* la cobertura efectiva de la red y *p* la
+  probabilidad de que ese tipo de dato viaje por el bus:
+  - *c* entre 15 % y 40 % (medio 25 %): la red nació en 2019 con nodos en
+    seis jurisdicciones, sobre todo del sector público
+    ([lanzamiento](https://www.argentina.gob.ar/noticias/rubinstein-lanzo-la-red-nacional-de-salud-digital)),
+    y el 60,9 % de la población tiene obra social, prepaga o PAMI (Censo
+    2022, tomado de prensa). No hay cifra oficial actual de cobertura, por
+    eso es un rango (inferencia).
+  - *p* ≈ 0 para imágenes: la guía AR Core 0.5.0 no tiene perfiles de
+    `ImagingStudy` ni de `DiagnosticReport` y no menciona DICOM
+    ([guía AR Core](https://guias.hl7.org.ar/site/index.html)). Para
+    informes, *p* entre 30 % y 70 %.
+  - Resultado: ***f* ≈ 100 % para imágenes** y ≈ 88 % (72–95 %) para
+    informes. **La subida del paciente es el caso normal para las
+    imágenes.**
+- **Almacenamiento:** 700.000 consultas/año × 30 % × 150 MB × *f* (100 %) ≈
+  **31,5 TB/año**; con retención de 10 años, ≈ **315 TB** en régimen y
+  ≈ 630 TB con la copia en los dos sitios. Los informes en PDF suman
+  ≈ 0,4 TB/año. **Sensibilidad:** con 15 % de consultas con estudios y
+  50 MB de promedio, ≈ 5 TB/año (≈ 100 TB en 10 años con réplica). Se usa
+  la cifra conservadora.
 - **Riesgo propio del caso:** una ráfaga TCP de una TC satura el enlace del
   médico, y el control de congestión del video (GCC, basado en el retardo)
   le cede (conocimiento general). Sin gobierno, el video baja del nivel 0 al
-  2 o al 3.
+  2 o al 3. Lo mismo pasa con la subida del paciente, que comparte el enlace
+  con su video.
 
 ## Alternativas
 
@@ -54,13 +88,19 @@ PS3.18 (DICOMweb), PS3.15 (seguridad), Orthanc, dcm4chee, OHIF y HTJ2K.
   *Ventajas:* no hay copia. *Desventajas:* la consulta depende del enlace de
   subida de un hospital y de un PACS sin SLA, detrás de NAT o VPN; cada
   origen entra en nuestra frontera de confianza; incumple la lectura en
-  ≤ 60 s y no deja nada que replicar. **Descartada.**
-- **O3. Mixto: se descubre por federación y se ingesta para consultar.**
-  *Ventajas:* la consulta en vivo no depende del tercero y solo se copia lo
-  que se usa; coincide con el RPO de despliegue ("se pueden volver a pedir
-  al origen"). *Desventajas:* dos caminos de entrada (federado y subida del
-  paciente), convenios y mTLS con cada institución, y una retención que
-  definir.
+  ≤ 60 s. **Descartada.**
+- **O3. Federación con cada PACS y copia para consultar.** *Ventajas:* la
+  consulta en vivo no depende del tercero y solo se copia lo que se usa.
+  *Desventajas:* convenios, mTLS y certificados con cada institución; cada
+  PACS externo entra en nuestra frontera de confianza; sin turnos, no hay
+  "al agendar" para traer el estudio con tiempo.
+- **O4. Bus nacional primero y subida del paciente como respaldo.**
+  *Ventajas:* una sola integración con un estándar nacional (la misma de la
+  [HC](historia-clinica-alcance-y-persistencia.md)); lo que el bus no tiene
+  lo aporta el paciente, que lo tiene en la mano (Wellbin, PDF del
+  laboratorio, CD del hospital); no hace falta un convenio por institución.
+  *Desventajas:* el bus casi nunca trae imágenes (*f* ≈ 100 %), así que la
+  subida del paciente carga con casi todo; lo aportado no está verificado.
 
 ### Entrega
 
@@ -71,12 +111,22 @@ PS3.18 (DICOMweb), PS3.15 (seguridad), Orthanc, dcm4chee, OHIF y HTJ2K.
   descarga compite con el video si no se gobierna y el visor es una
   superficie de XSS grande.
 - **E2. Render en servidor** (cuadros JPEG o un flujo). *Desventajas:* cada
-  interacción paga un RTT de 150–300 ms, hace falta CPU o GPU para 3.000
-  sesiones sin elasticidad y lo renderizado sigue siendo dato de salud. Solo
-  se usa para las vistas previas de la ingesta.
+  interacción paga un RTT de 150–300 ms, hace falta CPU o GPU dedicada y lo
+  renderizado sigue siendo dato de salud. Solo se usa para las vistas
+  previas de la ingesta.
 - **E3. Compartir el visor como pista de video por el SFU.** *Desventajas:*
   es con pérdida, no diagnóstico, y gasta el presupuesto que la escalera
   reserva para la cara y el audio. No se usa.
+
+### Etapa temporal de la subida
+
+- **T1. Redis.** *Desventajas:* guarda en RAM (decenas de estudios de hasta
+  1 GB al mismo tiempo); tope de 512 MB por valor (conocimiento general, a
+  verificar); es un componente nuevo con datos de salud adentro.
+- **T2. *Bucket* de tránsito en MinIO, en el sitio que atiende, sin réplica
+  y con borrado automático.** *Ventajas:* usa un componente que ya existe y
+  guarda en disco. *Desventajas:* si cae el sitio, se pierde lo que está en
+  tránsito (todavía no es HC; el paciente lo vuelve a subir).
 
 **Producto de ingesta.** Orthanc (C++, liviano, *plugins* DICOMweb,
 PostgreSQL y objetos) frente a dcm4chee-arc (IHE y ATNA sobre WildFly y
@@ -85,31 +135,54 @@ ya la hace el núcleo.
 
 ## Elección
 
-**Recomendada por el debate: O3 + E1**, con Orthanc como producto de ingesta.
-No hizo falta ronda 2: R y S coincidieron en O3 + E1 y en Orthanc, y el
-moderador resolvió las diferencias. Los veredictos son estos:
+**O4 + E1 + T2**, con Orthanc como producto de ingesta. El debate había
+recomendado O3 + E1 pensando en consultas agendadas; con la atención bajo
+demanda, el responsable del bloque cambió el origen a O4 y dejó O3 como
+evolución. Los veredictos del debate que siguen valiendo, y los ajustes:
 
-1. **Lecturas (gana R):** Orthanc solo ingesta; la lectura es DICOMweb
+1. **Orden de carga** (igual que los antecedentes de la HC): lo que el
+   paciente ya subió en consultas anteriores y no fue rechazado; luego el
+   bus, con el DNI, durante la cola; se le muestra al paciente lo
+   encontrado; sube solo lo que falta (o todo si el bus no responde); el
+   médico revisa lo subido y puede rechazarlo.
+2. **Lecturas (gana R):** Orthanc solo ingesta; la lectura es DICOMweb
    estático (HTJ2K progresivo sin pérdida, JSON y vistas previas) en MinIO,
-   servido por el frente nginx. Con las zonas de S: ingesta y frente en la
-   DMZ; Orthanc y MinIO en la zona de datos, sin ruta desde Internet.
-2. **URL firmadas (síntesis):** todo pasa por el frente, sin URL prefirmadas
+   servido por el frente nginx. Ingesta y frente en la DMZ; Orthanc y MinIO
+   en la zona de datos, sin ruta desde Internet.
+3. **URL firmadas (síntesis):** todo pasa por el frente, sin URL prefirmadas
    de MinIO. Alcance de serie dentro de la consulta, con una autorización y
-   una auditoría por serie, no por corte (R). Vida ≤ 5 min renovable y
-   revocación inmediata al cierre (S).
-3. **Cuarentena de ingesta (gana S, completa).**
-4. **Prioridad del video:** la tabla por nivel de R. En el nivel 3, solo a
-   pedido explícito (ambos). La precarga en la hora previa dimensiona el
-   egreso (S: ≈ 30 → ≈ 1 Gbps).
-5. **Paciente (R):** una imagen clave fija; ni video ni descarga.
-6. **Dispositivo del médico:** caché solo en memoria y borrada al cierre (R);
-   `no-store`, `no-referrer`, CSP estricta y tasa por token (S).
-7. **Retención (S):** *object lock governance* para lo referenciado en la HC;
-   lo nunca abierto se borra a los 90 días; lo que sube el paciente, guarda
-   larga.
-8. **Residencia (S):** sin estudios ni caché en el borde ni en la IaaS.
-9. **Desfase entre índice y objetos (S)** y **10. licencia de MinIO (S):** se
-   tratan en Continuidad y en Consecuencias.
+   una auditoría por serie (R). Vida ≤ 5 min renovable y revocación inmediata
+   al cierre (S).
+4. **Subida del paciente:** hasta **1 GB por estudio**, **reanudable** (tus),
+   antes de entrar a la cola, durante la espera o **durante la consulta**.
+   Durante la consulta va con prioridad baja: la app limita la subida a lo
+   que sobra después del video según la estimación de ancho de banda de
+   WebRTC, y la pausa si el video empeora. Formatos: DICOM, PDF e imágenes.
+5. **Subida en dos etapas.** Primero al *bucket* de tránsito (T2); el
+   médico lo ve desde ahí. **Después del cierre**, en segundo plano, se copia
+   al almacenamiento definitivo, confirmado en los dos sitios (RPO 0) antes
+   de darlo por guardado. Lo que no terminó de subir al cierre se cancela y
+   no se guarda; lo de una consulta que no ocurrió se borra a las 24 h.
+6. **Cuarentena de ingesta (gana S, completa).** Si el `PatientID` o el DNI
+   del DICOM no coinciden con el paciente, se muestra al médico con el aviso
+   "los datos del estudio no coinciden con el paciente" y él decide si lo
+   usa o lo rechaza. Reemplaza a la conciliación manual por un operador, que
+   llega tarde en la atención bajo demanda.
+7. **Rechazo por parte del médico:** con motivo obligatorio; el archivo se
+   descarta del tránsito, nunca llega al almacenamiento definitivo y solo
+   queda la auditoría (quién, cuándo, motivo y hash).
+8. **Prioridad del video:** la tabla por nivel de R. En el nivel 3, solo a
+   pedido explícito (ambos). La precarga se hace **durante la cola**.
+9. **Paciente (R):** una imagen clave fija; ni video ni descarga.
+10. **Dispositivo del médico:** caché solo en memoria y borrada al cierre
+    (R); `no-store`, `no-referrer`, CSP estricta y tasa por token (S).
+11. **Retención:** todo lo que el paciente aportó y no fue rechazado se
+    guarda **10 años** como parte de la HC (Ley 26.529, art. 18), con
+    *object lock governance*. Reemplaza al borrado a los 90 días de lo nunca
+    abierto: se guarda lo que llegó a una consulta y el médico pudo revisar.
+    Lo del bus no se copia: caché efímera, como en la HC.
+12. **Residencia (S):** sin estudios ni caché en el borde ni en la IaaS.
+13. **Licencia de MinIO (S):** se trata en Consecuencias.
 
 ## Justificación
 
@@ -117,40 +190,50 @@ moderador resolvió las diferencias. Los veredictos son estos:
 
 ```
  DMZ (colocation A y B)
-   ingesta-estudios : STOW-RS (mTLS por institución), C-STORE sobre TLS,
-                      subidas del paciente → bucket de cuarentena → sandbox
+   ingesta-estudios : subidas del paciente por tus (token, límite de tasa,
+                      1 GB) → bucket de tránsito → cuarentena en sandbox
    frente-estudios  : nginx sin estado, ≥ 2 VM con 10 GbE por sitio;
                       verifica HMAC y revocación, limita tasa, proxy por mTLS
  Zona de datos (colocation A y B), sin ruta desde Internet
-   Orthanc (solo ingesta, C-MOVE/WADO-RS hacia los orígenes) ─ índice en PostgreSQL propio
-   MinIO: bucket `estudios-derivados` (DICOMweb estático) y `cuarentena`
- Núcleo: api-clinica = metadatos, SHA-256 por instancia, autorización y auditoría
+   Orthanc (solo ingesta) ─ índice en PostgreSQL propio
+   MinIO: `transito` (sin réplica, borrado automático),
+          `estudios-derivados` (DICOMweb estático, copia confirmada en los dos sitios)
+ Núcleo: api-clinica = metadatos, estado de cada aporte, SHA-256 por instancia,
+         autorización y auditoría; conector FHIR hacia el bus
 ```
 
 ### Flujo de ingesta
 
-1. Envía una institución (mTLS con certificado de nuestra PKI tras el
-   convenio) o un paciente (token y límite de tasa), o la plataforma lo trae
-   del origen al agendar la consulta.
-2. `ingesta-estudios` lo escribe en la cuarentena. Un trabajador en *sandbox*
-   sin red (seccomp, usuario sin privilegios, tiempo y memoria acotados) lo
-   procesa con DCMTK o pydicom: pone en cero el preámbulo de 128 B (políglota
-   PE/DICOM, CVE-2019-11687); aplica listas blancas de *transfer syntax* y
-   SOP Class y límites de tamaño; rasteriza o rechaza el PDF encapsulado. Si
-   el `PatientID` o el DNI no coinciden, el estudio va a conciliación manual
-   y nunca se mezcla con otra HC.
-3. El SHA-256 de cada instancia se registra en `api-clinica`, en la misma
-   transacción que la auditoría.
-4. Orthanc lo recibe por la red interna; un trabajador lo vuelve a codificar
-   a HTJ2K con OpenJPH y escribe en MinIO el DICOMweb estático y las vistas
-   previas. El navegador solo recibe lo que produjo nuestro codificador.
+1. **Bus:** al entrar el paciente en la cola, el conector FHIR busca sus
+   documentos en la Red Nacional (si dio el consentimiento). Lo encontrado
+   queda en la caché efímera de la HC.
+2. **Subida:** el paciente sube por tus a `transito`. El estado del aporte
+   (en tránsito, aceptado, rechazado) va en `api-clinica`.
+3. **Cuarentena:** un trabajador en *sandbox* sin red (seccomp, usuario sin
+   privilegios, tiempo y memoria acotados) lo procesa con DCMTK o pydicom:
+   pone en cero el preámbulo de 128 B (políglota PE/DICOM, CVE-2019-11687);
+   aplica listas blancas de *transfer syntax* y SOP Class y límites de
+   tamaño; rasteriza o rechaza el PDF encapsulado; analiza malware. Si los
+   datos de identificación no coinciden, marca el aviso para el médico.
+4. **Registro:** el SHA-256 de cada instancia se registra en `api-clinica`,
+   en la misma transacción que la auditoría.
+5. **Conversión:** Orthanc lo recibe por la red interna; un trabajador lo
+   vuelve a codificar a HTJ2K con OpenJPH y escribe el DICOMweb estático y
+   las vistas previas. El navegador solo recibe lo que produjo nuestro
+   codificador.
+6. **Cierre:** lo rechazado se descarta; lo incompleto se cancela; el resto
+   se copia al almacenamiento definitivo y se confirma en los dos sitios. El
+   paciente ve primero "recibido" y después "guardado en tu historia
+   clínica". Si la copia falla, se reintenta; el archivo sigue en tránsito
+   hasta completarla.
 
 ### Flujo de lectura
 
 1. El visor pide la lista de estudios con el token de consulta y la prueba
    DPoP. Se valida la firma, el vencimiento, la DPoP y la lista de
    revocadas. OPA comprueba que el `StudyInstanceUID` sea del `paciente_id`
-   de la consulta, lo que impide el IDOR.
+   de la consulta, lo que impide el IDOR. Cada estudio lleva su origen:
+   "Red Nacional" o "aportado por el paciente, no verificado".
 2. Al abrir una serie, `api-clinica` inserta **una** fila de auditoría y
    emite una firma HMAC sobre `consulta_id` + el prefijo de la serie. Vale
    ≤ 5 min (supuesto), se renueva con la consulta activa y lleva la tasa.
@@ -168,51 +251,62 @@ HTTP no admite DSCP desde el navegador y la red del médico no es nuestra:
 la prioridad se impone en el emisor. Con el BWE que mide mediasoup, la
 señalización le envía al visor un presupuesto cada 2 s, y el visor descarga
 con un *token bucket* sobre `fetch` + `ReadableStream`. El `limit_rate` del
-frente es el respaldo. No se agrega ningún componente.
+frente es el respaldo. No se agrega ningún componente. La subida del
+paciente durante la consulta usa el mismo mecanismo en su app.
 
 | Nivel | Presupuesto de estudios | Qué se descarga |
 |---|---|---|
-| Sala de espera, antes del video | hasta 20 Mbps | Informe, vistas previas y la serie principal |
+| En la cola, antes del video | hasta 20 Mbps | Informe, vistas previas y la serie principal |
 | 0 | BWE − 2,5 Mbps, tope 20 Mbps | Todo, en orden de visualización |
 | 1 | BWE − 1 Mbps, sin descarga de fondo | Solo la serie abierta |
 | 2 | ≤ 15 % del BWE | Vistas previas y un corte a pedido |
 | 3 (solo audio) | 0; a pedido explícito del médico, un corte con aviso | Informe en texto |
 | 4–5 | 0 | — |
 
-El informe del radiólogo (texto) llega primero. La ingesta trae y
-transcodifica al agendar; en la hora previa el visor precarga en memoria si
-el nivel es 0 o 1. Al paciente se le manda la imagen clave fija
-(≈ 100–300 KB, por HTTP), sin pasar por el SFU.
+El informe (texto) llega primero. Mientras el paciente espera en la cola, el
+visor precarga en memoria si el nivel es 0 o 1. Al paciente se le manda la
+imagen clave fija (≈ 100–300 KB, por HTTP), sin pasar por el SFU.
 
 ### Continuidad y fallas
 
-MinIO se replica entre sitios en forma asíncrona (RPO ≤ 15 min); el índice
-vive en `api-clinica` (Patroni, RPO 0) y Orthanc se reconstruye desde el
-origen. Si el índice está al día y el objeto no, el frente recibe un 404,
-responde "estudio en réplica" y vuelve a pedirlo al origen (o al paciente).
-Antes de mostrarlo se verifica el SHA-256; nunca se muestra un estudio
-parcial sin aviso. Lo ya replicado se lee en ≤ 60 s, con el cambio de DNS
-del frente.
+El índice vive en `api-clinica` (Patroni, RPO 0). El almacenamiento
+definitivo confirma la copia en los dos sitios antes de dar el aporte por
+guardado (RPO 0 desde que es HC); el tránsito no se replica. Antes de
+mostrar un estudio se verifica el SHA-256; nunca se muestra un estudio
+parcial sin aviso. Lo guardado se lee en ≤ 60 s tras la caída de un sitio,
+con el cambio de DNS del frente.
 
 | Falla | Respuesta |
 |---|---|
-| PACS de origen caído al agendar | Se usa la copia propia; si no hay, el paciente puede subirlo; la consulta sigue |
+| Bus caído o sin el estudio | El paciente lo sube; la consulta sigue |
+| Sitio caído con un aporte en tránsito | Se pierde (no era HC) y se le pide al paciente volver a subirlo |
+| Subida sin terminar al cierre | Se cancela y no se guarda; el paciente recibe un aviso |
 | Frente caído en un sitio | El otro sitio sirve (RTO de nodo < 30 s); el video no comparte proceso |
 | DICOM malicioso | Queda en cuarentena, nunca llega a Orthanc y dispara una alerta |
-| El enlace del médico cae al nivel ≥ 2 | El presupuesto baja o queda en 0; el video conserva su nivel |
+| DICOM de otra persona | Se muestra con aviso; el médico lo rechaza |
+| El enlace del médico o del paciente cae al nivel ≥ 2 | El presupuesto baja o queda en 0; el video conserva su nivel |
 | Token robado con su clave DPoP | Solo los estudios de esa consulta, con límite de tasa |
 | URL firmada filtrada | Vale ≤ 5 min, para una serie, y muere al cerrar la consulta |
 
 ## Consecuencias
 
 - **Positivas:** la lectura escala como servicio de archivos estáticos;
-  Orthanc sale del camino crítico; el video no pierde nivel por abrir un
-  estudio; el parseo DICOM queda en un *sandbox* sin red.
-- **Negativas:** código propio (gobernador de descargas, generador DICOMweb
-  estático, HMAC del frente, conciliación manual); convenios y certificados
-  con cada institución; CPU de transcodificación (supuesto: una TC de 500
-  cortes en 1–2 min con 8 núcleos); almacenamiento que crece con lo
-  referenciado en la HC.
+  Orthanc sale del camino crítico; el video no pierde nivel por abrir ni por
+  subir un estudio; el parseo DICOM queda en un *sandbox* sin red; no hace
+  falta un convenio por institución.
+- **Negativas:** código propio (gobernador de descargas y subidas, generador
+  DICOMweb estático, HMAC del frente); CPU de transcodificación (supuesto:
+  una TC de 500 cortes en 1–2 min con 8 núcleos); almacenamiento de
+  ≈ 31,5 TB/año que crece hasta ≈ 315 TB (630 TB con la copia).
+- **[Despliegue](despliegue-geografico-y-continuidad.md)** replica los
+  estudios en forma asíncrona (RPO ≤ 15 min) "porque se pueden volver a
+  pedir al origen". Lo que sube el paciente ya no se puede pedir a otro
+  lado y es HC por 10 años: la etapa definitiva tiene que confirmar la copia
+  en los dos sitios. El tránsito puede seguir siendo asíncrono. Hay que
+  acordarlo con Infraestructura, junto con el volumen.
+- **Riesgo aceptado:** un paciente con mala conexión puede no llegar a subir
+  una TC antes del cierre, y en ese caso no se guarda. Se acepta para
+  proteger el video y porque solo se guarda lo que el médico pudo revisar.
 - **Riesgo transversal: licencia de MinIO** (conocimiento general, **a
   verificar**). Durante 2025, MinIO habría pasado su edición comunitaria a
   distribución solo como código fuente y a modo de mantenimiento. Si se
@@ -222,12 +316,11 @@ del frente.
   ([despliegue](despliegue-geografico-y-continuidad.md)). El equipo debe
   revisarlo en conjunto. También hay que verificar la licencia del *plugin*
   de objetos de Orthanc y de KES (cifrado con claves en OpenBao).
-- **Preguntas abiertas:** ¿la Ley 26.529 alcanza a los estudios como parte
-  de la HC, y con qué plazo de guarda? ¿Son razonables los 90 días para lo
-  no abierto? (supuesto, minimización, Ley 25.326, art. 4).
-- **Conflictos:** ninguno con las decisiones previas. La URL con alcance de
-  serie, emitida por `api-clinica` y verificada en el frente, es la forma
-  concreta de las "URL firmadas de vida corta" de identidad.
+- **Evolución:** la federación con los PACS de cada institución (O3) queda
+  documentada para cuando haya convenios.
+- **Conflictos:** la URL con alcance de serie, emitida por `api-clinica` y
+  verificada en el frente, es la forma concreta de las "URL firmadas de vida
+  corta" de identidad.
 
 ## Verificación
 
@@ -237,10 +330,15 @@ del frente.
 | Primera imagen de una RX sin precarga, nivel 0 | p95 ≤ 5 s | supuesto |
 | Serie de 150 MB con un enlace del médico ≥ 20 Mbps | p95 ≤ 60 s | supuesto |
 | Descensos de la escalera causados por abrir una TC en un enlace de 6 Mbps (`tc netem`) | 0 descensos y 0 congelamientos > 200 ms | prioridad del video (fijada) |
-| Aciertos de precarga en consultas agendadas | ≥ 90 % | supuesto |
-| Egreso sostenido del frente por sitio | ≥ 5 Gbps con TTFB p99 ≤ 200 ms | cálculo de carga con margen |
+| Descensos de la escalera del paciente causados por subir una TC durante la consulta (`tc netem`) | 0 descensos y 0 congelamientos > 200 ms | prioridad del video (fijada) |
+| Subida de 1 GB cortada a la mitad | Se retoma desde donde quedó | elección |
+| Estudios guardados o del bus listos al empezar la consulta, con espera ≥ 2 min | ≥ 90 % | supuesto |
+| Egreso sostenido del frente por sitio | ≥ 1 Gbps con TTFB p99 ≤ 200 ms | cálculo de carga con margen |
+| Aporte rechazado o sin terminar al cierre | No llega al almacenamiento definitivo | elección |
+| Aporte guardado tras la caída de un sitio | Presente y con el mismo SHA-256 | RPO 0 de la HC |
 | Puertos de Orthanc o MinIO alcanzables desde Internet | 0 | elección |
 | Corpus de DICOM malformados y políglotas (*fuzzing*) | 0 llegan a Orthanc; 0 caídas fuera del *sandbox* | elección |
+| DICOM con otro `PatientID` | Se muestra con el aviso en el 100 % de los casos | elección |
 | Estudio de otro paciente pedido con un token válido (IDOR) | 403 siempre | elección |
 | URL firmada usada tras cerrar la consulta | 403 en ≤ 1 s | elección |
 | Caché en memoria del visor después del cierre | vacía en el 100 % de los casos | elección |

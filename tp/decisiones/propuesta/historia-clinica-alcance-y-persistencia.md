@@ -6,8 +6,17 @@ La consigna pide que, durante la videollamada, el médico acceda a la
 historia clínica (HC) y registre observaciones "sin interrumpir la
 transmisión". También exige "operación continua ininterrumpida ante
 cualquier eventualidad" (PR-001, p. 2). Corresponde a la funcionalidad 2
-definida por el equipo. Esta decisión fija qué HC custodia la plataforma, en
-qué motor y cómo se comporta ante fallas.
+definida por el equipo. Esta decisión fija qué HC custodia la plataforma, de
+dónde salen los antecedentes, en qué motor se guarda y cómo se comporta ante
+fallas.
+
+La atención es **bajo demanda**: el paciente espera en una cola por orden de
+llegada y lo atiende el primer médico disponible
+([requisitos de producto](../../requisitos-de-producto.md)). El médico no
+conoce al paciente y no hay una "próxima consulta" asegurada: todo lo que
+haya que revisar se revisa en la misma consulta. La espera típica es de 2 a
+15 minutos ([referencias de carga](../../referencias-de-carga.md)), y esa
+ventana es la que hay para reunir los antecedentes.
 
 ### Requisitos y restricciones
 
@@ -16,10 +25,17 @@ qué motor y cómo se comporta ante fallas.
     inalterabilidad, perdurabilidad y recuperabilidad".
   - Art. 18: el depositario la conserva 10 años como mínimo.
   - Arts. 2 y 19: confidencialidad y acceso del paciente.
-  - La Ley 27.706 crea el programa federal de HC interoperable. La Red
-    Nacional de Salud Digital usa HL7 FHIR (a verificar).
-- **Ley 25.326:** los datos de salud son sensibles y rige la minimización
-  (art. 4). No salen del país
+- **Ley 27.706:** crea el programa federal de HC interoperable.
+- **Red Nacional de Salud Digital:** el Ministerio de Salud opera un bus de
+  interoperabilidad con HL7 FHIR (Res. 680/2018), un federador de pacientes
+  que vincula los identificadores de cada institución con uno nacional, y un
+  índice de documentos clínicos
+  ([etapas de la red](https://www.argentina.gob.ar/salud/digital/red/etapas)).
+  La guía nacional AR Core (0.5.0) perfila el resumen del paciente (IPS),
+  pero no informes de estudios ni imágenes
+  ([guía AR Core](https://guias.hl7.org.ar/site/index.html)).
+- **Ley 25.326:** los datos de salud son sensibles, su tratamiento requiere
+  consentimiento expreso y rige la minimización (art. 4). No salen del país
   ([plataforma](plataforma-de-infraestructura.md)).
 - **Solo IaaS (PR-001, p. 1):** todo es open source sobre VMs propias.
 - **PR-005:** la cátedra criticó: "El informe no describe el por qué debe
@@ -45,21 +61,29 @@ qué motor y cómo se comporta ante fallas.
   salida cifrada e idempotente, `UNIQUE (consulta_id, idempotency_key)` y
   marca "registrada en forma diferida".
 - [Custodia de claves](custodia-de-claves-y-firma-de-recetas.md): puerto
-  `signDigest` hacia los certificadores de la firma del médico.
+  `signDigest` hacia los certificadores de la firma del médico y lote
+  visible de firma de recetas.
+- [Acceso y visualización de estudios](acceso-y-visualizacion-de-estudios.md):
+  comparte con esta decisión la subida del paciente en dos etapas y el
+  rechazo por parte del médico.
 
-### Carga (supuestos derivados de 10.000 consultas simultáneas)
+### Carga (200 salas simultáneas en el pico)
+
+Se usa la carga acordada: 700.000 consultas por año, 10 minutos de duración
+media y un pico de 200 salas
+([requisitos de producto](../../requisitos-de-producto.md)).
 
 | Operación | Tasa en pico | Forma |
 |---|---|---|
-| Resumen de la HC al admitir (consulta de ~15 min) | ~11/s | Lectura por `paciente_id`: últimas N entradas y problemas activos |
-| Relectura durante la consulta (~20 por consulta) | ~250/s, cada una con su `INSERT` de auditoría | Lectura por índice |
-| Observación confirmada (5 por consulta en promedio; ≤ 1/min) | 60/s en promedio, ≤ ~170/s en el peor caso | Solo `INSERT` |
-| Exportación FHIR | ~11/s, asíncrona | Un documento por consulta |
-| Volumen | ~1,5 GB/día; ~5 TB en 10 años | Adjuntos fuera de la base (MinIO) |
+| Resumen de la HC al admitir | 200 / 600 s ≈ 0,3/s | Lectura por `paciente_id`: últimas N entradas, perfil declarado y aportes aceptados |
+| Relectura durante la consulta (~20 por consulta, supuesto) | ≈ 7/s, cada una con su `INSERT` de auditoría | Lectura por índice |
+| Observación confirmada (5 por consulta en promedio, supuesto; ≤ 1/min) | ≈ 2/s en promedio, ≤ ~3,5/s en el peor caso | Solo `INSERT` |
+| Consulta al bus y exportación FHIR | ≈ 0,3/s cada una, asíncronas | Una consulta al admitir y un documento por consulta |
+| Volumen de la base | 700.000 × 5 entradas × ~1 KB ≈ 3,5 GB/año; ~35 GB en 10 años (supuesto) | Los archivos van fuera de la base (MinIO) |
 
-Son ~300 transacciones cortas por segundo, un orden de magnitud por debajo
-de lo que sostiene un primario PostgreSQL (conocimiento general). La carga
-**no** justifica otro motor ni escalar las escrituras (EXT-001,
+Son unas 10 transacciones cortas por segundo, tres órdenes de magnitud por
+debajo de lo que sostiene un primario PostgreSQL (conocimiento general). La
+carga **no** justifica otro motor ni escalar las escrituras (EXT-001,
 «Escalamiento de Bases Relacionales»). Lo que domina es la integridad, la
 transacción conjunta con la auditoría y el RPO 0. Como cada lectura inserta
 su auditoría, en operación normal las lecturas van al primario.
@@ -70,16 +94,17 @@ su auditoría, en operación normal las lecturas van al primario.
 
 | Alternativa | Ventajas | Desventajas |
 |---|---|---|
-| **A1. HC propia completa** (la plataforma como única HC del paciente) | No depende de terceros | La plataforma sería depositaria de toda la HC aunque solo atiende teleconsultas. Duplica la HC de los efectores, va contra la interoperabilidad de la Ley 27.706 y concentra datos sensibles sin necesidad (Ley 25.326, art. 4). Además, el médico no ve antecedentes ajenos |
-| **A2. Federada pura por FHIR** (leer y escribir en la HC del efector) | Mínima custodia | Lectura y escritura atadas a cientos de sistemas externos de disponibilidad desconocida, en el camino de la consulta: viola la continuidad, sobre todo en zonas remotas. Nadie es depositario de lo producido si el efector lo rechaza. Hay que guardar credenciales de cada efector |
-| **A3. Híbrida** | Lo producido tiene RPO 0 y no depende de nadie, y lo externo nunca bloquea | Hay que mantener un conector y un mapeo FHIR |
+| **A0. Solo lo producido en la plataforma** | No depende de nadie | En la atención bajo demanda el médico no conoce al paciente: sin antecedentes externos ve solo lo que pasó en la plataforma, que en la primera consulta es nada |
+| **A1. HC propia completa** (la plataforma como única HC del paciente) | No depende de terceros | La plataforma sería depositaria de toda la HC aunque solo atiende teleconsultas. Duplica la HC de los efectores, va contra la interoperabilidad de la Ley 27.706 y concentra datos sensibles sin necesidad (Ley 25.326, art. 4) |
+| **A2. Federada pura por FHIR** (leer y escribir en la HC del efector) | Mínima custodia | Lectura y escritura atadas a sistemas externos de disponibilidad desconocida, en el camino de la consulta: viola la continuidad. Nadie es depositario de lo producido si el efector lo rechaza |
+| **A3. Híbrida: lo propio, más el bus nacional, más lo que aporta el paciente** | Lo producido tiene RPO 0 y no depende de nadie; lo externo llega por **una sola integración** con un estándar nacional y nunca bloquea; la carga del paciente cubre lo que el bus no tiene | Hay que mantener un conector y un mapeo FHIR, y tratar lo aportado por el paciente como no verificado |
 
 ### Motor
 
 | Alternativa | Ventajas | Desventajas |
 |---|---|---|
 | **M1. PostgreSQL (esquema `hc` del clúster existente), *append-only*, cuerpo FHIR en `jsonb`** | La entrada, la auditoría y la idempotencia van en una sola transacción. Hereda el RPO 0, pgBackRest, el Merkle y los roles. `jsonb` da la flexibilidad de documento. Admite restricciones, `UNIQUE`, RLS y *triggers* | El mapeo a FHIR es propio. El *append-only* depende de roles y *triggers*: un superusuario podría saltearlo (lo detecta el Merkle) |
-| **M2. HAPI FHIR JPA Server sobre PostgreSQL** | FHIR nativo, `_history`, búsqueda estándar y validación. Apache 2.0 | Es otro proceso JVM con sus propias transacciones: la auditoría deja de ir en la misma transacción (rompe identidad). Escribe muchas filas de índice por recurso (amplificación de escritura, conocimiento general). Expone `DELETE` y `$expunge`, que hay que deshabilitar y probar. Mucha superficie para los pocos recursos que se usan |
+| **M2. HAPI FHIR JPA Server sobre PostgreSQL** | FHIR nativo, `_history`, búsqueda estándar y validación. Apache 2.0 | Es otro proceso JVM con sus propias transacciones: la auditoría deja de ir en la misma transacción (rompe identidad). Expone `DELETE` y `$expunge`, que hay que deshabilitar y probar. Mucha superficie para los pocos recursos que se usan |
 | **M3. MongoDB** | Esquema flexible por documento; `w:majority` | Ver más abajo |
 | **M4. *Event sourcing* puro con proyecciones** | Inmutabilidad e historia inherentes | Proyecciones eventualmente consistentes: el médico podría no ver lo que acaba de escribir. Hay que versionar eventos durante 10 años o más. Desproporcionado: el beneficio legal (corregir agregando) se logra con M1 |
 
@@ -90,55 +115,90 @@ En cambio, MongoDB:
 
 - es un segundo motor replicado entre sitios, con su propio quórum,
   *failover*, respaldo, cifrado y simulacro;
-- no puede compartir transacción con la auditoría ni con la idempotencia.
-  Eso obliga a tener otro almacén de auditoría y otro sellador, o un outbox
-  con una ventana de inconsistencia;
-- en la edición Community, se publica bajo SSPL, que no es una licencia OSI,
-  y no trae cifrado en reposo nativo, que es de Enterprise (conocimiento
-  general, a verificar).
+- no puede compartir transacción con la auditoría ni con la idempotencia;
+- en la edición Community, se publica bajo SSPL, que no es una licencia OSI
+  (conocimiento general, a verificar).
+
+### Firma de cierre
+
+| Alternativa | Ventajas | Desventajas |
+|---|---|---|
+| **F1. Firma digital (Ley 25.506)** | Presunción de autoría e integridad (arts. 7 y 8). El médico ya tiene certificado por las recetas | Depende del certificador |
+| **F2. Firma electrónica** | No depende de un certificador | Ante un conflicto hay que probar su validez (art. 5). Para un registro que se conserva 10 años y puede llegar a un juicio, pesa |
 
 ## Elección
 
-**Recomendada por el debate: A3 + M1.** El arquitecto R priorizó el
-rendimiento y la operación; el arquitecto S, la seguridad y el cumplimiento.
-Los dos llegaron a A3 + M1 de forma independiente, con HAPI FHIR solo como
-biblioteca. El moderador resolvió las diferencias así:
+**A3 + M1, con firma digital de cierre (F1).** El debate llegó a A3 + M1 (R
+priorizó el rendimiento y la operación; S, la seguridad y el cumplimiento),
+y el responsable del bloque precisó el origen de los antecedentes, la carga
+del paciente y la firma.
 
-1. **Lecturas sin quórum (ganó R).** Se lee de la réplica local. La
+1. **Orden de carga de los antecedentes, mientras el paciente espera en la
+   cola:**
+   1. **Lo guardado:** las entradas de consultas anteriores, el perfil
+      declarado y lo que el paciente subió y no fue rechazado.
+   2. **El bus:** se consulta la Red Nacional con el DNI del paciente, a
+      través del federador. Es asíncrono y nunca hay una llamada síncrona a
+      terceros durante la consulta.
+   3. **La carga del paciente, como respaldo:** se le muestra lo encontrado
+      y sube solo lo que falta (o todo, si el bus no respondió).
+2. **Antecedentes del bus (ganó S, con la precarga de R).** Se guardan en una
+   caché efímera `hc_externa` que se borra al cierre de la consulta más 24 h.
+   La auditoría guarda URL, `versionId` y SHA-256 de lo visto, no una copia:
+   el depositario es la institución de origen y guardar la copia iría contra
+   la minimización (Ley 25.326). Las 24 h alcanzan para completar el cierre,
+   incluida una firma pendiente.
+3. **Lo que aporta el paciente:**
+   - **Documentos** (epicrisis, informes, resúmenes de alta, recetas
+     anteriores) en PDF o imagen, con la misma cuarentena y la misma subida
+     en dos etapas que los estudios.
+   - **Perfil declarado** (alergias, medicación actual, enfermedades
+     crónicas, cirugías previas) como campos estructurados, versionado. Se le
+     pide confirmarlo en cada consulta.
+   - Todo queda marcado **"aportado por el paciente, no verificado"**. El
+     médico ve la procedencia de cada antecedente: "Red Nacional",
+     "aportado por el paciente" o "registrado en la plataforma".
+   - **El médico puede rechazar** un aporte, con motivo obligatorio. Lo
+     rechazado no entra en la HC: se descarta y solo queda la auditoría
+     (quién, cuándo, motivo y hash). No contradice el *append-only*, porque
+     nunca fue parte del acto médico.
+   - **Se guarda lo que llegó a la consulta y el médico pudo revisar,** 10
+     años. Lo que no terminó de subir al cierre no se guarda. Si la consulta
+     no ocurrió (abandono de la cola), lo subido se borra a las 24 h.
+4. **Consentimiento.** El paciente autoriza expresamente la consulta al bus
+   (dato sensible, Ley 25.326). Sin autorización no se consulta: se usa solo
+   lo guardado y lo que suba a mano.
+5. **Exportación (S).** Al cierre, un `Composition` FHIR sale por el outbox
+   hacia un conector aislado con *egress* por lista de permitidos. **Solo
+   se publica lo que registró el médico**; lo aportado por el paciente nunca
+   se publica, para no mezclar información sin verificar con el registro
+   nacional. HAPI se usa solo como biblioteca.
+6. **Firma de cierre: digital, en el lote de las recetas.** El médico firma
+   por `signDigest` el *digest* de las entradas de la consulta. El *digest*
+   entra en el mismo lote visible que las recetas, así que en el ~60 % de las
+   consultas con receta no hay aprobación extra; sin receta, es una sola
+   aprobación al cerrar. La firma es asíncrona y no bloquea: si el
+   certificador falla, la consulta queda "pendiente de firma".
+7. **Lecturas sin quórum (ganó R).** Se lee de la réplica local. La
    auditoría se escribe en JetStream R=3 del sitio sobreviviente y se
    confirma **antes** de devolver el dato. Al recuperar el quórum, se vuelca
-   a la tabla y entra en el siguiente sello Merkle. Esto cumple la regla de
-   identidad, "si no se puede auditar una lectura, se niega", porque la
-   auditoría existe y es durable. Negar la lectura dejaría al médico sin HC
-   justo en la eventualidad que la consigna pide cubrir. S aportó el aviso
-   al médico: "posible atraso de segundos".
-2. **Antecedentes externos (ganó S, con la precarga de R).** Se guardan en
-   una caché efímera `hc_externa` que se borra al cierre de la consulta más
-   24 h (supuesto). La auditoría guarda URL, `versionId` y SHA-256 de lo
-   visto, no una copia (minimización, Ley 25.326). La precarga es asíncrona
-   al admitir la consulta y nunca hay una llamada síncrona a terceros.
-3. **Firma de cierre (S).** El médico firma por `signDigest` el *digest* de
-   las entradas de la consulta. La firma es asíncrona y no bloquea; si falla,
-   la consulta queda "pendiente de firma". Falta verificar si la norma exige
-   firma digital o admite firma electrónica.
-4. **RLS por `paciente_id` (S).** Es una segunda barrera después de OPA y
-   cuesta poco.
-5. **Hash del contenido en la auditoría (S).** Así, el Merkle existente sella
+   a la tabla y entra en el siguiente sello Merkle. Negar la lectura dejaría
+   al médico sin HC justo en la eventualidad que la consigna pide cubrir. S
+   aportó el aviso al médico: "posible atraso de segundos".
+8. **RLS por `paciente_id` (S)** como segunda barrera después de OPA, y
+   **hash del contenido en la auditoría (S)**, para que el Merkle selle
    también la HC.
-6. **Exportación (S).** Un `Composition` FHIR sale por el outbox hacia un
-   conector aislado con *egress* por lista de permitidos. HAPI se usa solo
-   como biblioteca (ambos).
-7. **Borrador (R).** Vive cifrado en el cliente, sin autoguardado en el
+9. **Borrador (R).** Vive cifrado en el cliente, sin autoguardado en el
    servidor, igual que la bandeja de conectividad. El autoguardado
-   multiplicaría las escrituras por diez sin valor clínico.
-8. **Descartes.** MongoDB, por los argumentos de ambos. El cifrado por
-   columna con claves en OpenBao, a propuesta de S: pondría a OpenBao (que
-   puede faltar 30 min) en el camino de cada lectura. Contra el DBA ya
-   cubren `pgaudit` y el Merkle.
+   multiplicaría las escrituras sin valor clínico.
+10. **Descartes.** MongoDB, por los argumentos de ambos. El cifrado por
+    columna con claves en OpenBao: pondría a OpenBao (que puede faltar 30
+    min) en el camino de cada lectura. Contra el DBA ya cubren `pgaudit` y el
+    Merkle.
 
 ### Modelo
 
-- **`hc.entrada`:**
+- **`hc.entrada`** (lo que registra el médico):
   - Columnas: `id` UUIDv7, `paciente_id`, `consulta_id`, `profesional_id`,
     `tipo` (recurso FHIR R4: `Observation`, `Condition`,
     `ClinicalImpression`…) y `cuerpo jsonb`, validado en proceso con
@@ -146,18 +206,24 @@ biblioteca. El moderador resolvió las diferencias así:
   - Además: `hash_contenido`, `hora_autoria`, `hora_recepcion`, `diferida`,
     `canal` (`video` / `telefono_no_cifrado`), `idempotency_key` y
     `reemplaza_a`.
-- **Inmutabilidad:** el rol del módulo solo tiene `INSERT` y `SELECT`, y un
-  *trigger* rechaza `UPDATE` y `DELETE`. Una corrección es una fila nueva con
-  `reemplaza_a` y un motivo obligatorio. La versión vigente es una vista.
+- **`hc.aporte_paciente`:** `id`, `paciente_id`, `consulta_id`, tipo
+  (documento o estudio), estado (`en_transito`, `aceptado`, `rechazado`),
+  clave del objeto en MinIO, SHA-256, y para el rechazo, `rechazado_por`,
+  motivo y hora. El archivo rechazado se borra; la fila queda como
+  auditoría.
+- **`hc.perfil_declarado`:** una versión por cambio, con fecha. La vigente
+  es la última.
+- **Inmutabilidad:** el rol del módulo solo tiene `INSERT` y `SELECT` sobre
+  `hc.entrada`, y un *trigger* rechaza `UPDATE` y `DELETE`. Una corrección es
+  una fila nueva con `reemplaza_a` y un motivo obligatorio; la original queda
+  visible como corregida. La versión vigente es una vista.
 - **Acceso:** índice `(paciente_id, hora_recepcion DESC)`, de modo que el
   resumen es un *range scan*. RLS con `paciente_id` tomado del token mediante
-  `SET LOCAL`, con fallo cerrado. Las entradas solo se agregan, así que dos
-  profesionales nunca se bloquean.
-- **Retención:** particionado temporal (supuesto: mensual). Las particiones
-  viejas no se reescriben. No se purga nada antes de 10 años. La purga es un
-  procedimiento con doble control y queda auditada; ningún rol de la
-  aplicación puede hacerla.
-- **Adjuntos:** van a MinIO por *claim-check*; la fila guarda la clave y el
+  `SET LOCAL`, con fallo cerrado.
+- **Retención:** particionado temporal (supuesto: mensual). No se purga nada
+  antes de 10 años. La purga es un procedimiento con doble control y queda
+  auditada; ningún rol de la aplicación puede hacerla.
+- **Archivos:** van a MinIO por *claim-check*; la fila guarda la clave y el
   SHA-256.
 - **Defensa ante el DBA:** `pgaudit` de las sesiones humanas hacia WORM,
   LUKS en los volúmenes y pgBackRest con el repositorio cifrado.
@@ -167,21 +233,35 @@ biblioteca. El moderador resolvió las diferencias así:
   - cuenta NATS propia y credenciales en OpenBao;
   - su única salida es el *egress* con lista de permitidos;
   - no tiene acceso a la HC completa ni al HSM.
+- **Registro en la red:** la plataforma tiene que registrarse como nodo o
+  dominio de la Red Nacional (a verificar en openrsd.msal.gov.ar).
 
 ## Justificación
 
+- **Contexto para el médico:** en la atención bajo demanda, sin antecedentes
+  externos el médico atendería a ciegas. El bus da los antecedentes con una
+  sola integración, y la carga del paciente cubre lo que falta.
+- **La carga del paciente es el caso normal, no la excepción:** la red cubre
+  sobre todo al sector público de algunas jurisdicciones, y el 61 % de la
+  población tiene obra social o prepaga (Censo 2022). La estimación del
+  bloque es que el bus no tiene el antecedente en ~88 % de las consultas
+  (ver la carga en [estudios](acceso-y-visualizacion-de-estudios.md)).
 - **Sin interrumpir la transmisión:** la HC viaja por HTTPS desde el cliente,
   con UI optimista y bandeja. El `COMMIT` síncrono entre sitios (p95 < 20 ms)
   no toca el video.
 - **Continuidad:** lo que se escribe no depende de terceros. Lo externo
-  degrada a "antecedentes no disponibles". Sin quórum, se sigue leyendo con
-  la auditoría diferida.
+  degrada a "antecedentes externos no disponibles". Sin quórum, se sigue
+  leyendo con la auditoría diferida.
 - **Integridad y autenticidad (art. 13):** solo `INSERT`, el hash sellado por
-  Merkle, el autor identificado por token y DPoP, y la firma de cierre.
+  Merkle, el autor identificado por token y DPoP, y la firma digital de
+  cierre.
 - **Simplicidad operativa:** cero motores nuevos. Un solo régimen de
   respaldo, conmutación y simulacro.
-- **Minimización:** la plataforma solo es depositaria de lo que produce en la
-  teleconsulta.
+- **Minimización:** la plataforma es depositaria de lo que produce en la
+  teleconsulta y de lo que el paciente aporta voluntariamente con finalidad
+  asistencial, con consentimiento al subir. Lo del bus no se copia.
+- **Interoperabilidad (Ley 27.706):** se lee del bus y se publica lo que
+  produce el médico, con reciprocidad.
 
 ## Consecuencias
 
@@ -190,14 +270,21 @@ biblioteca. El moderador resolvió las diferencias así:
   JetStream y el volcado tiene que ser idempotente (la clave es el `id` del
   evento).
 - La firma de cierre agrega un estado "pendiente de firma", con reintentos y
-  alerta.
-- Si la norma exige consentimiento para publicar en la Red Nacional, se
-  registra junto al de la consulta (a verificar).
+  alerta. Seguridad integra el *digest* en el lote de `signDigest`.
+- La subida del paciente agrega estados de tránsito y rechazo, compartidos
+  con [estudios](acceso-y-visualizacion-de-estudios.md).
 - **Riesgos aceptados:**
   - Un superusuario puede alterar la HC dentro de una ventana de ~60 s
     antes del sello, igual que en identidad.
   - En solo lectura, el médico puede ver datos con segundos de atraso; se le
     avisa.
+  - Lo aportado por el paciente puede estar adulterado: se marca como no
+    verificado y el médico puede rechazarlo.
+  - Se guarda todo lo que aporta el paciente por sobre la minimización; se
+    justifica por la finalidad asistencial y el consentimiento al subir.
+- **[Requisitos de producto](../../requisitos-de-producto.md)** dice que la
+  HC usa solo los datos de las teleconsultas: hay que actualizarlo a la
+  híbrida.
 
 ### Fallas y respuesta
 
@@ -207,7 +294,9 @@ biblioteca. El moderador resolvió las diferencias así:
 | Base en solo lectura (sin quórum) | Escritura: `503` con `Retry-After`; queda en la bandeja y entra luego con la marca de diferida. Lectura: réplica local + auditoría en JetStream + aviso de posible atraso |
 | JetStream tampoco puede confirmar la auditoría | Se niega la lectura (fallo cerrado) |
 | Lectura propia tras escribir | Va al primario, porque `synchronous_commit=on` no garantiza el *replay* en la réplica. La UI muestra fusionado lo pendiente de la bandeja |
-| Red Nacional o efector caídos | Se muestra el aviso "antecedentes no disponibles". La publicación espera en el outbox |
+| Red Nacional caída o sin el dato | Se muestra el aviso "antecedentes externos no disponibles" y se ofrece la carga manual. La publicación espera en el outbox |
+| Sitio caído con un aporte del paciente en tránsito | Se pierde (no era HC todavía) y se le pide volver a subirlo |
+| Certificador caído al cerrar | La consulta queda "pendiente de firma" y se reintenta |
 | Conector FHIR comprometido | Solo ve la vista de exportación y la caché |
 | Alteración por un superusuario | La detecta la verificación contra la raíz Merkle en WORM |
 
@@ -216,15 +305,19 @@ biblioteca. El moderador resolvió las diferencias así:
 | Qué | Umbral | Origen |
 |---|---|---|
 | Resumen de la HC al admitir (incluye OPA + auditoría), a 3× el pico | p95 < 150 ms, p99 < 200 ms | supuesto |
-| Confirmación de una entrada (`INSERT` + auditoría + `COMMIT ANY 2`) | p95 < 100 ms en el extremo a extremo del servidor; p99 < 50 ms de base | supuesto, sobre el p95 < 20 ms del `COMMIT` |
-| CPU del primario en pico | < 50 % | supuesto: margen para conmutar |
-| Failover de sitio con 1.000 observaciones en vuelo | 0 perdidas, 0 duplicadas, marca "diferida" exacta | PR-001, p. 2; bandeja |
+| Confirmación de una entrada (`INSERT` + auditoría + `COMMIT ANY 2`) | p95 < 100 ms en el extremo a extremo del servidor | supuesto, sobre el p95 < 20 ms del `COMMIT` |
+| Failover de sitio con todas las observaciones en vuelo del pico | 0 perdidas, 0 duplicadas, marca "diferida" exacta | PR-001, p. 2; bandeja |
+| Reintento de una observación ya confirmada | Queda registrada una sola vez | criterio cualitativo |
 | Solo lectura: lecturas con auditoría diferida | 100 % volcadas y selladas tras recuperar el quórum; 0 lecturas sin auditoría | regla de identidad |
 | `UPDATE` o `DELETE` sobre `hc.entrada` con el rol de la aplicación | 0 éxitos | Ley 26.529, art. 13 |
 | Token válido de otra consulta pidiendo otro `paciente_id` | 0 filas, tanto por OPA como por RLS, probados por separado | identidad |
 | Alterar una entrada ya sellada | Detectada en la verificación diaria, con 0 falsos negativos | art. 13 |
 | Llamadas síncronas a FHIR externo durante la consulta | 0 | diseño |
 | Red Nacional caída 24 h | 0 consultas afectadas, 0 publicaciones perdidas | supuesto |
+| Consulta al bus sin consentimiento del paciente | 0 | Ley 25.326 |
+| Aportes del paciente publicados en el bus | 0 | elección |
+| Aporte rechazado | Archivo borrado, no se vuelve a cargar y queda la auditoría con el motivo | elección |
+| Aporte sin terminar al cierre o de una consulta que no ocurrió | No queda en la HC; borrado en ≤ 24 h | elección |
 | `hc_externa` después del cierre más 24 h | 0 filas | Ley 25.326, art. 4 |
 | Consultas "pendiente de firma" con más de 24 h | 0 sin alerta | supuesto |
 
