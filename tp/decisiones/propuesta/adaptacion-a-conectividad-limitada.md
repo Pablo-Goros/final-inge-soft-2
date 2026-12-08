@@ -13,9 +13,9 @@ en la que el audio es lo último que se pierde.
 
 ### Base de la que depende
 
-- [Topología](topologia-de-transmision-de-video.md): SFU mediasoup en el
-  borde, SFrame obligatorio sobre DTLS-SRTP, sin modo sin cifrar, y coturn
-  por TLS/443.
+- [Topología](topologia-de-transmision-de-video.md): SFU mediasoup en los
+  núcleos nacionales, SFrame obligatorio sobre DTLS-SRTP, sin modo sin
+  cifrar, y coturn por TLS/443.
 - [Plataforma](plataforma-de-infraestructura.md): SFU a RTT p95 ≤ 40 ms y
   la métrica boca-oído p95 ≤ 150 ms.
 - [Descomposición](descomposicion-del-sistema.md): WebRTC y HTTPS son
@@ -40,6 +40,7 @@ los clientes y las versiones objetivo.
 |---|---|---|
 | **A. Simulcast (VP8; H.264 condicional) con capas temporales** | Cada capa es un flujo con su SSRC, así que el SFU la elige sin leer la carga cifrada. H.264 tiene codificador por hardware en casi todo teléfono, pero con SFrame necesita cifrado consciente de NAL (ver [protección del tráfico](proteccion-del-trafico.md)); hasta verificarlo, la gama baja usa VP8 con capas reducidas. mediasoup lo soporta de forma madura. | Más subida que SVC. Subir de capa espacial pide un cuadro clave. |
 | **B. SVC (VP9 k-SVC / AV1)** | Un solo flujo; bajar de capa no pide cuadro clave. | Se codifica por software en la gama baja (CPU, calor y fluctuación en el propio dispositivo). Con SFrame exige la extensión *Dependency Descriptor* legible, y su soporte en mediasoup está a verificar. |
+| **U. Un flujo por emisor, adaptado en el dispositivo** | En consultas 1 a 1 cada flujo tiene un solo receptor, así que no hace falta que el SFU elija entre capas. No suma subida en el enlace del paciente, que suele ser el débil. Coincide con el requisito de adaptar cada sentido por separado ([requisitos de producto, §4](../../requisitos-de-producto.md#4-calidad-y-continuidad-del-video)). El SFU no tiene que conmutar capas sobre contenido cifrado. | Si se degrada la **bajada** del receptor, el SFU no puede reducir el flujo por sí mismo: la señalización informa al emisor un tope de bitrate según la estimación del SFU hacia ese receptor. La reacción tarda 1–2 s (supuesto, a medir), más que cambiar de capa. |
 
 ### Recuperación de pérdidas
 
@@ -75,39 +76,61 @@ una pausa si se pierde la conexión IP. C2 habría mantenido audio con
 algunos cortes de datos, a costa de entregar contenido legible al
 gateway y al tramo telefónico.
 
-El debate propone simulcast (A) o SVC (B) por cliente, recuperación de
-pérdidas y una bandeja de salida cifrada (F3). Quedan por decidir los
-perfiles técnicos y las medidas de la red. El borrador usa 2 minutos
-para conservar el pedido en espera y 5 minutos para retomar la consulta.
-Los plazos quedan pendientes de validación asistencial.
+**Videollamadas propone un flujo por emisor (U)**, con la escalera de
+abajo, recuperación de pérdidas y una bandeja de salida cifrada (F3):
+
+- **Por qué U y no simulcast (A).** El debate prefería simulcast cuando se
+  suponían terceros en la sala. Con dos participantes, cada flujo tiene un
+  solo receptor, y mandar varias calidades a la vez gasta subida justo en
+  el enlace del paciente remoto. Simulcast queda como evolución si las
+  pruebas muestran que el tope de bitrate reacciona demasiado lento.
+- **Por qué no SVC (B).** En la gama baja se codifica por software, con
+  CPU, calor y fluctuación en el propio dispositivo.
+- **Por qué C0 y no C2.** Se mantiene sin excepción el cifrado de extremo
+  a extremo acordado; ante pérdida de IP la consulta se pausa.
+- **Por qué F3.** Es la única que no pierde ni duplica observaciones o
+  recetas ante cortes y recargas.
+
+Quedan por medir los bitrates de cada nivel por perfil de cliente. El
+borrador usa 2 minutos para conservar el pedido en espera y 5 minutos
+para retomar la consulta. Los plazos quedan pendientes de validación
+asistencial.
 
 ### Escalera de degradación
 
 | Nivel | Entrada (BWE del tramo) | Qué se envía | Audio | Boca-oído p95 |
 |---|---|---|---|---|
-| 0 | Presupuesto de red nominal por validar | 720p30 por sentido, 1080p con margen | `ptime` 20, sin DTX | ≤ 150 ms |
-| 1 | 0,4–1,5 Mbps | 360p | igual | ≤ 150 ms |
+| 0 | ≥ 2 Mbps (supuesto, coherente con la [vista física](../../informe/vista-fisica.md)) | 720p30 por sentido, 1080p con margen | `ptime` 20, sin DTX | ≤ 150 ms |
+| 1 | 0,4–2 Mbps | 360p | igual | ≤ 150 ms |
 | 2 | 150–400 kbps o pérdida > 5 % | 180p15 + RED de audio | igual | ≤ 150 ms |
 | 3 | < 150 kbps o pérdida > 10 % durante 5 s | **solo audio**, video pausado | `ptime` 40, DTX, RED | ≤ 300 ms (G.114 tolera hasta 400 ms; conocimiento general) |
 | 4 | sin medios > 2 s | ICE restart UDP → ICE-TCP → TURN/TLS 443, con la sala y las claves retenidas | — | — |
-| 5 | sin reconexión dentro del presupuesto de recuperación | la consulta entra en pausa y conserva su identidad durante el plazo de reconexión | — | — |
+| 5 | sin medios durante 30 s, el máximo de corte acordado | la consulta entra en pausa y conserva su identidad durante el plazo de reconexión (5 min, hipótesis) | — | — |
 
 - Se baja en cuanto se cumple la condición; se sube solo tras 10 s
   estables, para evitar el serrucho.
-- La política vive en el código propio de mediasoup (BWE por consumidor,
-  `setPreferredLayers`, `pause`) y en el cliente emisor, que desactiva las
-  capas que nadie consume (*dynacast*). No se agrega ningún componente.
-- La prueba previa elige el nivel inicial. La cantidad de capas y sus
-  bitrates se medirán por perfil de cliente. En el nivel 3 se propone
-  subir `jitterBufferTarget`.
+- Cada emisor aplica el nivel en su codificador: resolución, cuadros por
+  segundo y tope de bitrate (`RTCRtpSender.setParameters`). Su subida la
+  mide su propio control de congestión.
+- Para la bajada del receptor, el código propio lee la estimación de
+  ancho de banda de mediasoup hacia ese receptor y la señalización le
+  envía al emisor un tope cada 1–2 s. Es el mismo mecanismo que usa el
+  presupuesto de [estudios](acceso-y-visualizacion-de-estudios.md). En el
+  nivel 3 el SFU también puede pausar el reenvío de video. No se agrega
+  ningún componente.
+- La prueba previa elige el nivel inicial. Los bitrates de cada nivel se
+  medirán por perfil de cliente. En el nivel 3 se propone subir
+  `jitterBufferTarget`.
 - **Invariante:** ninguna transición de los niveles 0 a 4 renegocia el
   códec ni el cliente de forma que se pierda el cifrado por cuadro, y el ICE
   restart reutiliza las claves.
 
 ### Veredictos del debate
 
-- **Simulcast frente a SVC:** coincidieron, por el codificador por hardware
-  y porque elige la capa sin leer la carga.
+- **Simulcast frente a SVC:** el debate prefirió simulcast, por el
+  codificador por hardware y porque el SFU elige la capa sin leer la carga.
+  Con el alcance 1 a 1 acordado después, Videollamadas propone un flujo por
+  emisor (ver Elección).
 - **Canal lateral por tamaño de paquete (S).** Con tasa variable, el tamaño
   cifrado permite inferir frases (Wright et al., 2008, conocimiento
   general). Ganó S con cVBR siempre, que cuesta ≈ 0 kbps. DTX se partió por
@@ -121,12 +144,14 @@ Los plazos quedan pendientes de validación asistencial.
   la prueba previa mide ≤ 32 kbps.
 - **FlexFEC:** ganó R: solo con RTT > 150 ms, porque a ≤ 40 ms NACK llega
   dentro del *buffer* de jitter. **Escalera (R):** S la aceptó y le agregó
-  el invariante y el nivel 5 no automático.
-- **Rotación de claves:** solo cuando entra o sale un participante. La
-  reconexión del mismo participante (mismo `consulta_id` y misma clave
-  DPoP, dentro de la pausa) no cuenta, para que cada corte rural no fuerce
-  un cuadro clave. El
-  mecanismo lo fija [protección del tráfico](proteccion-del-trafico.md).
+  el invariante.
+- **Rotación de claves:** la reconexión del mismo participante (mismo
+  `consulta_id` y misma clave DPoP, dentro de la pausa y con su estado de
+  cifrado vigente) no rota claves, para que cada corte rural no fuerce un
+  cuadro clave. Si se pierde el estado o cambia el dispositivo, se acuerdan
+  claves nuevas. La rotación periódica es independiente de la reconexión.
+  El mecanismo y la cadencia los fija
+  [protección del tráfico](proteccion-del-trafico.md).
 - **Hora de las observaciones diferidas:** ganó S, porque la autorización
   usa solo el alcance del token y la hora del servidor (la del cliente se
   puede falsificar). Ganó R en la ventana de 24 h de la identidad y en el
@@ -158,8 +183,9 @@ Los plazos quedan pendientes de validación asistencial.
 
 ## Justificación
 
-- **Cero fluctuación:** adaptación por receptor en el SFU de borde,
-  recuperación en el tramo corto y el audio protegido primero. La
+- **Cero fluctuación:** adaptación por sentido en cada emisor, con la
+  estimación del SFU, recuperación en el tramo corto y el audio protegido
+  primero. La
   degradación se declara con presupuestos de 150 y 300 ms.
 - **Zonas remotas:** cada falla tiene un escalón siguiente, hasta la pausa.
 - **Protección del tráfico:** el cifrado de extremo a extremo se mantiene
@@ -171,15 +197,17 @@ Los plazos quedan pendientes de validación asistencial.
 - **Plataforma:** el desborde de medios se limita a Argentina. La política
   de admisión y espera se define en la
   [propuesta de infraestructura](plataforma-de-infraestructura.md#capacidad-de-medios-y-admisión-en-picos).
-- **Código propio:** la política de la escalera en mediasoup y en el
-  cliente, el *dynacast*, la bandeja de salida y la UI de estados
-  (pendiente / confirmada / diferida).
+- **Código propio:** la política de la escalera en el cliente, el envío
+  del tope de bitrate desde la estimación del SFU, la bandeja de salida y
+  la UI de estados (pendiente / confirmada / diferida).
 - **Clientes:** en zonas remotas se recomienda la app nativa
   (`FrameEncryptor`).
 - **Riesgos por evaluar:** DTX en el nivel 3 revela el patrón de habla.
   La bandeja de salida conserva datos de salud cifrados en el dispositivo.
-- **Pendiente de verificar:** *Dependency Descriptor* en mediasoup; cambio
-  de `ptime` sin renegociar (si no se puede, se fija con la prueba previa:
+- **Pendiente de verificar:** que mediasoup reenvíe un flujo VP8 con SFrame
+  y reconozca sus cuadros clave (si no, prefijo VP8 visible y autenticado,
+  según la [topología](topologia-de-transmision-de-video.md)); cambio de
+  `ptime` sin renegociar (si no se puede, se fija con la prueba previa:
   40 ms si se estiman < 400 kbps).
 
 ### Modos de falla
@@ -201,6 +229,8 @@ Los plazos quedan pendientes de validación asistencial.
 | Continuidad del audio con `tc netem` (40 kbps, 10 % de pérdida, 300 ms de RTT, SFrame activo) | sin cortes > 1 s; `concealedSamples` < 3 % | supuesto |
 | Congelamientos de video > 500 ms en red nominal | 0 | topología |
 | Paso a solo audio después de que la BWE cae por debajo de 150 kbps | ≤ 2 s, sin cortar el audio | supuesto |
+| Degradar solo la bajada del paciente (`tc netem`) | El emisor del médico baja de nivel en ≤ 2 s; el video que envía el paciente no cambia; 0 cortes de audio | supuesto; requisitos de producto, §4 |
+| Sin medios durante 30 s | La consulta pasa a pausa y se retoma con la misma identidad dentro del plazo | requisitos de producto |
 | Forzar cada transición 0–4 con E2EE | 0 flujos sin SFrame; 0 renegociaciones sin cifrado | invariante del debate |
 | Bitrate de audio en el nivel 3 (SFrame, RED, DTX, `ptime` 40) | ≤ 40 kbps por sentido | cálculo del debate |
 | Canal lateral: tamaño de paquete con cVBR | sin correlación significativa con el habla (criterio a definir) | supuesto |
@@ -222,9 +252,23 @@ pocas líneas.
 
 ### Mateo
 
-**Voto:**
+**Voto:** Un flujo por emisor (U) con la escalera de 6 niveles, C0 sin
+respaldo telefónico y bandeja de salida cifrada (F3).
 
 **Justificación:**
+
+- En consultas 1 a 1 cada video tiene un solo receptor. Las capas de
+  simulcast no aportan selección y gastan subida en el enlace del paciente
+  remoto. Adaptar en el emisor cumple el requisito de ajustar cada sentido
+  por separado.
+- La escalera declara qué se pierde primero y deja el audio para el final,
+  que es la forma medible de acercarse a la "cero fluctuación" cuando el
+  último tramo no es nuestro.
+- Sin respaldo telefónico, ninguna transición saca el contenido del cifrado
+  de extremo a extremo. Ante la pérdida de IP, la consulta se pausa y se
+  retoma dentro del plazo.
+- La bandeja de salida evita perder o duplicar lo que el médico escribe
+  durante un corte.
 
 ### Manu
 

@@ -75,7 +75,7 @@ HAProxy reparte por `leastconn`; cada nodo se suscribe a
 - **Ventajas:** nodos intercambiables; reconexión, caída y despliegue usan
   el mismo camino; la URL no lleva nada y la autenticación ocurre antes de
   cualquier ruteo; la revocación se difunde a todos los nodos; < 1 ms extra
-  en el sitio; el sujeto de sala ya lo exige el modo degradado.
+  en el sitio.
 - **Desventajas:** el núcleo NATS es *at-most-once* y no ordena entre
   publicadores: dos *commits* concurrentes desde dos nodos bifurcan el grupo
   MLS, y quien reconecta pierde lo publicado mientras no estaba. Un nodo
@@ -108,7 +108,7 @@ Como A, pero los mensajes **que cambian estado** (admisión, *commits*,
   - En el *rolling*, cada nodo que sale y vuelve remapea sus salas dos
     veces; un nodo que oscila en el chequeo las mueve en cada oscilación.
   - No resuelve participantes en sitios distintos y el bus sigue haciendo
-    falta (revocación, modo degradado): termina siendo B + A.
+    falta para la revocación: termina siendo B + A.
   - La variante con `jwt_verify` en HAProxy exige el token en la URL o en
     `Sec-WebSocket-Protocol` y duplica la validación.
 
@@ -134,6 +134,15 @@ en una generación dada. La elección del sitio alternativo se confirma
 en el registro con quórum. El sitio ancla en el token inicial orienta
 el ingreso. El destino vigente se verifica contra el registro de
 medios antes de admitir o conmutar.
+
+**Videollamadas propone A'.** El médico y el paciente pueden quedar
+conectados a nodos distintos, así que los mensajes de la sala tienen que
+pasar por un bus. Los mensajes que cambian el estado (admisión y
+*commits* MLS) necesitan además orden y recuperación: si dos nodos
+publican *commits* a la vez sin un orden común, el grupo de claves se
+bifurca y el video deja de descifrarse. A no lo garantiza. B ata la sala a
+un nodo, pierde ese estado cuando el nodo cae y expone la sala en la URL
+antes de autenticar.
 
 La propuesta A' usa una secuencia JetStream por sala para ordenar
 mensajes MLS dentro del sitio ancla. Un espejo asíncrono puede omitir
@@ -254,7 +263,7 @@ la caída observada por un solo cliente no autoriza otro destino.
 | Cambio del registro de asignación desde la señalización | 0 éxitos | asignación |
 | Suscripción de la señalización a sujetos clínicos | 0 éxitos | descomposición |
 | Escaneo del bus y de `DS` en busca de DNI, nombre o `paciente_id` | 0 | claim-check |
-| Inventario Terraform: LB gestionado | 0 recursos | PR-001, p. 1 |
+| Inventario de OpenTofu: LB gestionado | 0 recursos | PR-001, p. 1 |
 
 ## Votación del equipo
 
@@ -270,9 +279,19 @@ pocas líneas.
 
 ### Mateo
 
-**Voto:**
+**Voto:** A'. HAProxy con `leastconn` sobre nodos intercambiables, NATS
+núcleo para los mensajes efímeros, JetStream para ordenar los que cambian
+el estado y la sala anclada al sitio indicado en el token.
 
 **Justificación:**
+
+- Si cae un nodo, el cliente se reconecta a cualquier otro y relee lo que
+  se perdió desde su última secuencia. El video no se corta, porque la
+  señalización no lleva medios.
+- El orden total por sala evita que dos *commits* concurrentes bifurquen
+  el grupo de claves, que congelaría el video aunque la red esté sana.
+- La URL no lleva ni el token ni la sala, y la autenticación con DPoP
+  ocurre antes de suscribirse a nada.
 
 ### Manu
 
