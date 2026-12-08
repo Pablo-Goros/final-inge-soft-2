@@ -216,6 +216,9 @@ mantienen el identificador del envío, la auditoría y la exigencia de copia
 remota para confirmar. El historial permanece cerrado y la entrada queda
 marcada como diferida con la hora de recepción del servidor. El envío
 requiere un permiso vigente dentro de las 24 h desde el cierre.
+Si vence el plazo y la observación nunca se envió, la bandeja avisa al
+médico que no se incorporó a la historia clínica. El borrador queda
+cifrado en el dispositivo hasta que el médico lo descarte.
 [Permisos posteriores al cierre](../decisiones/propuesta/identidad-y-control-de-acceso.md#permisos-posteriores-al-cierre).
 
 ### Modelo de historia clínica
@@ -241,12 +244,13 @@ de la plataforma y deja un historial menor para el primer contacto.
 El bloque propone complementar esa historia con antecedentes
 federados precargados y aportes con procedencia visible. Su
 incorporación queda sujeta al alcance, los convenios y la cobertura
-del bus. Durante una falla, una réplica atrasada podría servir
-antecedentes con aviso y auditoría diferida. La alternativa de
-suspender lecturas ofrece una garantía más fuerte de vigencia y
-auditoría con menor disponibilidad clínica. La política de
-lectura degradada se mantiene pendiente de validar.
-[Propuesta de historia clínica](../decisiones/propuesta/historia-clinica-alcance-y-persistencia.md) · EXT-001, secciones «Bases de Datos» y «Bases No Relacionales» · PR-005, devolución de Clases Virtuales.
+del bus. Durante una falla, el médico asignado puede consultar el historial
+de las teleconsultas propias del paciente desde una réplica atrasada. La
+consulta debe estar confirmada y abierta. La plataforma verifica el
+permiso vigente y espera el acuse del quórum de JetStream del sitio
+sobreviviente antes de entregar los datos. La pantalla avisa que pueden
+faltar cambios e indica hasta cuándo está actualizada la copia.
+[Propuesta de historia clínica](../decisiones/propuesta/historia-clinica-alcance-y-persistencia.md) · [Lectura degradada](../decisiones/propuesta/identidad-y-control-de-acceso.md#lectura-degradada-del-historial) · EXT-001, secciones «Bases de Datos» y «Bases No Relacionales» · PR-005, devolución de Clases Virtuales.
 
 ### Recuperación ante corrupción o borrado
 
@@ -264,7 +268,7 @@ de estudios tiene su propio objetivo y requiere medir el volumen.
 
 ## Caída del prestador de firma digital
 
-La firma remota con un prestador licenciado es la candidata para
+El diseño elige la firma remota con un prestador licenciado para
 evitar que cada médico deba conectar un token y disponer de
 controladores y un agente local en todos los puestos. Un token
 propio del médico puede firmar sin red en puestos compatibles y
@@ -274,10 +278,12 @@ obligaría a demostrar el control exclusivo del firmante. La
 firma remota simplifica ese acceso a cambio de agregar una
 dependencia de certificación. Quedan por verificar el alta del
 prescriptor, la aprobación de cada firma y la integración con
-el prestador. Un sello de plataforma más autenticación sería
+ambos certificadores. El respaldo elegido es un segundo certificador
+remoto para médicos ya habilitados allí. Un sello de plataforma más
+autenticación sería
 más simple, pero la consigna exige firma digital del profesional.
 
-Para las claves **de plataforma**, el candidato es HSM propio
+Para las claves **de plataforma**, se elige HSM propio
 para el material crítico y OpenBao para los secretos operativos
 de vida corta. El HSM por sí solo protege las claves, pero no
 resuelve el ciclo de vida de credenciales dinámicas. Un gestor
@@ -285,13 +291,19 @@ solo por software operaría esos secretos y dejaría la protección
 de la raíz en el mismo entorno lógico. La combinación separa
 las responsabilidades y agrega dos dependencias de operación.
 Se ensaya recuperación y rotación de credenciales con un sitio
-indisponible. La validación propone verificar con evidencia local
-y preparar los datos de revocación durante la emisión o el archivo
+indisponible. El portal verifica con evidencia local. Se prepara la
+evidencia de revocación al emitir y se conserva a largo plazo en el archivo
 para que una caída del respondedor externo no bloquee cada
-escaneo. A cambio, se necesita controlar la vigencia de esa
-evidencia y devolver un estado indeterminado si no alcanza.
+escaneo. El portal muestra por separado la verificación de la firma
+y el estado de la receta. Si verifica la firma y una réplica atrasada
+impide confirmar el estado actual, muestra «Firma digital verificada ·
+Vigencia sin confirmar».
+[Validación en farmacias](../decisiones/propuesta/registro-y-validacion-de-recetas.md#flujo-crítico-validación-en-farmacia).
 
-Si el prestador falla después de que el médico redacta la receta, el
+El pedido de firma se acepta y se envía al certificador cuando queda
+guardado en ambos sitios. Si falta la copia remota, el médico ve que el
+pedido todavía no fue aceptado y puede seguir con la videollamada. Si el
+prestador falla después de que se acepta el pedido, el
 flujo puede cerrar la consulta y avisar que la receta quedó pendiente.
 El prescriptor autorizado puede reanudar la firma dentro de las 24 h
 desde el cierre con un permiso acotado al documento registrado para esa
@@ -303,12 +315,20 @@ cierre de la consulta y la emisión son operaciones distintas.
 Bloquear el cierre hasta obtener la firma simplificaría su seguimiento
 a costa de acoplar la atención a la disponibilidad externa.
 
+Al cumplirse las 24 h se bloquean los nuevos intentos. Si se confirma
+que quedó sin firma, la receta pasa a **Vencida sin emitir** y se conserva
+para auditoría. Si hay un pedido previo sin resultado confirmado, se
+muestra **Firma en verificación**. Una vez confirmado el resultado,
+el paciente y el prescriptor reciben un aviso dentro de la plataforma.
+[Regla de vencimiento](../decisiones/propuesta/custodia-de-claves-y-firma-de-recetas.md#receta-pendiente-al-vencer-el-plazo).
+
 Los reintentos inmediatos e ilimitados simplificarían el camino
 en un caso aislado y aumentarían la carga durante una caída.
 La propuesta combina un tiempo de espera acotado y cortacircuitos
-para pasar el pedido a pendiente y retomar el mismo trámite al
-recuperarse el prestador. Así se conserva la posibilidad de
-firmar después sin ocupar recursos de la atención durante toda
+para pasar el pedido a pendiente y consultar el estado del trámite. Si
+el principal ya firmó, se recupera esa firma. El segundo certificador se
+usa si el primer pedido no se envió o si se confirma que terminó sin
+firma. Así se puede firmar después sin ocupar recursos de la atención durante toda
 la falla. El costo es monitorizar la antigüedad de los pendientes
 y resolver una respuesta perdida antes de volver a firmar.
 [Propuesta de custodia y firma](../decisiones/propuesta/custodia-de-claves-y-firma-de-recetas.md) · EXT-001, «Patrones a Nivel de Comunicación».
@@ -317,9 +337,9 @@ Se debe ensayar tanto una falla antes de solicitar la firma como una
 respuesta perdida después de solicitarla. El reintento recupera el
 estado del pedido de firma o continúa el mismo trámite sin emitir
 otra receta. El portal solo verifica una receta emitida. Quedan por
-confirmar el prestador, la correlación e idempotencia de su API, el
-tratamiento de las respuestas tardías y cómo persistir el pendiente si
-tampoco está disponible la copia clínica remota.
+confirmar los certificadores y cómo se consulta el resultado de un pedido
+previo en sus API. El ensayo también corta la replicación antes y después
+de enviar el pedido para verificar cuándo se habilitan el envío y la entrega.
 [Propuesta de custodia y firma](../decisiones/propuesta/custodia-de-claves-y-firma-de-recetas.md) · PR-001, p. 2.
 
 ## Estudios durante la consulta

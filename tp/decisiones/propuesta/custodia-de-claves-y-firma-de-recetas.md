@@ -72,7 +72,7 @@ componente se verifica con su carga respectiva.
 | **M2. Firma remota con certificador licenciado** | Firma digital sin token físico del médico en el puesto. Si la integración lo admite, el servicio recibe solo el hash del documento. | Cada emisión depende de un prestador y de la aprobación del médico. Hay que confirmar el alta, la API y el SLA. |
 | **M3. Claves de los médicos en el HSM propio** | Acorta el camino al firmar. | Custodiar claves del médico en el HSM de plataforma obliga a demostrar el control exclusivo del firmante y a resolver la relación con un certificador. |
 | **M4. Solo firma electrónica** (sello de plataforma más passkey) | Simple y siempre disponible. | La consigna dice "firma digital". Depende de la norma de cada jurisdicción. |
-| **M5. Firma digital remota con alternativa digital:** M2 como camino habitual, otro prestador compatible o M1 si el médico dispone de la credencial | Mantiene la firma digital en ambos caminos. Si las alternativas fallan, se puede evaluar retomar la firma pendiente después. | Hay que comprobar la integración, la habilitación del médico y el modo de contingencia para cada prestador. |
+| **M5. Firma digital remota con respaldo remoto:** M2 como camino habitual y un segundo certificador para médicos ya habilitados en él. **Elegida.** | Mantiene la firma digital y el mismo tipo de cliente en contingencia. Si la firma no se completa, se puede retomar la receta pendiente. | Requiere dos integraciones y verificar la habilitación del médico. Tras una respuesta perdida, hay que confirmar el estado del pedido antes de cambiar de certificador. |
 
 ### Claves y secretos de la plataforma
 
@@ -93,46 +93,57 @@ componente se verifica con su carga respectiva.
 
 ## Elección
 
-**Propuesta para revisión: M5 + P4 + R3.** Los
-[requisitos de producto](../../requisitos-de-producto.md#2-firma-digital-de-recetas)
-prefieren un prestador externo. Queda por confirmar su integración. La entrevista eligió para el borrador
-cerrar la consulta con la receta pendiente si falla la firma, con aviso y
-finalización posterior por el prescriptor autorizado.
+**Elección del bloque de Seguridad para el informe: M5 + P4 + R3.** La
+firma remota evita exigir un agente local en cada puesto. El HSM protege
+las claves críticas y OpenBao gestiona los secretos operativos. Preparar
+la evidencia durante la emisión y el archivo permite al portal verificar
+sin depender de una llamada externa. Queda por confirmar los dos
+certificadores, sus integraciones y las condiciones de alta del médico.
+[Requisitos de producto](../../requisitos-de-producto.md#2-firma-digital-de-recetas).
 
-> - **Médico:** firma digital remota de un certificador licenciado detrás
->   de `signDigest`. Se evalúa un segundo prestador compatible o un token
->   PKCS#11 si el médico dispone de la credencial. Cuando no se pueda
->   completar la firma digital, el médico conserva la receta pendiente, puede cerrar la consulta y
->   firma más adelante con un permiso acotado a ese documento. La receta se considera
->   emitida al obtener la firma digital. La firma electrónica queda fuera
->   del alcance actual.
-> - **Plataforma:** HSM físico, 2 por colocation, con *slots* por propósito
+> - **M5. Firma del médico:** firma digital remota de un certificador
+>   licenciado detrás de `signDigest`. El respaldo es un segundo certificador
+>   remoto compatible si el médico ya tiene una credencial habilitada allí.
+>   Si la firma queda pendiente, el médico puede cerrar la consulta con la
+>   receta pendiente y firmarla dentro de las 24 h posteriores al cierre
+>   con un permiso acotado a ese documento. La emisión requiere la firma
+>   digital del prescriptor.
+> - **P4. Claves de plataforma:** dos HSM físicos por colocation con
+>   *slots* por propósito
 >   (sello, token de consulta, raíz Merkle, TSA propia, CA intermedias, KEK
 >   de OpenBao y firma del *bundle* de políticas de firma y validación, según el
->   [registro de recetas](registro-y-validacion-de-recetas.md)). CA raíz fuera de línea. OpenBao, desellado contra el HSM,
+>   [registro de recetas](registro-y-validacion-de-recetas.md)). CA raíz fuera
+>   de línea. OpenBao, desellado contra el HSM,
 >   para Keycloak, los secretos dinámicos y el mTLS de vida corta.
-> - **Revocación:** PAdES-B-LT al firmar (cascada OCSP → CRL en caché de
->   `firma` → B-T) y LTA en el archivo. `validacion` no sale a la red: usa
->   anclajes locales y el registro de emitidas.
+> - **R3. Evidencia de revocación:** PAdES-B-LT al firmar y LTA en el archivo.
+>   Durante la emisión se intenta OCSP y, si no responde, se usa la CRL en
+>   caché si es aceptable. B-T queda como contingencia sujeta a la política
+>   de firma. `validacion` usa anclajes locales y el registro de emitidas.
 
 El arquitecto R priorizó el rendimiento y la operación, y el arquitecto S,
 la seguridad y el cumplimiento. Coincidieron desde el principio en M2 como
-camino normal, M1 como alternativa, el descarte de M3, el HSM más OpenBao y
+camino normal, el descarte de M3, el HSM más OpenBao y
 la validación sin llamadas externas. Las diferencias se resolvieron así:
 
-- **Contingencia.** Para reducir la dependencia del camino habitual se
-  evalúa la cascada hacia otro método de firma digital habilitado para el
-  profesional, con auditoría. Si queda una receta pendiente al cerrar la
-  consulta, el prescriptor puede retomar la firma con el permiso acotado
-  durante las 24 h siguientes.
-- **Máquina de estados (R):** `redactada → pendiente_firma → emitida →
-  anulada`. S precisó tres reglas:
+- **Contingencia.** Se elige un segundo certificador remoto para que el
+  médico pueda firmar desde el mismo cliente. Un token físico requeriría
+  credencial física, un equipo compatible y soporte local. Si el principal
+  falla antes de enviarle la solicitud, `firma` puede ofrecer el respaldo
+  directamente al médico habilitado. Si se llegó a enviar la solicitud,
+  `firma` consulta su estado. Recupera la firma si ya se completó. Si el
+  trámite terminó sin firma, ofrece el respaldo y registra el cambio. Mientras
+  el resultado siga incierto o el respaldo no esté disponible, la receta
+  queda pendiente. Si se cierra la consulta, el prescriptor puede retomar
+  la firma con el permiso acotado durante las 24 h siguientes.
+- **Máquina de estados:** el camino habitual es `redactada →
+  pendiente_firma → emitida`. Una receta emitida puede pasar a `anulada`.
+  Para las recetas que siguen pendientes rigen estas reglas:
   - los 10 s cubren solo la API del certificador; la aprobación humana tiene
     una ventana de 2 min;
   - una receta pendiente no se entrega y `validacion` la rechaza;
   - al cumplirse 24 h desde el cierre vence el permiso para iniciar un
-    nuevo intento de firma. Queda por definir el estado y el aviso de la
-    receta si sigue pendiente al vencer la ventana.
+    nuevo intento. La receta pasa a `vencida_sin_emitir` o
+    `firma_en_verificacion` según el estado del trámite con el certificador.
 - **Autorización:** R pedía una por consulta y S, una por receta. Se resolvió
   con un **lote visible**:
   - el médico ve las N recetas confirmadas y hace una aserción WebAuthn
@@ -170,9 +181,10 @@ la validación sin llamadas externas. Las diferencias se resolvieron así:
 - **Firma digital.** El médico firma con una credencial habilitada para
   cumplir la consigna y el alcance de producto. Un documento pendiente de
   firma todavía no es una receta emitida.
-- **Continuidad.** Si falla la firma, la llamada puede continuar. Se
-  proponen caminos alternativos de firma digital sujetos a verificar la
-  integración, la disponibilidad de credenciales y la política aplicable.
+- **Continuidad.** Si falla la firma, la llamada puede continuar. El
+  segundo certificador permite completar la receta en la misma consulta
+  cuando el médico ya está habilitado y el trámite principal se resolvió
+  sin firma. Hay que verificar ambas integraciones y la política aplicable.
 - **Validación «al instante».** El portal verifica la firma, la cadena y la
   evidencia disponible con el registro de recetas emitidas. La entrega se
   gestiona en la farmacia.
@@ -193,26 +205,41 @@ la validación sin llamadas externas. Las diferencias se resolvieron así:
    de consulta con alcance `prescribir` y DPoP). Se asigna la CUIR y se
    genera el PDF/A con su *digest* (precalculado, ≤ 200 ms). La receta
    queda `redactada`.
-2. **Autorización.** El cliente muestra el lote y el médico hace una
-   aserción WebAuthn sobre la lista de hashes. `api-clinica` la verifica y
-   llama a `firma` por mTLS. Para iniciar una prescripción se exige una
-   consulta activa y se aplica el límite por médico. Para retomar una
-   receta ya registrada después del cierre rige el permiso acotado.
+2. **Autorización y registro del pedido.** El cliente muestra el lote y el
+   médico hace una aserción WebAuthn sobre la lista de hashes. `api-clinica`
+   la verifica. Para iniciar una prescripción se exige una consulta activa
+   y se aplica el límite por médico. Para retomar una receta ya registrada
+   después del cierre rige el permiso acotado. La plataforma guarda el
+   pedido vinculado al documento, su identificador de reintento y la
+   auditoría. Una vez confirmada la copia durable en ambos sitios, el
+   pedido queda aceptado en `pendiente_firma` y `api-clinica` puede llamar
+   a `firma` por mTLS.
 3. **Firma.** `firma` revalida REFEPS **al firmar**, aplica la
    `SigningPolicy` y envía los *digests* al certificador principal del
-   médico; la receta queda `pendiente_firma`. El médico aprueba con el
+   médico para el pedido ya aceptado. El médico aprueba con el
    segundo factor del certificador, en 3 a 15 s (supuesto).
 4. **Ensamblado.** `firma` incrusta el CMS, el sello de tiempo RFC 3161 y la
    evidencia de revocación (B-LT) sin que el PDF salga de la zona (≤ 300 ms
    más el OCSP, de 500 ms como máximo).
-5. **Registro.** En una transacción: la receta pasa a `emitida` y se guardan
-   el hash, el `tipo_firma`, la auditoría y el outbox hacia ReNaPDiS. El
-   paciente recibe el PDF.
+5. **Emisión.** Se guardan la receta firmada, el hash, el `tipo_firma`, la
+   auditoría y el outbox hacia ReNaPDiS. El estado `emitida` y el PDF se
+   publican al paciente cuando se confirma la persistencia en ambos sitios.
 6. **Verificación en farmacia.** El personal autorizado consulta en el
    portal. `validacion` comprueba la firma y el estado de la receta con
    los datos disponibles en la plataforma. La farmacia decide sobre la
    entrega y la registra por su cuenta.
    [Registro y validación](registro-y-validacion-de-recetas.md).
+
+Si falta la copia remota al registrar el pedido, se informa al médico que
+todavía no quedó aceptado. El certificador no recibe el pedido y la
+videollamada puede continuar. Si se perdió la respuesta al médico, el
+reintento usa el mismo identificador para recuperar el trámite si ya quedó
+aceptado. Se comprueba que la consulta siga activa o que el permiso
+posterior al cierre habilite esa receta antes de iniciar un intento nuevo.
+Aceptar el pedido con una sola copia permitiría registrarlo durante el
+corte, a cambio de arriesgar su pérdida si también falla ese sitio. La
+elección mantiene la exigencia de
+[copia clínica remota](despliegue-geografico-y-continuidad.md#justificación).
 
 ### Retomar una firma pendiente después del cierre
 
@@ -231,12 +258,33 @@ a `emitida` al confirmar la firma digital y la persistencia exigida para
 esa operación. La autorización caduca al cumplirse 24 h desde el cierre o al
 completar o anular la receta.
 
+### Receta pendiente al vencer el plazo
+
+Al cumplirse las 24 h desde el cierre registrado por el servidor, se
+bloquean los nuevos intentos de firma, incluido el uso del certificador
+de respaldo. Se conserva el documento pendiente y la auditoría de su
+trámite. El estado visible depende del resultado del pedido anterior:
+
+| Situación al vencer | Estado visible | Resolución |
+|---|---|---|
+| No se envió un pedido de firma o se confirmó que terminó sin firma | **Vencida sin emitir** (`vencida_sin_emitir`) | Se conserva el registro para auditoría. El documento queda fuera de las recetas que se entregan al paciente o se validan en farmacia. |
+| Se envió un pedido autorizado dentro del plazo y todavía no se confirmó su resultado o la persistencia de la firma | **Firma en verificación** (`firma_en_verificacion`) | El servicio `firma` recupera el resultado del mismo pedido sin iniciar otro. Pasa a `emitida` al confirmar la firma válida del documento y su persistencia. Si el certificador confirma que terminó sin firma, pasa a `vencida_sin_emitir`. |
+
+El paciente y el prescriptor pueden consultar estos estados dentro de la
+plataforma. Ambos reciben un aviso en ese mismo canal cuando se confirma
+el resultado. Se avisa en cuanto la receta queda **Vencida sin emitir** o, si
+estaba en **Firma en verificación**, cuando se confirma su emisión o su
+vencimiento.
+
 ### Fallas
 
 | Falla | Respuesta |
 |---|---|
-| La API del certificador no responde en el plazo previsto (10 s como supuesto) | Se usa otra opción de firma digital si está disponible para el médico. Si ninguna responde, la alternativa propuesta es dejar `pendiente_firma` y completar después. La receta se emite una vez firmada y la llamada puede seguir. |
+| Falta la copia remota al registrar el pedido de firma | La plataforma informa que el pedido aún no quedó aceptado. Se espera el acuse remoto antes de llamar a un certificador. La llamada sigue. |
+| Se pierde la copia remota después de enviar el pedido | Se puede recuperar el resultado del mismo trámite. El paciente recibe la receta una vez confirmada la persistencia de la emisión en ambos sitios. |
+| La API del certificador principal no responde en el plazo previsto (10 s como supuesto) | Se verifica el resultado del pedido. Se recupera la firma si ya se completó. Si se confirma que no hay firma ni trámite abierto, se ofrece el segundo certificador al médico habilitado. Si el resultado es incierto o el respaldo no está disponible, la receta queda `pendiente_firma` y la llamada puede seguir. |
 | El médico no aprueba dentro de la ventana de aprobación | La receta sigue `pendiente_firma` y puede reintentar dentro de las 24 h posteriores al cierre. Cumplido el plazo, el permiso deja de habilitar nuevos intentos. |
+| Vence el plazo con un pedido de firma sin resultado confirmado | La receta queda `firma_en_verificacion`. Solo se consulta el pedido ya enviado, según la [regla de vencimiento](#receta-pendiente-al-vencer-el-plazo). |
 | REFEPS no responde | Se aplica la política de matrícula de [identidad](identidad-y-control-de-acceso.md). El uso de una comprobación en caché queda sujeto a confirmar la política. |
 | OCSP caído | Se usa la CRL en caché de `firma` si es aceptable. Se evalúa emitir en B-T y sumar la evidencia después solo si la política de firma lo admite. En el portal se verifica según la evidencia disponible y la política de validación. |
 | TSA licenciada caída | Se usa la TSA propia si la política aprobada la admite. En caso contrario la firma sigue pendiente. |
@@ -260,9 +308,8 @@ completar o anular la receta.
   TSA) por despliegue, y no tiene egreso.
 - **Costos y riesgos nuevos:** el costo por firma de los certificadores, la
   segunda inscripción opcional del médico, la compra y las ceremonias del
-  HSM. La alternativa de firma remota depende de la disponibilidad del
-  certificador y la opción con token depende de que el profesional cuente
-  con una credencial y un cliente compatibles.
+  HSM. El respaldo depende de la disponibilidad del segundo certificador
+  y de que el médico tenga una credencial habilitada para usarlo.
 - **Dependencia con el
   [despliegue geográfico](despliegue-geografico-y-continuidad.md):** esa
   decisión fija la topología de OpenBao (3 votantes en A y 2 no votantes en
@@ -270,12 +317,9 @@ completar o anular la receta.
   no pone a OpenBao en el camino crítico: el token de consulta, el sello y
   la raíz Merkle se firman en el HSM; las credenciales duran 24 h o más y
   están en caché; y las del desborde se emiten por adelantado.
-- **Preguntas abiertas.** Confirmar el prestador, su API, SLA y soporte de
-  lotes. Acordar la contingencia de firma digital, el estado y aviso de
-  una receta pendiente al vencer el plazo y cómo conciliar una respuesta
-  tardía del certificador. Definir cómo persistir el pedido si no está
-  disponible la copia clínica remota. Verificar qué perfiles
-  admite la política de cada jurisdicción, qué TSA se puede usar y el
+- **Preguntas abiertas.** Confirmar los certificadores, sus API, SLA,
+  soporte de lotes y consulta de resultado de pedidos previos. Verificar
+  qué perfiles admite la política de cada jurisdicción, qué TSA se puede usar y el
   soporte PKCS#11 de OpenBao y Keycloak.
 
 ## Verificación
@@ -286,8 +330,12 @@ completar o anular la receta.
 | Continuidad | Caos: apagar el clúster HSM de un sitio | 0 consultas cortadas; ingresos con p95 ≤ 2 s | PR-001, p. 2; supuesto |
 | Emisión | Latencia de la plataforma, sin la aprobación humana | p95 ≤ 1 s | Supuesto |
 | Emisión | Latencia de la API del certificador, medida por separado de la aprobación del médico | p95 ≤ 10 s como objetivo propuesto | Supuesto |
+| Copia remota del pedido de firma | Cortar el enlace entre sitios antes de aceptar el pedido y repetir el envío con el mismo identificador tras recuperar la copia. Probar también el corte después de enviar el pedido al certificador | 0 pedidos aceptados o enviados sin copia durable en ambos sitios. Se recupera el trámite previo si ya existe y el paciente solo recibe la receta tras persistir la emisión en ambos sitios | Elección |
+| Segundo certificador | Simular una falla antes del envío y una respuesta perdida. Repetir con y sin credencial en el respaldo | Para un médico habilitado, se ofrece el respaldo si no se envió el primer pedido o si se confirmó que terminó sin firma. Si ya se firmó, se recupera esa firma. Se conserva el mismo documento y se emite una sola receta | Elección |
 | Carga de firma | Simular ≈ 12 solicitudes de firma por minuto en régimen sostenido y ráfagas al cerrar consultas | Medir tiempo de respuesta y cola de pendientes. El perfil de ráfagas queda por acordar | Carga de referencia |
 | Firma pendiente tras el cierre | Reintentar tras perder la respuesta del prestador. Probar otro documento y un nuevo intento al cumplirse 24 h desde el cierre | Se recupera o completa la misma receta sin emitir otra. Los otros documentos y los nuevos intentos al vencer el plazo se rechazan | Elección de identidad y requisitos de producto |
+| Vencimiento de una receta pendiente | Alcanzar el plazo en tres casos: sin pedido enviado, con resultado incierto y con firma confirmada al consultar un pedido previo | Sin pedido o con resultado sin firma queda `vencida_sin_emitir`. El resultado incierto pasa a `firma_en_verificacion` y solo se emite al confirmar firma válida y persistencia. Se auditan los cambios y el prestador no recibe pedidos nuevos | Elección |
+| Aviso al cerrar un trámite tras el vencimiento | Simular un vencimiento sin firma y resolver un trámite en verificación con y sin firma | Paciente y prescriptor ven el estado y reciben un aviso dentro de la plataforma cuando se confirma el resultado del trámite | Elección |
 | Validación «al instante» | Latencia del portal al verificar una receta e inspección del egreso de `validacion` | Medir tiempo de respuesta y verificar que no depende de llamadas a los certificadores. El umbral de respuesta queda por acordar | PR-001, p. 2 y requisitos de producto |
 | Validez a largo plazo | Recetas en B-LT | ≥ 99,9 % al emitir; 100 % en 24 h | Supuesto |
 | Custodia | Intento de exportar claves o usar el *slot* de otro propósito | 0 éxitos | Regla de la elección |

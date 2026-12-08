@@ -254,9 +254,9 @@ descartar OpenFGA y un PDP central. Las diferencias se resolvieron así:
     PR-007 con un control de acceso concreto.
 - **Integridad de la auditoría:**
   - En operación normal, la operación clínica y la auditoría se registran
-    juntas. En modo de solo lectura, la propuesta permite operaciones de
-    lectura autorizadas si se registra un evento de auditoría duradero
-    antes de entregar el dato o resultado.
+    juntas. En modo de solo lectura, el acceso del médico al historial de
+    teleconsultas propias requiere un evento de auditoría duradero antes
+    de entregar el dato, según la [regla de lectura degradada](#lectura-degradada-del-historial).
   - El sello firmado y conservado por separado permite detectar cambios
     posteriores en los registros que cubre.
 - **Rendimiento:**
@@ -360,6 +360,39 @@ registrado por el servidor.** El núcleo comprueba ese límite al emitir el
 permiso y al recibir la operación. Un permiso nuevo nunca vence después
 del límite original. Cumplidas las 24 h, se rechazan nuevos envíos de
 observaciones y nuevos intentos de firma con estos permisos.
+Si una observación nunca se envió, la bandeja local informa al médico
+que no quedó incorporada a la historia clínica y conserva el borrador
+cifrado hasta su descarte explícito.
+[Bandeja de salida](adaptacion-a-conectividad-limitada.md#f3-bandeja-de-salida).
+
+La plataforma todavía puede consultar el resultado de un pedido de firma
+enviado dentro del plazo. El paciente y el prescriptor reciben el aviso
+correspondiente al confirmarse el resultado, según la
+[regla de vencimiento de recetas](custodia-de-claves-y-firma-de-recetas.md#receta-pendiente-al-vencer-el-plazo).
+
+### Lectura degradada del historial
+
+Si la base clínica queda en solo lectura, el médico asignado puede
+consultar en la réplica el historial de las teleconsultas propias de ese
+paciente. El acceso requiere una consulta confirmada y abierta, la
+verificación del permiso vigente y la confirmación del registro de
+auditoría diferida por el **quórum de JetStream del sitio sobreviviente**
+(dos de las tres réplicas locales) antes de enviar los datos. Si falla la
+verificación del permiso o el registro de auditoría, se deniega la lectura.
+
+El registro se replica entre sitios de forma asíncrona. Si también se
+pierde el sitio sobreviviente antes de que llegue la copia, el evento
+puede perderse. Se acepta este riesgo para mantener la lectura durante
+la caída de un sitio. Cuando se recupera la escritura en la base clínica,
+los eventos pendientes se vuelcan por identificador y se incluyen en el
+siguiente sello Merkle.
+[Continuidad del bus entre sitios](despliegue-geografico-y-continuidad.md#justificación).
+
+La interfaz muestra que el historial puede estar incompleto y la fecha y
+hora hasta las que está actualizada la copia. Esto conserva contexto para
+la atención durante el corte. Esperar una copia al día evitaría mostrar
+un historial incompleto, a cambio de suspender el acceso durante la falla.
+[Historia clínica](historia-clinica-alcance-y-persistencia.md#fallas-y-respuesta).
 
 ### Fallas y respuesta
 
@@ -370,7 +403,7 @@ observaciones y nuevos intentos de firma con estos permisos.
 | Mi Argentina no responde | Solo se frenan las altas federadas. El login se hace con la credencial local. |
 | REFEPS no responde | Si se admite la caché de hasta 24 h, se registra el uso de una verificación vigente. Sin una verificación admisible, se bloquea la emisión de la receta y la llamada puede continuar. |
 | Se da de baja una farmacia adherida | Se retira el permiso de validación a las cuentas de ese establecimiento. |
-| Base clínica en solo lectura | Las propuestas de historia clínica y validación permiten las lecturas autorizadas y la validación en farmacia si se confirma una auditoría diferida en JetStream antes de devolver el resultado. Las escrituras clínicas esperan al primario. |
+| Base clínica en solo lectura | El médico puede consultar el historial propio de la plataforma según la [regla de lectura degradada](#lectura-degradada-del-historial). Para farmacias rige la [propuesta de validación de recetas](registro-y-validacion-de-recetas.md#fallas). Las escrituras clínicas esperan al primario. |
 | La operación no puede registrar su auditoría | Se niega la operación protegida. La consulta por video puede continuar. |
 | El sellador o el WORM no están disponibles | Las filas se siguen insertando y se sellan al recuperarse. Se alerta cuando la ventana sin sellar supera los 5 min (supuesto). |
 | Roban el token de consulta | Sin la clave DPoP, el token no sirve en las APIs clínicas. Además está acotado a una consulta y se revoca al cerrarla. |
@@ -423,8 +456,8 @@ observaciones y nuevos intentos de firma con estos permisos.
 
 ### Preguntas abiertas
 
-- ¿Cómo se avisa y qué seguimiento corresponde si alguna tarea sigue
-  pendiente al cumplirse las 24 h desde el cierre?
+- ¿Qué seguimiento clínico corresponde si vence una observación que
+  nunca se incorporó a la historia clínica?
 - Si se habilitan antecedentes externos, acordar un consentimiento
   específico para consultarlos. El alcance acordado garantiza el historial
   de las teleconsultas propias.
@@ -442,6 +475,8 @@ observaciones y nuevos intentos de firma con estos permisos.
 | Continuidad sin registros externos | Simular indisponibilidad de Mi Argentina y REFEPS | Las consultas en curso siguen. La emisión aplica la política de matrícula vigente o se bloquea si no puede verificarla | PR-001, p. 2 y política propuesta |
 | Asignación y alcance del acceso | Dos médicos intentan tomar el mismo pedido. Probar lectura con un médico no asignado y con un token de consulta cerrada | Una sola asignación. Se rechazan las lecturas no autorizadas por la vía ordinaria | Requisitos de producto y PR-007 |
 | Lectura del historial durante la admisión | Probar con el médico asignado durante una reserva, tras confirmarla y en un intento que vence sin confirmarse | Se pueden establecer medios durante la reserva. La lectura se rechaza hasta la confirmación y si vence la reserva. Tras confirmar, el médico asignado puede leer solo el historial del paciente de esa consulta y la lectura queda auditada | Elección y mínimo privilegio |
+| Lectura con una réplica atrasada | Retrasar la réplica y consultar con permiso vigente, con permiso revocado y con JetStream sin confirmar la auditoría | Solo el médico asignado a una consulta confirmada y abierta recibe datos si se verifica su permiso y se confirma el registro de auditoría. La respuesta informa hasta cuándo está actualizada la copia | Elección |
+| Auditoría de lecturas en el sitio sobreviviente | Aislar el otro sitio, consultar con y sin quórum local en JetStream y restablecer la base clínica | Con quórum se registra el evento antes de devolver los datos. Al recuperar la escritura, cada evento se incorpora y se sella una sola vez. Si falta el quórum, se deniega la lectura | Elección |
 | Firma de receta tras el cierre | Retomar una receta pendiente. Probar con otro médico, otro documento, un permiso vencido y una respuesta perdida | Solo se puede firmar el documento pendiente autorizado. No se duplica la emisión ni se habilita leer el historial | Elección y requisitos de producto |
 | Registro diferido tras un corte | Cerrar la consulta con una observación en la bandeja que el servidor todavía no recibió. Reconectar y repetir el envío dentro y fuera del plazo | El médico original registra una sola entrada diferida y auditada. El mismo identificador con contenido distinto se rechaza. Se rechazan los permisos vencidos y la lectura del historial | Elección y continuidad |
 | Límite de permisos de cierre | Solicitar y usar ambos permisos justo antes de las 24 h y al cumplirse las 24 h desde el cierre registrado | Dentro del plazo se aplican los permisos por tarea. Al cumplirse el plazo se rechaza tanto la emisión de permisos como nuevos envíos o intentos de firma | Elección del bloque de Seguridad |

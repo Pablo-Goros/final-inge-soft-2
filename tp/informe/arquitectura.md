@@ -110,7 +110,7 @@ flujo. [Propuesta de identidad](../decisiones/propuesta/identidad-y-control-de-a
 | Keycloak autooperado, con verificación externa en el alta y credencial local para operar | Las cuentas exclusivamente locales simplifican la integración a costa de trasladar al equipo toda la comprobación inicial de identidad. Exigir un proveedor estatal en cada inicio de sesión reutilizaría esa verificación, pero impediría nuevos ingresos durante sus caídas. El esquema híbrido aprovecha el alta verificada y conserva un camino local de autenticación. | Se operan dos caminos de alta y el IdP propio. Se corta el proveedor externo y se comprueba el ingreso de una persona ya enrolada y el estado visible de un alta todavía pendiente. |
 | Roles generales y autorización local ligada a la consulta | El rol de médico es demasiado amplio para proteger la historia de un paciente concreto. Un motor de permisos remoto centralizaría la política, pero su caída o latencia afectaría cada acceso. La propuesta combina roles en Keycloak, token de consulta ligado al cliente y política evaluada en proceso. La reserva habilita el establecimiento de medios. El médico asignado puede leer el historial del paciente desde la confirmación. | Se prueban el rechazo durante la reserva, el acceso auditado tras confirmar, la revocación al cierre y el rechazo al reutilizar el token desde otro cliente. |
 | WebAuthn para el personal de farmacias | Frente a TOTP, la credencial ligada al origen reduce el riesgo de phishing. mTLS por mostrador añadiría el control del equipo, con altas y renovación de certificados por establecimiento que podrían bloquear validaciones legítimas. La cuenta individual se vincula a la farmacia habilitada. | Cada usuario necesita un autenticador compatible y un camino seguro de recuperación. Se prueba que una cuenta suspendida o ajena al establecimiento pierda el permiso efectivo. |
-| Auditoría *append-only* en la transacción y sellado Merkle por lotes | El registro común de actividad facilita el diagnóstico, pero puede quedar desfasado de una operación clínica confirmada. Una cadena de hashes actualizada en cada escritura serializaría cambios sobre su cabecera. El registro transaccional con sellado posterior conserva la atomicidad y desplaza el sellado fuera de la escritura clínica. | Hay una ventana entre escritura y sellado y se necesita custodiar la raíz firmada con credenciales separadas. Se prueba la detección de alteraciones y la restauración de la evidencia. La política de auditoría diferida ante fallas sigue pendiente. |
+| Auditoría *append-only* en la transacción y sellado Merkle por lotes | El registro común de actividad facilita el diagnóstico, pero puede quedar desfasado de una operación clínica confirmada. Una cadena de hashes actualizada en cada escritura serializaría cambios sobre su cabecera. El registro transaccional con sellado posterior conserva la atomicidad y desplaza el sellado fuera de la escritura clínica. | Hay una ventana entre escritura y sellado y se necesita custodiar la raíz firmada con credenciales separadas. En modo degradado, la lectura autorizada del historial propio requiere el acuse del quórum de JetStream del sitio sobreviviente antes de devolver los datos. |
 
 Para los servicios internos se elige mTLS nativo con OpenBao PKI.
 La raíz se mantiene fuera de línea y hay emisoras separadas para
@@ -124,9 +124,13 @@ Los clientes de la videollamada verifican la credencial del otro
 dispositivo y que corresponda al paciente o al médico asignado.
 Renuevan las claves de medios cuando pierden el estado criptográfico
 o cambia un dispositivo o la autorización. La plataforma prescinde
-de grabaciones y conserva métricas agregadas, con un registro técnico
-separado de retención corta para investigar incidentes.
-[Propuesta de protección del tráfico](../decisiones/propuesta/proteccion-del-trafico.md#elección).
+de grabaciones y conserva las métricas agregadas de videollamadas durante
+90 días en el despliegue inicial. Los datos imprescindibles
+para investigar incidentes se guardan por separado y se borran
+automáticamente a los 7 días desde la captura. Si hace falta registrar
+una IP para un incidente, se captura en el ingreso de señalización de
+HAProxy de forma puntual.
+[Propuesta de protección del tráfico](../decisiones/propuesta/proteccion-del-trafico.md#tratamiento-de-metadatos).
 
 | Decisión candidata | Alternativa y motivo | Costo o verificación |
 |---|---|---|

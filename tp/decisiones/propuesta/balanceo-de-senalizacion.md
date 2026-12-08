@@ -231,10 +231,12 @@ la caída observada por un solo cliente no autoriza otro destino.
   *Welcome* con cadena X.509); ≤ 50 msg/s por conexión; `timeout tunnel` =
   duración máxima de la consulta; chequeo de salud por puerto de
   administración.
-- **Logs:** métricas agregadas y un registro técnico separado, de acceso
-  restringido y retención corta para incidentes. Se excluyen tokens y
-  cuerpos. Solo se registra la IP si es indispensable para investigar un
-  incidente, según [protección del tráfico](proteccion-del-trafico.md#tratamiento-de-metadatos).
+- **Logs:** métricas agregadas y un registro técnico separado de acceso
+  restringido para incidentes, con borrado automático a los 7 días desde
+  la captura. Se excluyen tokens y cuerpos. Solo HAProxy en el ingreso de
+  señalización captura la IP, de forma puntual si es indispensable para un
+  incidente. La IP se envía al registro restringido.
+  [Protección del tráfico](proteccion-del-trafico.md#tratamiento-de-metadatos).
 - **Despliegue:** drenado por lotes (≤ 10 % de conexiones/min).
 - **Dimensionamiento pendiente:** recalcular cantidad de nodos, vCPU, RAM,
   conexiones por nodo y capacidad TLS de HAProxy. Usar el peor reparto de

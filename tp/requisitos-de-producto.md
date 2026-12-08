@@ -54,14 +54,25 @@ dependencia. [Consigna vigente, PR-001, p. 2](consigna.md).
 
 ### 2. Firma digital de recetas
 
-Las recetas deben llevar firma digital. **Un prestador externo es la
-opción preferida, pendiente de confirmar.** Hay que verificar que admita
-la integración y medir su disponibilidad. Para el borrador, si la firma falla, el
-médico puede cerrar la consulta con la receta pendiente. Se avisa a las
-partes y el prescriptor autorizado puede completar la firma después. La receta se considera emitida
-cuando cuenta con la firma. Para estimar la carga, se supone que el 60 %
+Las recetas deben llevar firma digital. **El borrador elige un
+certificador externo para la firma remota y un segundo certificador
+como respaldo para los médicos ya habilitados allí.** Quedan por
+confirmar los prestadores, su integración y su disponibilidad. El pedido
+se acepta y se envía al certificador una vez guardado en ambos sitios. Si
+falla la firma de un pedido aceptado, el médico puede cerrar la consulta
+con la receta pendiente.
+Se avisa a las partes y el prescriptor autorizado puede intentar firmar
+dentro de las 24 h posteriores al cierre. Al vencer el plazo, se bloquean
+los intentos nuevos. Una receta que quedó sin firma aparece como
+**Vencida sin emitir**. Si se espera el resultado de un pedido ya enviado,
+aparece como **Firma en verificación**. El paciente y el prescriptor
+reciben un aviso dentro de la plataforma cuando se confirma el resultado.
+La receta se considera emitida cuando cuenta con la firma y se confirma
+su persistencia.
+Para estimar la carga, se supone que el 60 %
 de las consultas genera receta y que se firma un documento por consulta
 que prescribe. [Consigna vigente, PR-001, p. 2](consigna.md) ·
+[Elección de custodia y firma](decisiones/propuesta/custodia-de-claves-y-firma-de-recetas.md#elección) ·
 [Referencias de carga](referencias-de-carga.md#6-recetas).
 
 ### 3. Validación en farmacias

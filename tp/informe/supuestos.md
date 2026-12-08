@@ -32,7 +32,6 @@ y la capacidad del canal de espera.
 | Cuestión | Qué condiciona y qué falta |
 |---|---|
 | Origen de estudios e historia clínica federada | Selección de conectores, capacidad de archivo y recuperación. El bloque de datos debe reconciliar O4 con el alcance propio y confirmar acceso a fuentes, retención y tamaños. |
-| Auditoría y lecturas durante fallas | La propuesta permite auditoría diferida en JetStream. Falta acordar qué operaciones pueden responder con réplica atrasada, cómo distinguir firma válida de vigencia y qué garantía requiere la auditoría en el sitio sobreviviente. |
 | Firma remota y verificación en farmacias | Confirmar integración, plazos y evidencia del prestador. Validar la carga y el p95 propuesto del portal, y resolver la presentación por QR que propone el bloque de datos. |
 | Clientes y compatibilidad criptográfica | Ensayar SFrame y MLS por dispositivo, navegador, códec y transición. La matriz de clientes condiciona el alcance del objetivo de medios. |
 | JDK y frameworks | Comparar Java 21 y 25 con la imagen OCI, Spring Boot/Modulith y las librerías de firma fijadas. La elección sigue pendiente. |

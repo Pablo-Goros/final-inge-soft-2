@@ -185,6 +185,13 @@ asistencial.
   consulta, el borrador también marca como diferida una diferencia de más
   de 5 min. Después del cierre puede retomarse la firma de una receta ya
   registrada como pendiente, con un permiso para ese documento.
+- **Observación vencida.** Al comprobar el vencimiento de las 24 h desde
+  el cierre registrado por el servidor, la bandeja detiene el envío de
+  la observación. Si nunca se envió, el dispositivo avisa al médico:
+  «Venció el plazo. La observación no se incorporó a la historia clínica».
+  El borrador permanece cifrado hasta su descarte explícito. Si se perdió
+  la respuesta de un envío previo, se verifica el resultado antes de
+  mostrar un aviso de no incorporación.
 
 ## Justificación
 
@@ -241,6 +248,7 @@ asistencial.
 | Canal lateral: tamaño de paquete con cVBR | sin correlación significativa con el habla (criterio a definir) | supuesto |
 | Reconexión del mismo participante | 0 rotaciones de clave | regla del debate |
 | Médico sin red 30 min con 20 observaciones, recarga y cierre de sesión | 0 perdidas, 0 duplicadas, 0 en claro en disco | supuesto |
+| Vence el plazo con una observación que nunca salió de la bandeja | Se detiene el envío, el médico ve el aviso en la bandeja y el borrador permanece cifrado hasta su descarte explícito | Elección |
 | 1000 reintentos de receta con *timeout* inyectado; misma clave con otro contenido | 0 duplicadas; 409 | regla del debate |
 
 ## Votación del equipo

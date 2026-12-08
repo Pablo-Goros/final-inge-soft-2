@@ -181,10 +181,10 @@ del paciente y la firma.
    certificador falla, la consulta queda "pendiente de firma".
 7. **Lecturas sin quórum (ganó R).** Se lee de la réplica local. La
    auditoría se escribe en JetStream R=3 del sitio sobreviviente y se
-   confirma **antes** de devolver el dato. Al recuperar el quórum, se vuelca
-   a la tabla y entra en el siguiente sello Merkle. Negar la lectura dejaría
-   al médico sin HC justo en la eventualidad que la consigna pide cubrir. S
-   aportó el aviso al médico: "posible atraso de segundos".
+   confirma por quórum local **antes** de devolver el dato. Al recuperar
+   la escritura de la base clínica, se vuelca a la tabla y entra en el
+   siguiente sello Merkle. La interfaz muestra hasta cuándo está actualizada
+   la copia. [Regla de lectura degradada](identidad-y-control-de-acceso.md#lectura-degradada-del-historial).
 8. **RLS por `paciente_id` (S)** como segunda barrera después de OPA, y
    **hash del contenido en la auditoría (S)**, para que el Merkle selle
    también la HC.
@@ -250,8 +250,9 @@ del paciente y la firma.
   con UI optimista y bandeja. El `COMMIT` síncrono entre sitios (p95 < 20 ms)
   no toca el video.
 - **Continuidad:** lo que se escribe no depende de terceros. Lo externo
-  degrada a "antecedentes externos no disponibles". Sin quórum, se sigue
-  leyendo con la auditoría diferida.
+  degrada a "antecedentes externos no disponibles". Sin quórum, el médico
+  puede leer el historial de teleconsultas propias según la
+  [regla de lectura degradada](identidad-y-control-de-acceso.md#lectura-degradada-del-historial).
 - **Integridad y autenticidad (art. 13):** solo `INSERT`, el hash sellado por
   Merkle, el autor identificado por token y DPoP, y la firma digital de
   cierre.
@@ -292,7 +293,7 @@ del paciente y la firma.
 | Falla | Respuesta |
 |---|---|
 | Primario caído o copia remota indisponible | Las escrituras quedan en la bandeja y se reenvían con la misma `Idempotency-Key`. Las lecturas siguen como en solo lectura. Sin efecto en el video |
-| Base en solo lectura (sin quórum) | Escritura: `503` con `Retry-After`; queda en la bandeja y entra luego con la marca de diferida. Lectura: réplica local + auditoría en JetStream + aviso de posible atraso |
+| Base en solo lectura (sin quórum) | Las escrituras esperan en la bandeja tras recibir `503` con `Retry-After`. El historial de teleconsultas propias se sirve desde la réplica al médico asignado, con permiso vigente, auditoría en JetStream antes de devolver los datos y aviso de hasta cuándo está actualizada la copia |
 | JetStream tampoco puede confirmar la auditoría | Se niega la lectura (fallo cerrado) |
 | Lectura propia tras escribir | Va al primario, porque `synchronous_commit=on` no garantiza el *replay* en la réplica. La UI muestra fusionado lo pendiente de la bandeja |
 | Red Nacional caída o sin el dato | Se muestra el aviso "antecedentes externos no disponibles" y se ofrece la carga manual. La publicación espera en el outbox |

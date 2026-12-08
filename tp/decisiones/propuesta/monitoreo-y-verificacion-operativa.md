@@ -47,6 +47,9 @@ la sonda sigue ejecutándose y que el operador puede distinguir el fallo
 de medios de la imposibilidad de confirmar escrituras. Se evaluarán Prometheus y Alertmanager autooperados. Los recolectores
 de sitio mantienen métricas localmente; un colector del cliente elimina
 identificadores clínicos y deriva métricas agregadas a Prometheus.
+Las métricas agregadas de videollamadas se conservan durante 90 días en
+el despliegue inicial, según
+[protección del tráfico](proteccion-del-trafico.md#tratamiento-de-metadatos).
 Las sondas WebRTC usan cuentas, llamadas y medios sintéticos. El
 objetivo inicial de ingreso es 99,95 % mensual desde la reserva
 confirmada, bajo red cubierta. Quedan por fijar las ventanas de

@@ -21,6 +21,10 @@
   confirmadas ante una pérdida de sitio. Pagar el viaje entre núcleos
   en cada confirmación aumenta su latencia. Si se pierde la copia
   remota, el médico debe poder distinguir lo pendiente de lo guardado.
+- Para la lectura degradada del historial, el quórum de JetStream del
+  sitio sobreviviente confirma la auditoría antes de entregar los datos.
+  Si se pierde también ese sitio antes de la réplica asíncrona, se puede
+  perder el evento de auditoría. [Regla de lectura degradada](../decisiones/propuesta/identidad-y-control-de-acceso.md#lectura-degradada-del-historial).
 - El cifrado de extremo a extremo se mantiene con ruta directa, SFU
   o relay TURN. Los equipos incompatibles quedan fuera de la llamada
   y una pérdida total de conectividad IP obliga a pausarla.

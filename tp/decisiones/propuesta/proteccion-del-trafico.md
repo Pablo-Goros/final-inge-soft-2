@@ -38,7 +38,7 @@ una conexión del paciente y una del médico.
 | Movimiento lateral dentro de un sitio | mTLS en todo servicio, más filtrado de red |
 | Certificado público mal emitido para un dominio propio | Registros CAA y monitoreo de Certificate Transparency |
 | **Fuera de alcance:** dispositivo del usuario comprometido; interno que controla a la vez la CA y el aviso al usuario | Se mitiga con separación de funciones y auditoría |
-| **Residual aceptado:** tamaño y tiempo de los paquetes (Opus VBR/DTX revelan cuándo hay voz), IP y horarios | Retención corta; sin relleno, para no gastar ancho de banda en zonas remotas |
+| **Residual aceptado:** tamaño y tiempo de los paquetes (Opus VBR/DTX revelan cuándo hay voz), IP y horarios | Registro de incidentes con borrado a los 7 días desde la captura. El perfil evita relleno para ahorrar ancho de banda en zonas remotas |
 
 ## Alternativas
 
@@ -125,7 +125,7 @@ retención. Esas alternativas quedan fuera del diseño inicial.
 | Alternativa | Consecuencia |
 |---|---|
 | Solo métricas agregadas | Reduce los datos conservados. Es más difícil investigar un incidente de una llamada concreta. |
-| **Métricas agregadas y registro separado de incidentes** | Permite investigar incidentes con acceso restringido y retención corta. El registro conserva solo los datos necesarios para esa finalidad. **Elegida**. |
+| **Métricas agregadas y registro separado de incidentes** | Conserva 90 días de métricas agregadas para comparar la operación. El registro restringido de incidentes guarda solo los datos imprescindibles y los borra a los 7 días desde la captura. **Elegida**. |
 | Conservar por defecto IP, horarios e identificadores de flujo por 30 días y métricas por 13 meses | Facilita búsquedas retrospectivas, a cambio de conservar identificadores aun sin un incidente que los justifique. |
 
 La minimización se aplica a captura y retención de los datos técnicos.
@@ -238,13 +238,23 @@ y comprobando que el tráfico protegido usa el otro camino.
 ### Tratamiento de metadatos
 
 Para el monitoreo habitual se guardan **métricas agregadas sin
-identificadores clínicos**. Los SFU y TURN omiten las IP de participantes
-en sus logs. Si se necesita investigar un incidente, las IP y demás datos
-técnicos imprescindibles se conservan en un registro separado, de acceso
-restringido y retención corta. Queda por fijar su lugar de captura y el
-plazo de cada conjunto de datos según el uso operativo. El cifrado de los
-medios deja visibles datos necesarios para el transporte y el reenvío.
+identificadores clínicos durante 90 días** en el despliegue inicial. Ese
+plazo permite comparar la calidad de las llamadas entre meses y revisar el
+efecto de los despliegues recientes. Los SFU y TURN omiten las IP de participantes
+en sus logs. **HAProxy, en el ingreso de señalización, es el único punto
+de captura de IP para incidentes.** La captura se activa si el dato es
+imprescindible para un incidente y se limita a ese diagnóstico. La IP
+observada corresponde a la conexión de señalización. Para diagnosticar
+el audio o el video se usan las métricas de medios.
+[Ingreso de señalización](balanceo-de-senalizacion.md#flujo-de-punta-a-punta) ·
 [Monitoreo](monitoreo-y-verificacion-operativa.md#elección).
+
+Las IP capturadas y los demás datos técnicos imprescindibles se guardan
+en un registro separado y con acceso restringido. Cada entrada se borra
+automáticamente a los **7 días desde su captura**. Se elige una semana
+para investigar reportes recientes y acotar la exposición de los datos
+técnicos. El cifrado de los medios deja visibles datos necesarios para el
+transporte y el reenvío.
 
 ### Parámetros técnicos por verificar
 
@@ -352,6 +362,9 @@ medios deja visibles datos necesarios para el transporte y el reenvío.
 | Caída de la señalización durante la llamada | Medio sin corte | Elección |
 | Inspección de SFU y TURN en una llamada de prueba | 0 cuadros decodificables y 0 grabaciones generadas por la plataforma | Topología y grabación G0 |
 | Revisar logs y métricas de una llamada de prueba | Los servidores de medios omiten IP de los participantes. Las métricas no exponen identificadores clínicos y el registro de incidentes tiene acceso restringido | Política de metadatos |
+| Activar y desactivar la captura de IP durante un incidente simulado | Solo HAProxy en el ingreso de señalización envía la IP al registro restringido durante la captura. Los logs de SFU, TURN y de operación habitual omiten las IP de participantes | Elección de captura |
+| Vencimiento de una entrada en el registro técnico de incidentes | Se borra automáticamente a los 7 días contados desde la captura, incluso si se incorporó al registro después | Elección de retención |
+| Retención de métricas agregadas de videollamadas | Las consultas de monitoreo disponen de las métricas de los últimos 90 días | Elección de retención |
 | Escaneo interno: puertos que aceptan conexión sin certificado de cliente | 0 | Elección |
 | `testssl.sh` en el borde | Solo TLS 1.3 | Elección |
 | Certificado agregado a la lista de denegación | Rechazado en < 15 min | Supuesto |

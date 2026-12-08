@@ -179,9 +179,11 @@ una firma inválida con hash registrado (S).
    farmacia, y *timeouts*.
 1. **Escaneo.** La SPA lee el QR con la cámara y envía la CUIR y el hash
    (`POST /recetas/validar`). `validacion` llama a `consultar_por_hash` en la
-   réplica local. Si no aparece, reintenta una vez contra el primario y, si
-   sigue sin aparecer, responde `NO_EMITIDA` sin abrir ningún PDF. La CUIR
-   del QR debe coincidir con la del registro.
+   réplica local. Si no aparece, reintenta una vez contra el primario. Si
+   el primario confirma que la receta no está registrada, responde
+   `NO_EMITIDA` sin abrir ningún PDF. Si solo se dispone de una réplica
+   atrasada, la ausencia por sí sola deja la vigencia sin confirmar. La
+   CUIR del QR debe coincidir con la del registro.
    - **Respaldo:** si el QR no se lee, el farmacéutico tipea la CUIR y el DNI
      del paciente, y `consultar_por_cuir_y_dni` compara el hash del DNI. Si
      no coincide, responde lo mismo que una receta inexistente.
@@ -196,10 +198,14 @@ una firma inválida con hash registrado (S).
    admitido y la vigencia. La función `validar` registra la auditoría (quién,
    qué farmacia, qué receta, cuándo, `policy_version` y el reporte DSS) y
    deja en el outbox el aviso al paciente.
-4. **Resultado.** La SPA muestra la receta (renglones) y el resultado: firma
-   válida o inválida, y receta `emitida`, `anulada`, `vencida` o
-   `suspendida`. Si la política lo exige (controlados), el farmacéutico
-   verifica el DNI del portador.
+4. **Resultado.** La SPA muestra por separado la verificación de la firma
+   digital y el estado de la receta (`emitida`, `anulada`, `vencida` o
+   `suspendida`). Si la firma se verifica y la réplica atrasada impide
+   confirmar el estado actual, muestra **«Firma digital verificada · Vigencia
+   sin confirmar»**. El resultado **«Vigente»** requiere un estado confirmado
+   con datos actualizados y el cumplimiento de la política de validación.
+   Si la política lo exige (controlados), el farmacéutico verifica el DNI
+   del portador.
 5. **Después.** El relay publica el aviso al paciente. La entrega del
    medicamento y su registro los hace la farmacia en su propio sistema.
 
@@ -207,10 +213,10 @@ una firma inválida con hash registrado (S).
 
 | Falla | Respuesta |
 |---|---|
-| QR falsificado o hash no registrado | `NO_EMITIDA` sin abrir ningún PDF. Hay una métrica por farmacia |
+| QR falsificado o hash que el primario confirma como no registrado | `NO_EMITIDA` sin abrir ningún PDF. Hay una métrica por farmacia |
 | CUIR con un DNI que no corresponde | Misma respuesta que una receta inexistente; alerta por volumen |
 | Hash registrado con firma inválida | La receta pasa a `suspendida` y se emite una alerta crítica (registro alterado o defecto de `firma`) |
-| Base sin primario o sin quórum | La consulta sigue en la réplica local. La auditoría se escribe en JetStream y se vuelca al recuperar el quórum; si tampoco se puede, se niega la validación (fallo cerrado, regla de identidad) |
+| Base sin primario o sin quórum | La consulta sigue en la réplica local. La comprobación de firma y la certeza sobre la vigencia se informan por separado. Se confirma la auditoría en JetStream antes de responder y se vuelca al recuperar el quórum. Si falla la auditoría, se niega la validación (regla de identidad) |
 | La verificación excede la memoria o el tiempo | Se corta y se responde 422 con alerta: un PDF propio nunca debería excederlos |
 | Pico por encima del *bulkhead* | 503 con `Retry-After`. La API del médico tiene otro *pool* y otra VM |
 | *Bundle* o anclajes vencidos o sin firma | `validacion` no arranca y el azul-verde conserva la versión previa |
@@ -255,6 +261,7 @@ una firma inválida con hash registrado (S).
 | Solo lectura | Desde el rol de PG de `validacion`: `SELECT`, `INSERT` o `UPDATE` sobre tablas | 0 éxitos | [Descomposición](descomposicion-del-sistema.md) |
 | "Al instante" | Escaneo a resultado en la SPA, a 10× el pico con un solo sitio y la API del médico en paralelo | p95 < 2 s (a acordar); sin degradar la p95 del médico | Supuesto derivado de PR-001, p. 2 |
 | Continuidad | Validar con la base sin quórum | Sigue validando con auditoría diferida; 0 validaciones sin auditoría | [Identidad](identidad-y-control-de-acceso.md) |
+| Firma verificada con vigencia incierta | Simular una réplica atrasada que todavía figura como `emitida` aunque el primario registró una anulación. Repetir con la receta ausente de la réplica y el primario inaccesible | Se muestra «Firma digital verificada · Vigencia sin confirmar» si se pudo comprobar la firma. La ausencia en la réplica sola tampoco se informa como `NO_EMITIDA` | Elección |
 | Sin egreso | Inspección de red de la DMZ | 0 llamadas externas | [Custodia](custodia-de-claves-y-firma-de-recetas.md) |
 | Trazabilidad | Validaciones con `policy_version`, reporte DSS y auditoría | 100 % | [Identidad](identidad-y-control-de-acceso.md) |
 | Aviso al paciente | Validaciones que generan el aviso | 100 % | Elección |
