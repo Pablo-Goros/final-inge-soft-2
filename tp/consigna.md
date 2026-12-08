@@ -62,7 +62,13 @@ gestionados o privativos del proveedor implica la reprobación automática
 
 ## Preguntas abiertas
 
-- ¿Qué umbrales y condiciones de red se usarán para evaluar la estabilidad
-  del video y la validación de recetas al instante?
-- ¿Qué requisitos de protección del tráfico y qué escenarios de falla en
-  zonas remotas se usarán para evaluar el diseño?
+- Los [atributos de calidad](informe/atributos-de-calidad.md) proponen
+  umbrales para estabilidad, ingreso y validación de recetas. Queda
+  por verificar el perfil de red, el universo de clientes y la carga
+  de farmacia que cubrirán los ensayos.
+- La [vista física](informe/vista-fisica.md) define la caída de un
+  sitio como caso de recuperación. Queda por medir las rutas de zonas
+  remotas y la capacidad disponible en los sitios candidatos.
+- La [protección de tráfico](decisiones/propuesta/proteccion-del-trafico.md)
+  propone cifrado de extremo a extremo para medios. Quedan por verificar
+  los clientes, el manejo de claves y el comportamiento en la reconexión.

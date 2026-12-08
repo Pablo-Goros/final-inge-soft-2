@@ -121,6 +121,13 @@ consentimiento (**G3**).
 
 ## Elección
 
+Se evaluarán SFrame (RFC 9605) y MLS (RFC 9420) para el borrador.
+Los clientes necesitan un mecanismo compatible de transformación de
+cuadros. La matriz por dispositivo, códec y navegador, la integración
+de la biblioteca y la recuperación de una rotación se verifican en
+preproducción.
+[RFC 9605, §5](https://www.rfc-editor.org/rfc/rfc9605.html#section-5) · [RFC 9420](https://www.rfc-editor.org/rfc/rfc9420.html) · [WebRTC Encoded Transforms](https://developer.mozilla.org/en-US/docs/Web/API/RTCRtpScriptTransform).
+
 ### Criterio propuesto para el cifrado de medios
 
 El bloque de seguridad propone **cifrado de extremo a extremo para el
@@ -241,9 +248,9 @@ ronda 2, y en la ronda 3 se decidió por el argumento, no por quién cedió:
   KID de SFrame permite distribuir la clave nueva antes de usarla.
 - **Coordinación con Videollamadas.** Actualizar la
   [adaptación a conectividad limitada](adaptacion-a-conectividad-limitada.md)
-  cuando se elija entre un flujo adaptable y varias capas. El respaldo
-  telefónico queda como decisión aparte, porque introduce un tramo con
-  condiciones de protección distintas de las de la videollamada.
+  cuando se elija entre un flujo adaptable y varias capas. El contenido
+  de la llamada requiere cifrado de extremo a extremo. Ante pérdida
+  total de conexión IP, la consulta queda en pausa.
 - **Desborde en Argentina.** La capacidad habitual, la reserva y el
   desborde de video se ubican en el país, según el
   [alcance acordado](../../requisitos-de-producto.md#5-ubicación-del-desborde-de-video).

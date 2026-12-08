@@ -112,11 +112,12 @@ por red, credenciales y perfil.
    la transacción clínica.
 3. Estado compartido de la asignación sala→SFU.
 
-**Volumen (supuesto, a validar):** 10.000 consultas simultáneas en el pico
-(supuesto unificado con la [plataforma](plataforma-de-infraestructura.md)),
-unos 10 eventos de negocio por consulta. Da del orden de 10² eventos/s de
-negocio y de 10³ a 10⁴ mensajes/s de señalización. El broker se elige por
-operación, multisitio y aislamiento, no por rendimiento.
+**Volumen pendiente de medir.** Con 200 consultas sostenidas de 10 minutos,
+20 cierres por minuto y 10 eventos por consulta como supuesto, el promedio
+indicativo es 3,3 eventos de negocio por segundo. Hay que estimar la tasa
+de punta y medir por separado la señalización, incluidos espera, reintentos
+y recuperación por sitio. Comparar el broker por el comportamiento durante
+esas fallas, el aislamiento y el esfuerzo de operación.
 
 En todas las opciones, el productor escribe en un **outbox transaccional** en
 PostgreSQL.
@@ -132,16 +133,20 @@ PostgreSQL.
 
 ## Elección
 
-**Recomendada por el debate: C', con NATS (núcleo + JetStream + KV) y outbox
-transaccional como mensajería.** RabbitMQ con colas quorum queda como
-alternativa aceptable del broker.
+**C' confirmada para el borrador en la entrevista.** Plano de medios
+separado y núcleo clínico modular, con unidades de ejecución aisladas por
+función, red y credenciales. Se usan NATS para mensajería efímera, JetStream para eventos durables y
+outbox transaccional en PostgreSQL para publicar los eventos confirmados.
+RabbitMQ con colas quorum queda como alternativa evaluada. Las garantías
+de orden y recuperación entre sitios para la autoridad de una sala
+requieren una decisión aparte del canal de eventos de negocio.
 
 ```
  Plano de medios (escala por ancho de banda, con estado, despliegue por drenaje)
    señalización ×N ── orquestador de salas ── SFU mediasoup ×N ── coturn ×N
-   (Node.js/TypeScript)                       (estado sala→SFU en NATS KV)
+   (Node.js/TypeScript)                       (asignación en etcd de medios)
 
- Núcleo clínico: un artefacto (Java 21 + Spring Boot/Spring Modulith),
+ Núcleo clínico: un artefacto (Java + Spring Boot/Spring Modulith, por evaluar),
  un repositorio, un pipeline; roles aislados por red, credenciales y perfil
    api-clinica  : consulta · HC · emisión de recetas · metadatos de estudios ·
                   consentimiento · registro de auditoría (en la transacción)
@@ -164,7 +169,7 @@ alternativa aceptable del broker.
   cuenta NATS y perfil propios. Para `validacion` y `firma`, el mismo
   pipeline genera imágenes reducidas que incluyen solo sus módulos. Se
   descartaron servicios independientes porque ninguna frontera necesita otra
-  cadencia de versión, porque la dispensa y la auditoría deben seguir siendo
+  cadencia de versión, porque la emisión y su auditoría deben seguir siendo
   transacciones locales y porque cada servicio suma un pipeline y contratos
   versionados.
 - **Servicio de auditoría propio** (propuesto por S): se retiró. Separarlo
@@ -177,7 +182,7 @@ alternativa aceptable del broker.
 - **Broker:** R aportó tener una sola tecnología para las tres necesidades y
   los *leaf nodes* para el borde. S aportó el claim-check obligatorio, las
   *accounts* por zona y la limitación de los *leaf nodes* de borde a la cuenta
-  de medios. Ambos acordaron reemplazar Redis por NATS KV.
+  de medios. Se reserva el consenso de asignación al etcd de medios.
 
 ## Justificación
 
@@ -192,15 +197,15 @@ alternativa aceptable del broker.
 - **Consistencia (descarte de B):**
   - La emisión de la receta y su registro de auditoría van en una sola
     transacción.
-  - La dispensa es un `UPDATE` condicional emitida→dispensada sobre el mismo
-    clúster (detalle en la decisión `registro-y-validacion-de-recetas`), sin
-    sagas.
+  - La [validación de la firma](registro-y-validacion-de-recetas.md)
+    recupera la evidencia de la receta y registra su auditoría. La farmacia
+    realiza y registra la dispensa.
 - **Frontera de confianza (eje 4):**
   - Rol `validacion`:
-    - Recibe PDF no confiable de farmacéuticos autenticados con WebAuthn
-      (mTLS solo para integraciones de sistemas, según
-      [identidad](identidad-y-control-de-acceso.md)) y corre en la DMZ, sin
-      ruta al HSM ni a la administración.
+    - Corre en la DMZ y recibe peticiones del personal de farmacia
+      autenticado con WebAuthn, sin ruta al HSM ni a la administración.
+      La propuesta de datos recupera el PDF firmado con la referencia
+      presentada. Los permisos no permiten acceder a la historia clínica.
     - Su rol de PostgreSQL no tiene privilegios sobre tablas: solo `EXECUTE`
       sobre funciones `SECURITY DEFINER` del esquema `recetas`, que escriben
       auditoría y outbox en la misma transacción. Sin acceso a la HC (ver
@@ -215,8 +220,9 @@ alternativa aceptable del broker.
       de conexiones.
   - Rol `firma`:
     - Es el único con credenciales PKCS#11.
-    - Acepta solo mTLS desde `api-clinica`, con el pedido ligado a una
-      consulta activa y un límite por médico.
+    - Acepta solo mTLS desde `api-clinica`, con el pedido ligado al
+      prescriptor y a la receta. Un permiso puntual permite completar la
+      firma tras el cierre de la consulta.
   - Normativa (conocimiento general, a verificar): Ley 25.326, art. 9, y la
     Res. AAIP 47/2018 piden segregación y mínimo privilegio. La Ley 26.529
     pide confidencialidad e inviolabilidad de la HC.
@@ -226,27 +232,39 @@ alternativa aceptable del broker.
   - Un solo pipeline, una sola versión del núcleo y un solo clúster de base
     de datos y de mensajería.
 - **Lenguajes:**
-  - Java 21 + Spring Modulith en el núcleo, porque las librerías candidatas
-    para validar PAdES (EU DSS, PDFBox + BouncyCastle) son Java. Spring
-    Modulith verifica las fronteras entre módulos y los hilos virtuales
-    sirven para la E/S hacia externos. Se descartó Go por su ecosistema de
-    firma más débil.
-  - Node.js/TypeScript en el plano de medios, porque el control de mediasoup
-    es una librería de Node
-    ([topología](topologia-de-transmision-de-video.md)).
+  - Java y Spring Modulith son candidatos porque las bibliotecas
+    consideradas para PAdES (EU DSS, PDFBox y Bouncy Castle) tienen APIs
+    Java y el framework permite verificar límites de módulos en CI.
+    Mantener un solo lenguaje reduciría el número de entornos a operar
+    y obligaría a reevaluar el control de medios o la integración de
+    firma. La versión y el framework están pendientes de ratificar.
+  - Node.js/TypeScript es candidato en el control de medios, porque mediasoup
+    expone su API de control en Node.
+    [Mediasoup, documentación de escalado](https://mediasoup.org/documentation/v3/scalability/).
 - **Broker fuera del camino crítico:** el video y la validación "al instante"
   no dependen de él. Si cae el broker, el outbox acumula, las integraciones se
-  atrasan y los clientes de señalización reconectan contra NATS KV. La
+  atrasan y el control de sala conserva su registro en etcd. La
   replicación R=3 responde al SPOF que señala EXT-001.
+
+### Versión del JDK pendiente
+
+Java 21 se tomó como línea de comparación de la propuesta inicial y del
+informe de Clases Virtuales (PR-004, p. 9). Las versiones 21 y 25 tienen
+soporte de largo plazo. Para un desarrollo nuevo se recomienda evaluar
+Temurin 25, con disponibilidad publicada hasta al menos septiembre de
+2033 frente a septiembre de 2031 para Temurin 21. Java 27 tiene un ciclo
+más corto. Spring Boot 3.5 incluye compatibilidad con Java 25 y EU DSS
+documenta pruebas hasta Java 26. La elección queda abierta hasta acordar
+la combinación de Spring Boot y Modulith y verificar los casos de firma
+y validación PAdES con la imagen OCI y el JDK que se desplegarían.
+[Adoptium, soporte de Temurin](https://adoptium.net/es/support) · [Spring Boot 3.5, requisitos](https://docs.spring.io/spring-boot/3.5/system-requirements.html) · [DSS, §2.1.1.1](https://ec.europa.eu/digital-building-blocks/DSS/webapp-demo/doc/dss-documentation.html).
 
 ## Consecuencias
 
-- **Cambio de Redis a NATS en decisiones existentes:**
-  [balanceo de la señalización](balanceo-de-senalizacion.md) (bus pub/sub) y
-  [asignación de servidores de medios](asignacion-de-servidores-de-medios.md)
-  (estado con TTL en Redis) deben pasar a NATS: el núcleo como bus y KV (con
-  TTL) como estado. No se editan acá; se re-debaten en sus olas.
-- **Claim-check obligatorio:** por los streams durables y el KV viajan solo
+- **Estado de medios.** El [balanceo de señalización](balanceo-de-senalizacion.md)
+  usa NATS para avisos y eventos. La [asignación](asignacion-de-servidores-de-medios.md)
+  usa un etcd de medios separado para confirmar cambios de destino y generación.
+- **Claim-check obligatorio:** por los streams durables y el registro de medios viajan solo
   IDs opacos, nunca datos de salud. Los consumidores que necesitan contenido,
   como el relay hacia ReNaPDiS, viven en la zona del núcleo y lo leen de él.
 - **NATS:**
@@ -298,8 +316,8 @@ Todos los umbrales son supuestos, salvo que se indique otro origen.
   la aplicación. Umbral: 0 éxitos.
 - **Outbox y broker:**
   - Atraso p99 de publicación < 5 s.
-  - Con NATS caído 30 min: 0 eventos perdidos y 0 dispensas duplicadas,
-    gracias a los consumidores idempotentes.
+  - Con NATS caído 30 min: 0 eventos confirmados perdidos y un solo efecto por evento tras
+    republicar el outbox con consumidores idempotentes.
 - **Claim-check:** escaneo periódico de streams y KV buscando DNI, CUIR o
   texto clínico. Umbral: 0 coincidencias.
 - **Validación de farmacias:** p95 < 1 s con el pico de validación

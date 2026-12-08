@@ -24,11 +24,11 @@ mensajes entre nodos y quién los ordena**.
 Base fijada por otras decisiones:
 
 - [Descomposición](descomposicion-del-sistema.md): señalización ×N en
-  Node.js/TS; bus **NATS** (núcleo + JetStream + KV); claim-check.
+  Node.js/TS; bus **NATS** (núcleo + JetStream); claim-check.
 - [Asignación](asignacion-de-servidores-de-medios.md): HAProxy + keepalived,
   PowerDNS con DNSSEC; el orquestador, **único escritor** de `salas`.
 - [Protección](proteccion-del-trafico.md): la señalización es el *Delivery
-  Service* (DS) **no confiable** de MLS y secuencia los *commits* (≈ 17/s).
+  Service* (DS) **no confiable** de MLS y secuencia los *commits*, cuya tasa se mide con altas y rotaciones.
 - [Identidad](identidad-y-control-de-acceso.md) y
   [adaptación](adaptacion-a-conectividad-limitada.md): token con `cnf`
   DPoP; reconectar con la misma clave DPoP no rota la época MLS.
@@ -37,10 +37,21 @@ Base fijada por otras decisiones:
   (Córdoba), sala anclada a su sitio, JetStream R=3 por sitio, VM libvirt,
   RTO < 2 s por nodo y ≤ 5 s por sitio.
 
-**Carga (supuesto):** 10.000 consultas simultáneas en pico, casi todas 1 a
-1 → **≈ 22.000 WSS**. 10³ msg/s en régimen. El volumen es trivial; lo que
-dimensiona es la **tormenta de reconexión** al caer un sitio (≈ 11.000–22.000
-TLS + DPoP en segundos) y la corrección del orden MLS.
+**Carga acordada:** 200 consultas activas. Con un WSS por participante
+son hasta 400 conexiones activas. Sumar conexiones de espera si usan
+WSS y dimensionarlas con su carga propia. Medir mensajes por segundo,
+*commits* MLS y tasa de reintentos TLS y DPoP en la reconexión por sitio.
+
+### Ingreso confirmado para el borrador
+
+HAProxy distribuye HTTPS y WSS. La señalización devuelve el SFU
+concreto de la sala. ICE comprueba primero la conectividad directa y
+usa TURN cuando requiere relay. El cliente conserva una lista
+autenticada de los dos ingresos y puede conmutar sin esperar la
+expiración del DNS. La lista añade una configuración que se debe
+versionar y verificar. En preproducción se corta un ingreso con una
+respuesta DNS aún cacheada y se comprueba que ambos clientes lleguen
+al mismo SFU autorizado en el otro sitio, incluso con UDP bloqueado.
 
 ### Cómo se balancea cada plano
 
@@ -49,7 +60,7 @@ TLS + DPoP en segundos) y la corrección del orden MLS.
 | Global | DNS | — | PowerDNS propio, GeoIP + DNSSEC: elige el sitio |
 | API | HTTPS | No | HAProxy L7 (TLS 1.3), [despliegue](despliegue-geografico-y-continuidad.md) |
 | Señalización | WSS (TCP) | Conexión larga; sala en NATS | **Esta decisión**: HAProxy `leastconn` + NATS |
-| Medios (SFU) | UDP (SRTP) | Sala en memoria | Orquestador + NATS KV `salas`, [asignación](asignacion-de-servidores-de-medios.md) |
+| Medios (SFU) | UDP (SRTP) | Sala en memoria | Orquestador y quórum de medios en etcd, [asignación](asignacion-de-servidores-de-medios.md) |
 | TURN | UDP/TCP/TLS | Asignación de relay | Credenciales del mismo sitio, [asignación](asignacion-de-servidores-de-medios.md) |
 
 ## Alternativas
@@ -77,7 +88,7 @@ Como A, pero los mensajes **que cambian estado** (admisión, *commits*,
 *proposals*, *Welcome*) van a un stream JetStream con CAS optimista.
 
 - **Ventajas:** un solo mecanismo da orden total por sala y recuperación al
-  reconectar; sin líder ni estado en el nodo; R=3 cuesta 1–3 ms × 17/s.
+  reconectar; sin líder ni estado en el nodo; hay que medir la latencia de confirmación con R=3.
 - **Desventajas:** JetStream entra en el camino de altas y rotaciones; la
   señalización escribe en un stream propio (puede negar servicio, como ya
   podía cortando el WSS, pero no inyectar miembros).
@@ -116,26 +127,23 @@ Como A, pero los mensajes **que cambian estado** (admisión, *commits*,
 
 ## Elección
 
-**Recomendada por el debate: A' con anclaje por sitio.** HAProxy
-`leastconn` sobre nodos intercambiables, NATS núcleo para lo efímero,
-JetStream con CAS para lo que cambia estado, y la sala anclada al sitio que
-indica el token.
+**Ingreso y autoridad para el borrador.** HAProxy con `leastconn` en
+cada sitio, NATS núcleo para mensajes efímeros y registro de la sala
+en el etcd de medios. El sitio ancla es quien coordina la señalización
+en una generación dada. La elección del sitio alternativo se confirma
+en el registro con quórum. El sitio ancla en el token inicial orienta
+el ingreso. El destino vigente se verifica contra el registro de
+medios antes de admitir o conmutar.
 
-R y S llegaron por separado a lo mismo. Lo que se resolvió:
-
-- **A contra B:** B pierde su única ventaja (secuenciar en memoria) en la
-  primera falla, necesita el bus igual y expone la sala antes de autenticar.
-- **Orden MLS (S2 de S, A' de R):** núcleo NATS no alcanza; JetStream con
-  `Nats-Expected-Last-Subject-Sequence` secuencia y permite recuperar.
-- **Sala partida entre sitios (R):** el KV `salas` es por sitio; si médico y
-  paciente resolvieran sitios distintos, se pedirían dos asignaciones. Se
-  resuelve con el sitio ancla en el token.
-- **DPoP (S):** la adaptación supone "misma clave DPoP" al reconectar, cosa
-  que solo se sabe verificando una prueba. Se exige una por conexión.
-- **Quién rota la época MLS periódicamente:** el cliente del médico, que
-  también emite el *Remove* al revocar; reduce conflictos de CAS.
-- **Nombres:** "época MLS" (claves) y "época de asignación" (campo de
-  `salas`) son cosas distintas y se nombran siempre con su calificativo.
+La propuesta A' usa una secuencia JetStream por sala para ordenar
+mensajes MLS dentro del sitio ancla. Un espejo asíncrono puede omitir
+el último mensaje tras una caída de sitio. Los clientes autenticados
+reutilizan claves si prueban un estado criptográfico común y vigente.
+Si la rotación se pierde, forman un grupo nuevo con claves nuevas y
+conservan la identidad de la consulta. Si el sistema no puede verificar
+ambos clientes, la llamada queda en pausa. La época MLS y la generación
+de asignación son campos distintos.
+[RFC 9750, arquitectura MLS](https://www.rfc-editor.org/rfc/rfc9750.html).
 
 ## Justificación
 
@@ -146,7 +154,7 @@ R y S llegaron por separado a lo mismo. Lo que se resolvió:
 - **Protección:** autenticación ligada a DPoP antes de suscribir a nada; la
   URL no lleva token ni sala; el DS sigue sin poder inyectar miembros.
 - **Simplicidad, costo y solo IaaS:** NATS ya se opera; sin remapeos en
-  despliegues; ~8 VM propias para todo el país.
+  despliegues. El número de VMs depende del ensayo con carga de recuperación.
 
 ## Flujo de punta a punta
 
@@ -161,7 +169,7 @@ R y S llegaron por separado a lo mismo. Lo que se resolvió:
 3. **Autenticación (≤ 5 s o cierre).** El nodo manda un *nonce* (128 bits,
    30 s). El primer mensaje trae el token + prueba DPoP sobre el `htu` del
    WSS y el *nonce*. El nodo valida firma, vencimiento, `cnf.jkt`, lista de
-   revocadas, `sitio` = el propio y sala vigente.
+   revocadas, la consulta y la generación vigente. El sitio del token orienta el ingreso inicial.
 4. **Sesión única por (consulta, rol, jkt).** Con el mismo jkt, la conexión
    nueva reemplaza a la anterior sin rotar la época MLS. Con otro jkt y el
    mismo token: rechazo y alerta.
@@ -186,9 +194,11 @@ R y S llegaron por separado a lo mismo. Lo que se resolvió:
 ancla, retención = duración máxima de la consulta. Solo `sala_id` opaco, IDs
 de participante opacos y MLS cifrado (claim-check).
 
-**Re-anclaje:** solo cuando el sitio ancla se declara caído (la señal que
-lo retira de PowerDNS), nunca por decisión de un cliente, que si no lo
-alcanza reintenta con *backoff* mientras el medio sigue.
+**Re-anclaje.** Si cae el ingreso original, el cliente usa la lista
+de ingresos conocida y vuelve a probar su identidad. El nodo
+sobreviviente consulta el registro de medios. El orquestador cambia
+la generación con quórum antes de mover la sala. Una caché local o
+la caída observada por un solo cliente no autoriza otro destino.
 
 ## Consecuencias
 
@@ -199,8 +209,8 @@ alcanza reintenta con *backoff* mientras el medio sigue.
   el paso 1 del flujo debe leer el **sitio ancla del token**; el DNS resuelve
   `senal-<sitio>`, no el sitio más cercano.
 - **Permisos NATS de la señalización:** pub/sub en `senal.sala.>` y
-  `ds.>`, lectura de `salas`, publicación en `orq.*`, suscripción a
-  `consulta.revocada.>` importado. Nada clínico; nunca escritura en `salas`.
+  `ds.>`, publicación en `orq.*` y suscripción a revocaciones autorizadas.
+  La señalización consulta la asignación en modo lectura.
 - **Límites en HAProxy (supuestos):** ≤ 20 conexiones **sin autenticar** por
   IP y tasa de apertura en *stick-table*; **sin límite por IP** para las
   autenticadas (CGNAT móvil), sí por jkt; tramas ≤ 64 KiB (entra un
@@ -209,10 +219,9 @@ alcanza reintenta con *backoff* mientras el medio sigue.
   administración.
 - **Logs:** sin tokens ni cuerpos; IP 30 días ([protección](proteccion-del-trafico.md)).
 - **Despliegue:** drenado por lotes (≤ 10 % de conexiones/min).
-- **Dimensionamiento (supuesto, a validar):** 4 nodos por sitio (2 vCPU,
-  4 GB), ≤ 8.000 WSS cada uno: un sitio absorbe las ≈ 22.000 del país con un
-  nodo caído. HAProxy: unos 4.000–5.000 handshakes TLS/s en la tormenta, con
-  ECDSA P-256 (conocimiento general, a medir).
+- **Dimensionamiento pendiente:** recalcular cantidad de nodos, vCPU, RAM,
+  conexiones por nodo y capacidad TLS de HAProxy. Usar el peor reparto de
+  consultas entre sitios, la carga de espera y sus reintentos.
 
 ### Modos de falla
 
@@ -231,9 +240,9 @@ alcanza reintenta con *backoff* mientras el medio sigue.
 
 | Qué | Umbral | Origen |
 |---|---|---|
-| Matar un nodo con 8.000 WSS | p95 < 2 s; 0 rotaciones de época MLS por reconexión; 0 cortes de medio | despliegue; adaptación |
+| Matar un nodo con la carga que se le asigne en el ensayo de pico | p95 < 2 s; 0 rotaciones de época MLS por reconexión; 0 cortes de medio | despliegue; adaptación |
 | Caída del sitio ancla en pico | señalización p95 ≤ 5 s | despliegue |
-| *Commits* concurrentes en la misma época (1.000 salas, 2 nodos) | 0 grupos bifurcados | protección |
+| *Commits* concurrentes en la misma época (200 salas, 2 nodos) | 0 grupos bifurcados | protección |
 | Matar nodos en plena rotación | 0 mensajes de estado perdidos; 0 cuadros indescifrables > 1 s | protección |
 | Salas con participantes en sitios distintos sin caída declarada | 0 | elección |
 | *Rolling* de todos los nodos en pico | 0 cortes de medio; ≤ 10 %/min reconectando | orquestación |
@@ -242,7 +251,7 @@ alcanza reintenta con *backoff* mientras el medio sigue.
 | WSS sin autenticar a los 5 s | 100 % cerrados | supuesto |
 | Tokens o `sala_id` en URL o logs de HAProxy | 0 coincidencias | elección |
 | Revocación de una consulta: WSS cerrados en todos los nodos | p99 < 1 s | supuesto |
-| Escritura en `$KV.salas.>` desde la señalización | 0 éxitos | asignación |
+| Cambio del registro de asignación desde la señalización | 0 éxitos | asignación |
 | Suscripción de la señalización a sujetos clínicos | 0 éxitos | descomposición |
 | Escaneo del bus y de `DS` en busca de DNI, nombre o `paciente_id` | 0 | claim-check |
 | Inventario Terraform: LB gestionado | 0 recursos | PR-001, p. 1 |

@@ -43,6 +43,15 @@ Cuántos sitios hay y en qué modo opera cada uno se resuelve en
 - **Conectividad.** Medir rutas desde las redes objetivo antes de elegir
   bordes y comparar costos de tránsito y egreso con el perfil de carga.
 
+### Antecedentes de despliegue
+
+| Caso y fuente | Qué propuso el equipo | Aplicación en telemedicina |
+|---|---|---|
+| Liquidación de Haberes, informe PR-003, §§4.2.1, 4.2.6, 8 y 9.1.2 | Sala cofre en colocation, software autooperado y sitio de recuperación con réplica asíncrona. Aceptó segundos o minutos de pérdida ante la caída completa del sitio principal. | Mantener el control físico y exigir redundancia de energía y tránsito e intervención en el SLA. El video de este sistema exige capacidad utilizable en ambos sitios y las escrituras clínicas confirmadas requieren copia remota. |
+| Clases Virtuales, informe PR-004, pp. 9 y 12, y devolución PR-005 | Monolito modular y SFU en EKS, TURN/STUN sobre EC2 y frontend distribuido con CloudFront. La devolución señaló ambigüedad en el recorrido hasta el SFU y falta de detalle sobre TURN. | Explicitar quién elige el servidor, cómo anuncia sus direcciones y cuándo se usa el relay. En este final se autooperan los componentes sobre IaaS según PR-001, p. 1. |
+| Campañas SMS, informe PR-006, p. 9 del PDF, figura 1, y devolución PR-007 | Diagrama de servicios, datos y colas alrededor de Kubernetes. La devolución señaló que faltaba mapear a hardware y cuantificar disponibilidad. | Asociar cada componente a servidores, sitios y enlaces. Medir la recuperación de medios y escrituras clínicas por separado. |
+| Vigilancia On-Line, informe PR-009, §§4.4 y 6.3.2, y devolución PR-010 | Google Compute Engine para web y almacenamiento remoto con HDFS. El monitoreo seguía en la red local al perder Internet. La devolución pidió dimensionar video y aclaró la regla de solo IaaS. | Sostener el camino crítico con capacidad propia ante la pérdida del desborde. Dimensionar usando tasas y duraciones de este sistema. |
+
 ### Supuesto de carga
 
 - **Carga acordada.** 700.000 consultas completadas al año, 10 minutos de
@@ -144,19 +153,20 @@ como destino del desborde de video.
 
 ## Elección
 
-**Opción C. Arquitectura híbrida con colocation nacional e IaaS acotada.**
-La reserva de los sitios propios sostiene la recuperación de hasta 200
-consultas activas si cae uno de los dos núcleos nacionales. La IaaS en
-Argentina aporta capacidad adicional para los picos de videollamadas.
+**Colocation nacional con desborde IaaS opcional.** La entrevista confirmó
+esta opción para el borrador. La reserva de los sitios propios sostiene la
+recuperación de hasta 200 consultas activas si cae uno de los dos núcleos.
+El desborde IaaS en Argentina puede habilitarse como capacidad adicional
+cuando se verifiquen el inventario, la capacidad y el tiempo de alta.
 
 - **Colocation nacional.** En los dos sitios acordados, AMBA y Córdoba, de
   operadores distintos, se alojan la historia clínica, las recetas, los
   estudios, la identidad, la auditoría y la custodia de claves de plataforma
   (PKI, HSM y OpenBao). También corren la señalización y parte de la
   capacidad base de SFU/TURN.
-- **Bordes provinciales.** Completan la capacidad base de SFU/TURN para
-  reducir el tiempo de ida y vuelta entre los participantes y su servidor
-  de medios. La ubicación y el número de nodos se definen en
+- **Bordes provinciales.** Se incorporan si las mediciones de rutas o la
+  demanda justifican acercar SFU/TURN a los participantes. La ubicación
+  y el número de nodos se definen en
   [despliegue geográfico y continuidad](despliegue-geografico-y-continuidad.md).
 - **IaaS.** Puede alojar SFU/TURN de desborde solo en Argentina y, como
   alternativa de ubicación, el testigo de quórum de etcd. Se usan VM,
@@ -182,6 +192,31 @@ de red cubiertas y la espera admisible. El detalle corresponde al
 [despliegue y continuidad](despliegue-geografico-y-continuidad.md) y a la
 [carga acordada](../../requisitos-de-producto.md#carga-de-referencia-y-recuperación).
 
+### Candidata IaaS para desborde
+
+AWS publica la Local Zone de Buenos Aires `us-east-1-bue-1a` con
+familias EC2 C5 y M5, entre otras, y volúmenes de bloque EBS gp2. La
+configuración candidata consta de VMs en una subred pública de VPC
+ubicada en esa zona, disco de arranque gp2, grupo de seguridad, tabla
+de rutas, Internet Gateway con salida local y una IPv4 pública por
+nodo. SFU, TURN y el túnel hacia los sitios propios se operan en las
+VMs. El DNS y la asignación por sala quedan en la infraestructura
+propia. Este inventario se evalúa como infraestructura de cómputo,
+disco y red según PR-001, p. 1.
+[AWS, características por zona](https://aws.amazon.com/es/about-aws/global-infrastructure/localzones/features/) · [AWS, salida local a Internet](https://docs.aws.amazon.com/local-zones/latest/ug/local-zones-connectivity-igw.html).
+
+El Internet Gateway traduce cada IPv4 pública a la privada de la VM
+mediante NAT 1:1. La [propuesta de asignación](asignacion-de-servidores-de-medios.md)
+requiere que el cliente llegue al nodo elegido con su IP y puerto
+estables y actualmente excluye NAT. El borrador admite el mapeo fijo 1:1 en la candidata si el ensayo
+verifica el anuncio de candidatos ICE y el relay TURN. El camino de
+relay requiere anunciar las direcciones y puertos de la VM en la zona
+y probar ida y vuelta con UDP y con TURN/TLS desde redes restrictivas. También faltan las cuotas reales, el rendimiento,
+el tiempo de alta y el comportamiento al perder acceso al plano de
+control de la región padre `us-east-1`. La reserva de los sitios
+propios cubre la recuperación acordada.
+[AWS, IPv4 y NAT](https://docs.aws.amazon.com/vpc/latest/userguide/VPC_Internet_Gateway.html#vpc-igw-ip-addressing) · [AWS, zonas y regiones padre](https://docs.aws.amazon.com/local-zones/latest/ug/available-local-zones.html#south-america).
+
 ### Ubicación, cifrado y quórum
 
 - **Orden de asignación de medios.** Se priorizan el borde, el núcleo
@@ -196,8 +231,8 @@ de red cubiertas y la espera admisible. El detalle corresponde al
   [adaptación a conectividad limitada](adaptacion-a-conectividad-limitada.md).
 - **Testigo de quórum.** Se prefiere ubicarlo en un sitio nacional
   independiente de los dos núcleos, con Cuyo como ubicación candidata.
-  Si ese sitio no es viable, se evalúa una VM en una región IaaS del
-  exterior con independencia de fallas respecto de los dos núcleos. El
+  Si ese sitio no es viable, se reevalúa la ubicación por su
+  independencia de fallas y se revisa el esquema de promoción. El
   testigo participa en las votaciones de etcd y usa mTLS y un túnel
   propio. No aloja PostgreSQL ni almacena información clínica.
 - **Pérdida de quórum.** Si cae un sitio núcleo y el sobreviviente pierde

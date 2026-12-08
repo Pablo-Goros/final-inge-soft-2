@@ -49,10 +49,10 @@ ventana es la que hay para reunir los antecedentes.
 - [Descomposición](descomposicion-del-sistema.md): núcleo Spring Modulith y
   un clúster PostgreSQL con esquemas y roles por módulo. NATS con
   *claim-check* y outbox.
-- [Despliegue geográfico](despliegue-geografico-y-continuidad.md): Patroni
-  con quórum `ANY 2` y RPO 0. Sin quórum, la base pasa a solo lectura con
-  "lectura continua". Delegó en esta decisión el comportamiento en solo
-  lectura.
+- [Despliegue geográfico](despliegue-geografico-y-continuidad.md): la
+  confirmación clínica exige persistencia en ambos sitios. Sin copia
+  remota, las escrituras quedan pendientes. La política de lecturas
+  degradadas y su auditoría se desarrolla en esta propuesta.
 - [Identidad](identidad-y-control-de-acceso.md): token de consulta con DPoP
   y OPA en proceso. La auditoría va en la misma transacción que la
   operación, con sellado Merkle cada 60 s y fallo cerrado. Descartó el
@@ -204,7 +204,7 @@ del paciente y la firma.
     `ClinicalImpression`…) y `cuerpo jsonb`, validado en proceso con
     `hapi-fhir-validation`.
   - Además: `hash_contenido`, `hora_autoria`, `hora_recepcion`, `diferida`,
-    `canal` (`video` / `telefono_no_cifrado`), `idempotency_key` y
+    `canal` (`teleconsulta_ip`), `idempotency_key` y
     `reemplaza_a`.
 - **`hc.aporte_paciente`:** `id`, `paciente_id`, `consulta_id`, tipo
   (documento o estudio), estado (`en_transito`, `aceptado`, `rechazado`),
@@ -282,15 +282,16 @@ del paciente y la firma.
     verificado y el médico puede rechazarlo.
   - Se guarda todo lo que aporta el paciente por sobre la minimización; se
     justifica por la finalidad asistencial y el consentimiento al subir.
-- **[Requisitos de producto](../../requisitos-de-producto.md)** dice que la
-  HC usa solo los datos de las teleconsultas: hay que actualizarlo a la
-  híbrida.
+- **Alcance pendiente de validar.** Los [requisitos de producto](../../requisitos-de-producto.md)
+  limitan la historia clínica a datos de las teleconsultas propias.
+  Consultar o publicar en el bus requiere confirmar esa ampliación y
+  obtener evidencia de acceso y cobertura.
 
 ### Fallas y respuesta
 
 | Falla | Respuesta |
 |---|---|
-| Primario caído (< 30 s) o sitio caído (≤ 60 s de escritura) | Las escrituras quedan en la bandeja y se reenvían con la misma `Idempotency-Key`. Las lecturas siguen como en solo lectura. Sin efecto en el video |
+| Primario caído o copia remota indisponible | Las escrituras quedan en la bandeja y se reenvían con la misma `Idempotency-Key`. Las lecturas siguen como en solo lectura. Sin efecto en el video |
 | Base en solo lectura (sin quórum) | Escritura: `503` con `Retry-After`; queda en la bandeja y entra luego con la marca de diferida. Lectura: réplica local + auditoría en JetStream + aviso de posible atraso |
 | JetStream tampoco puede confirmar la auditoría | Se niega la lectura (fallo cerrado) |
 | Lectura propia tras escribir | Va al primario, porque `synchronous_commit=on` no garantiza el *replay* en la réplica. La UI muestra fusionado lo pendiente de la bandeja |
@@ -305,7 +306,7 @@ del paciente y la firma.
 | Qué | Umbral | Origen |
 |---|---|---|
 | Resumen de la HC al admitir (incluye OPA + auditoría), a 3× el pico | p95 < 150 ms, p99 < 200 ms | supuesto |
-| Confirmación de una entrada (`INSERT` + auditoría + `COMMIT ANY 2`) | p95 < 100 ms en el extremo a extremo del servidor | supuesto, sobre el p95 < 20 ms del `COMMIT` |
+| Confirmación de una entrada (`INSERT` + auditoría + confirmación remota) | p95 < 100 ms en el extremo a extremo del servidor | supuesto, sobre el p95 < 20 ms del `COMMIT` |
 | Failover de sitio con todas las observaciones en vuelo del pico | 0 perdidas, 0 duplicadas, marca "diferida" exacta | PR-001, p. 2; bandeja |
 | Reintento de una observación ya confirmada | Queda registrada una sola vez | criterio cualitativo |
 | Solo lectura: lecturas con auditoría diferida | 100 % volcadas y selladas tras recuperar el quórum; 0 lecturas sin auditoría | regla de identidad |

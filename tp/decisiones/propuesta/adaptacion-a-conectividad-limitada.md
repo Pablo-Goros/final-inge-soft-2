@@ -15,7 +15,7 @@ en la que el audio es lo último que se pierde.
 
 - [Topología](topologia-de-transmision-de-video.md): SFU mediasoup en el
   borde, SFrame obligatorio sobre DTLS-SRTP, sin modo sin cifrar, y coturn
-  por TLS/443. Delegó acá el conflicto con un *gateway* SIP/PSTN.
+  por TLS/443.
 - [Plataforma](plataforma-de-infraestructura.md): SFU a RTT p95 ≤ 40 ms y
   la métrica boca-oído p95 ≤ 150 ms.
 - [Descomposición](descomposicion-del-sistema.md): WebRTC y HTTPS son
@@ -24,8 +24,9 @@ en la que el audio es lo último que se pierde.
 - [Identidad](identidad-y-control-de-acceso.md): token de consulta con DPoP;
   un token acotado de 24 h después del cierre; el teléfono no es un factor.
 
-**Supuestos:** 10.000 consultas simultáneas en el pico (carga unificada),
-mayormente 1 a 1; el médico tiene buena red y el paciente remoto, no. Los
+**Carga acordada:** 200 consultas activas simultáneas, cada una de un
+paciente y un médico. El ensayo supone buena red del médico y red degradada
+del paciente remoto. Los
 umbrales sin origen citado son supuestos que se calibran con `tc netem`.
 
 ## Alternativas
@@ -66,30 +67,39 @@ los clientes y las versiones objetivo.
 
 ## Elección
 
-**Recomendada por el debate: A (simulcast) como base, B por perfil de
-dispositivo; Opus cVBR + FEC + RED, NACK/RTX y FlexFEC condicional; una
-escalera de 6 niveles con histéresis; C2 (*gateway* FreeSWITCH en una pierna
-separada) como excepción explícita con 9 condiciones, desactivada por
-defecto; D como pausa con reanudación; y F3 para observaciones y recetas.**
+**Confirmado para el borrador.** El perfil nominal es 720p30 en ambos
+sentidos. Se permite 1080p con margen en ambos enlaces y en los
+servidores. La adaptación actúa por sentido y prioriza el audio.
+Se elige C0 para mantener el cifrado de extremo a extremo y se aplica
+una pausa si se pierde la conexión IP. C2 habría mantenido audio con
+algunos cortes de datos, a costa de entregar contenido legible al
+gateway y al tramo telefónico.
+
+El debate propone simulcast (A) o SVC (B) por cliente, recuperación de
+pérdidas y una bandeja de salida cifrada (F3). Quedan por decidir los
+perfiles técnicos y las medidas de la red. El borrador usa 2 minutos
+para conservar el pedido en espera y 5 minutos para retomar la consulta.
+Los plazos quedan pendientes de validación asistencial.
 
 ### Escalera de degradación
 
 | Nivel | Entrada (BWE del tramo) | Qué se envía | Audio | Boca-oído p95 |
 |---|---|---|---|---|
-| 0 | ≥ 1,5 Mbps | 720p30 médico / 360p paciente | `ptime` 20, sin DTX | ≤ 150 ms |
+| 0 | Presupuesto de red nominal por validar | 720p30 por sentido, 1080p con margen | `ptime` 20, sin DTX | ≤ 150 ms |
 | 1 | 0,4–1,5 Mbps | 360p | igual | ≤ 150 ms |
 | 2 | 150–400 kbps o pérdida > 5 % | 180p15 + RED de audio | igual | ≤ 150 ms |
 | 3 | < 150 kbps o pérdida > 10 % durante 5 s | **solo audio**, video pausado | `ptime` 40, DTX, RED | ≤ 300 ms (G.114 tolera hasta 400 ms; conocimiento general) |
 | 4 | sin medios > 2 s | ICE restart UDP → ICE-TCP → TURN/TLS 443, con la sala y las claves retenidas | — | — |
-| 5 | sin reconexión en 30 s | el sistema **propone** la pierna telefónica o la pausa; nunca las activa solo | — | — |
+| 5 | sin reconexión dentro del presupuesto de recuperación | la consulta entra en pausa y conserva su identidad durante el plazo de reconexión | — | — |
 
 - Se baja en cuanto se cumple la condición; se sube solo tras 10 s
   estables, para evitar el serrucho.
 - La política vive en el código propio de mediasoup (BWE por consumidor,
   `setPreferredLayers`, `pause`) y en el cliente emisor, que desactiva las
   capas que nadie consume (*dynacast*). No se agrega ningún componente.
-- La prueba previa elige el nivel inicial. El paciente envía 2 capas
-  (360p y 180p) y el médico 3. En el nivel 3 se sube `jitterBufferTarget`.
+- La prueba previa elige el nivel inicial. La cantidad de capas y sus
+  bitrates se medirán por perfil de cliente. En el nivel 3 se propone
+  subir `jitterBufferTarget`.
 - **Invariante:** ninguna transición de los niveles 0 a 4 renegocia el
   códec ni el cliente de forma que se pierda el cifrado por cuadro, y el ICE
   restart reutiliza las claves.
@@ -112,15 +122,10 @@ defecto; D como pausa con reanudación; y F3 para observaciones y recetas.**
 - **FlexFEC:** ganó R: solo con RTT > 150 ms, porque a ≤ 40 ms NACK llega
   dentro del *buffer* de jitter. **Escalera (R):** S la aceptó y le agregó
   el invariante y el nivel 5 no automático.
-- ***Gateway*:** S proponía C0 y lo dejaba como pregunta abierta. Cambió de
-  posición porque el límite de EDGE es la latencia, no el ancho de banda, y
-  porque C2 no le agrega a la topología un modo sin cifrar. R aceptó las 9
-  condiciones de S. El componente queda en la vista física para que la falla
-  "sin datos y con voz" tenga flujo y verificación, como exige PR-005.
 - **Rotación de claves:** solo cuando entra o sale un participante. La
   reconexión del mismo participante (mismo `consulta_id` y misma clave
   DPoP, dentro de la pausa) no cuenta, para que cada corte rural no fuerce
-  un cuadro clave. La pierna telefónica no entra al grupo y no rota. El
+  un cuadro clave. El
   mecanismo lo fija [protección del tráfico](proteccion-del-trafico.md).
 - **Hora de las observaciones diferidas:** ganó S, porque la autorización
   usa solo el alcance del token y la hora del servidor (la del cliente se
@@ -129,36 +134,6 @@ defecto; D como pausa con reanudación; y F3 para observaciones y recetas.**
 - **Bandeja de salida (R):** cerrar sesión no borra lo pendiente; solo se
   descarta de forma explícita y auditada. La idempotencia también cubre la
   emisión de recetas. S agregó ligar la clave al contenido (ver F3).
-
-### Condiciones de la pierna telefónica (C2)
-
-1. **Solo para continuar** una consulta ya iniciada con identidad
-   verificada, nunca para abrir una.
-2. **Solo llamada saliente** al número registrado en el alta. Toda llamada
-   entrante al troncal se rechaza.
-3. **Código de consulta de un solo uso:** la app se lo muestra al paciente
-   al entrar a la consulta. Al atender, el paciente lo dice y el médico lo
-   confirma antes de hablar de datos clínicos.
-4. **Nunca automática** (defensa contra la degradación forzada: cortar los
-   datos para empujar al canal interceptable). Exige que el médico la
-   confirme y que el paciente dé su consentimiento informado en esa
-   consulta.
-5. **Zona de red propia, sin grabación:** sin ruta al núcleo clínico, al HSM
-   ni a NATS clínico, y con su propia cuenta. Por esa pierna no viaja video
-   ni datos clínicos.
-6. **Troncal SIP/TLS + SRTP con una telco nacional;** nunca la voz de un
-   hiperescalador (PR-001, p. 1); nunca en IaaS. FreeSWITCH en los dos
-   colocation.
-7. **Marca "canal telefónico no cifrado"** en la auditoría y en la HC, con
-   alerta si se usa en más del 1 % de las consultas.
-8. **Desactivado por defecto,** hasta que el equipo acepte por escrito el
-   riesgo residual.
-9. **Con un tercero:** conferencia de audio en el *gateway*, con el
-   consentimiento de todos.
-
-**Flujo:** el cliente del médico abre una sesión WebRTC aparte, solo de
-audio, con DTLS-SRTP y sin SFrame, contra FreeSWITCH (SIP sobre WebSocket,
-a verificar). FreeSWITCH llama al paciente. La sala E2EE no se toca.
 
 ### F3: bandeja de salida
 
@@ -187,32 +162,25 @@ a verificar). FreeSWITCH llama al paciente. La sala E2EE no se toca.
   recuperación en el tramo corto y el audio protegido primero. La
   degradación se declara con presupuestos de 150 y 300 ms.
 - **Zonas remotas:** cada falla tiene un escalón siguiente, hasta la pausa.
-- **Protección del tráfico:** los niveles 0–4 nunca pierden SFrame. La única
-  excepción es otro canal: opcional, consentido, verificado y auditado.
+- **Protección del tráfico:** el cifrado de extremo a extremo se mantiene
+  en todas las transiciones que transportan audio o video.
 - **HC sin interrumpir:** va por HTTPS, sin pérdidas ni duplicados.
-- **Solo IaaS:** el troncal es de una telco, no de la nube (PR-001, p. 1).
 
 ## Consecuencias
 
-- **Plataforma:** con el E2EE obligatorio, toda sala puede ir al desborde
-  IaaS. La cláusula de
-  [plataforma](plataforma-de-infraestructura.md) que manda al "modo
-  degradado (solo audio)" cuando se agota la capacidad nacional sin E2EE
-  **queda sin objeto**. Corresponde ajustarla en esa decisión.
+- **Plataforma:** el desborde de medios se limita a Argentina. La política
+  de admisión y espera se define en la
+  [propuesta de infraestructura](plataforma-de-infraestructura.md#capacidad-de-medios-y-admisión-en-picos).
 - **Código propio:** la política de la escalera en mediasoup y en el
   cliente, el *dynacast*, la bandeja de salida y la UI de estados
   (pendiente / confirmada / diferida).
-- **Nuevo componente opcional:** FreeSWITCH en 2 sitios con troncal de
-  telco. Dimensionamiento (supuesto): el 1 % de 10.000 son unas 100 piernas
-  simultáneas; 200 canales por sitio permiten absorber la caída del otro.
 - **Clientes:** en zonas remotas se recomienda la app nativa
   (`FrameEncryptor`).
-- **Riesgos aceptados:** DTX en el nivel 3 (revela el patrón de habla); el
-  tramo telefónico sin cifrar y un *SIM swap* durante la consulta (mitigado
-  con el código); datos de salud cifrados en el dispositivo del médico.
+- **Riesgos por evaluar:** DTX en el nivel 3 revela el patrón de habla.
+  La bandeja de salida conserva datos de salud cifrados en el dispositivo.
 - **Pendiente de verificar:** *Dependency Descriptor* en mediasoup; cambio
   de `ptime` sin renegociar (si no se puede, se fija con la prueba previa:
-  40 ms si se estiman < 400 kbps); SIP sobre WebSocket en FreeSWITCH.
+  40 ms si se estiman < 400 kbps).
 
 ### Modos de falla
 
@@ -221,12 +189,9 @@ a verificar). FreeSWITCH llama al paciente. La sala E2EE no se toca.
 | Pérdida o jitter en el tramo del paciente | Niveles 1–3, RED de audio y *buffer* relajado |
 | Cambio de red (wifi → 4G) | ICE restart sin rotar claves |
 | UDP bloqueado | ICE-TCP o TURN/TLS 443 |
-| Sin datos > 30 s, con voz | Se propone la pierna telefónica (condiciones 1–9) |
-| Corte de datos provocado por un atacante | No hay activación automática; el código de consulta frena la suplantación |
-| Sin datos ni voz | Pausa con reanudación ≤ 30 min y mensajes asíncronos |
+| Se pierde la conexión IP | La consulta entra en pausa si no se restablecen los medios. Se retoma dentro del plazo de reconexión o se registra el cierre al vencerlo |
 | Núcleo clínico caído o lento | La bandeja retiene y reintenta; los medios no se enteran |
 | Reintento de receta tras un *timeout* | Devuelve la misma receta; con otro contenido, 409 |
-| Cae FreeSWITCH o el troncal de un sitio | El otro sitio; si no hay ninguno, pausa |
 
 ## Verificación
 
@@ -242,9 +207,6 @@ a verificar). FreeSWITCH llama al paciente. La sala E2EE no se toca.
 | Reconexión del mismo participante | 0 rotaciones de clave | regla del debate |
 | Médico sin red 30 min con 20 observaciones, recarga y cierre de sesión | 0 perdidas, 0 duplicadas, 0 en claro en disco | supuesto |
 | 1000 reintentos de receta con *timeout* inyectado; misma clave con otro contenido | 0 duplicadas; 409 | regla del debate |
-| *Gateway*: llamada entrante | 100 % rechazada | condición 2 |
-| *Gateway*: activación | 100 % con confirmación del médico, consentimiento y código; 0 automáticas; audio en ≤ 15 s | condiciones 3–4; supuesto |
-| Uso del canal telefónico | alerta si supera el 1 % de las consultas | supuesto |
 
 ## Votación del equipo
 

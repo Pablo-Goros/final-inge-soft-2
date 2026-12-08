@@ -18,7 +18,9 @@ su arquitectura. [Consigna vigente, PR-001, pp. 1–2](consigna.md).
   plazo de reconexión. Al vencer el plazo, se libera el lugar o la
   asignación y se registra el cierre por falta de conexión. Las
   operaciones clínicas confirmadas se conservan y los reintentos deben
-  evitar duplicarlas. Queda por fijar la duración de ambos plazos.
+  evitar duplicarlas. El borrador adopta como hipótesis 2 minutos para retener el pedido en
+  espera y 5 minutos para retomar la consulta. Los plazos requieren
+  validación asistencial.
 - **Historia clínica.** La plataforma trabaja con los datos generados en
   sus propias teleconsultas. El médico puede consultar ese historial y
   registrar observaciones durante la llamada.
@@ -34,9 +36,10 @@ su arquitectura. [Consigna vigente, PR-001, pp. 1–2](consigna.md).
 - **Recuperación acordada.** Dimensionar la reserva para recuperar hasta
   200 consultas activas si cae uno de los dos sitios nacionales, AMBA o
   Córdoba. Ambos cursan video en operación normal, con operadores
-  independientes. Los nodos regionales se incorporan según la calidad de
-  las rutas o la demanda. Quedan por definir el tiempo objetivo de
-  reconexión y las condiciones de red cubiertas.
+  independientes. El diseño dimensiona cada núcleo para soportar las 200 consultas
+  activas por sí solo. Los nodos regionales se incorporan según las
+  rutas o la demanda. Para una caída de sitio con clientes y enlaces
+  utilizables se proponen p95 ≤ 10 s y máximo de 30 s sin medios.
 
 ## Requisitos y decisiones abiertas
 
@@ -53,9 +56,9 @@ dependencia. [Consigna vigente, PR-001, p. 2](consigna.md).
 
 Las recetas deben llevar firma digital. **Un prestador externo es la
 opción preferida, pendiente de confirmar.** Hay que verificar que admita
-la integración y definir qué sucede si se cae durante la consulta. Una
-alternativa por evaluar es cerrar la consulta con la receta pendiente de
-firma y permitir completarla después. La receta se considera emitida
+la integración y medir su disponibilidad. Para el borrador, si la firma falla, el
+médico puede cerrar la consulta con la receta pendiente. Se avisa a las
+partes y el prescriptor autorizado puede completar la firma después. La receta se considera emitida
 cuando cuenta con la firma. Para estimar la carga, se supone que el 60 %
 de las consultas genera receta y que se firma un documento por consulta
 que prescribe. [Consigna vigente, PR-001, p. 2](consigna.md) ·
@@ -70,9 +73,9 @@ acordar el tiempo máximo de respuesta de la validación.
 [Consigna vigente, PR-001, p. 2](consigna.md).
 
 La [propuesta de registro y validación](decisiones/propuesta/registro-y-validacion-de-recetas.md)
-aplica ese alcance y contempla auditar la validación. Los escenarios de
-[continuidad](decisiones/propuesta/despliegue-geografico-y-continuidad.md)
-que dependen de registrar la entrega quedan pendientes de alinear.
+aplica ese alcance y contempla auditar la validación. El comportamiento del
+portal durante la recuperación de un sitio se evalúa en la
+[propuesta de continuidad](decisiones/propuesta/despliegue-geografico-y-continuidad.md).
 
 ### 4. Calidad y continuidad del video
 
@@ -82,10 +85,13 @@ reduce o pausa la imagen que envía y se sostiene la del otro mientras su
 enlace lo permita. La consulta puede continuar temporalmente solo con
 audio si el enlace degradado todavía lo permite.
 
-**Queda pendiente de revisión dimensionar 200 salas simultáneas en Full HD
-bidireccional.** El pico de 200 salas sigue siendo el supuesto de
-concurrencia. También queda por acordar cómo medir «cero fluctuación» en
-las condiciones cubiertas. [Consigna vigente, PR-001, p. 2](consigna.md) ·
+**Perfil para el borrador.** Dimensionar 200 consultas a 720p y 30 fps
+por sentido. Full HD se habilita cuando la red, el cliente y los nodos
+tienen margen. El contenido de la llamada se cifra de extremo a extremo.
+Ante pérdida total de conectividad IP, la consulta se pausa y queda
+disponible para reconexión dentro de su plazo. Quedan por ajustar los
+presupuestos de red y los umbrales de «cero fluctuación».
+[Consigna vigente, PR-001, p. 2](consigna.md) ·
 [Atributos de calidad](informe/atributos-de-calidad.md#3-rendimiento).
 
 ### 5. Ubicación del desborde de video

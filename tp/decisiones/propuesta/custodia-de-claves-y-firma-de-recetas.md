@@ -95,14 +95,15 @@ componente se verifica con su carga respectiva.
 
 **Propuesta para revisión: M5 + P4 + R3.** Los
 [requisitos de producto](../../requisitos-de-producto.md#2-firma-digital-de-recetas)
-prefieren un prestador externo. Queda por confirmar su integración y la
-contingencia si no está disponible.
+prefieren un prestador externo. Queda por confirmar su integración. La entrevista eligió para el borrador
+cerrar la consulta con la receta pendiente si falla la firma, con aviso y
+finalización posterior por el prescriptor autorizado.
 
 > - **Médico:** firma digital remota de un certificador licenciado detrás
 >   de `signDigest`. Se evalúa un segundo prestador compatible o un token
 >   PKCS#11 si el médico dispone de la credencial. Cuando no se pueda
->   completar la firma digital, la alternativa a evaluar es conservar la
->   receta pendiente para completarla más adelante. La receta se considera
+>   completar la firma digital, el médico conserva la receta pendiente, puede cerrar la consulta y
+>   firma más adelante con un permiso acotado a ese documento. La receta se considera
 >   emitida al obtener la firma digital. La firma electrónica queda fuera
 >   del alcance actual.
 > - **Plataforma:** HSM físico, 2 por colocation, con *slots* por propósito

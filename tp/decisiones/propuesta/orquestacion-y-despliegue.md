@@ -28,15 +28,15 @@ unidades hay, la [descomposición](descomposicion-del-sistema.md).
 
 ### Hechos de base
 
-- **Carga (supuesto unificado):** 10.000 consultas simultáneas en el pico.
+- **Carga acordada:** 200 consultas activas simultáneas en el pico.
 - **Sin elasticidad en colocation:** el hardware se compra para el pico más
   N+1 ([plataforma](plataforma-de-infraestructura.md)). El HPA no compra
   servidores. La única elasticidad real es el desborde de SFU/TURN en IaaS.
 - **Pocas unidades sin estado propias:** unas 8 (4 roles del núcleo,
   señalización, orquestador de salas, Keycloak y el frente de estudios).
 - **SFU** (conocimiento general): IP pública anunciada, rango UDP amplio
-  (p. ej. 40000–49999), CPU sin vecinos y drenaje de decenas de minutos
-  (consulta de ~20 min, supuesto).
+  (p. ej. 40000–49999), CPU sin vecinos y drenaje que debe validarse con la distribución de
+  duración de las consultas (media acordada de 10 minutos).
 - **Plataforma exige** desplegar SFU/TURN igual en bare metal y en VM de
   IaaS, con la misma automatización, y nada sensible en IaaS.
 
@@ -87,7 +87,7 @@ unidades hay, la [descomposición](descomposicion-del-sistema.md).
   que toleran el WAN.
 - **Desventajas:** licencia BSL 1.1 desde 2023 (conocimiento general, a
   verificar), no OSI en la pieza que ejecuta todo; Consul duplica el
-  descubrimiento que ya da NATS KV.
+  descubrimiento usado por el control de medios.
 - **Veredicto:** descartada.
 
 ### D. Sin orquestador de contenedores: SO inmutable común + contenedores OCI firmados bajo systemd
@@ -110,10 +110,13 @@ unidades hay, la [descomposición](descomposicion-del-sistema.md).
 
 ## Elección
 
-**Recomendada por el debate: D. Un SO inmutable común, sobre el que cada
-unidad corre como contenedor OCI firmado bajo systemd/Podman Quadlet.
-OpenTofu y Ansible aprovisionan y despliegan, sin orquestador de
-contenedores.** La segunda opción es B2.
+**D como base del borrador.** Contenedores OCI bajo systemd/Podman,
+VMs KVM en el núcleo y servidores dedicados de medios. El sistema
+operativo inmutable, Quadlet, las imágenes firmadas y el uso de
+OpenTofu y Ansible son la implementación propuesta. Kubernetes
+autooperado (B2) se evaluó por su reposición automática ante una
+falla. Para cargas ubicadas en hosts y redes concretas, D reduce
+el plano de control a costa de automatizar reposición y despliegue.
 
 - **SO:** se construye con `mkosi` (LGPL-2.1), con raíz dm-verity y UKI
   firmado para Secure Boot, y es idéntico en colocation, borde e IaaS. Bare
@@ -147,8 +150,11 @@ Así se resolvió el debate:
 - **Hosts por zona** (S): las VMs de `validacion` (DMZ) y `firma` (HSM) no
   comparten host físico con otras zonas ni entre sí, para que un escape del
   hipervisor no cruce las fronteras.
-- **Modo de emergencia** (S): con una CVE crítica explotada, el tope de
-  drenaje pasa a 0 y se migra por ICE restart; dos personas, auditado.
+- **Modo urgente.** Ante un incidente que requiere intervenir antes
+  del fin del drenaje, operaciones puede autorizar una migración al
+  destino de reserva. Se registra la autorización y se miden el corte
+  y la tasa de reconexión. La rama urgente se prueba aparte del despliegue
+  habitual.
 - **Credenciales del desborde.** R señaló que el SFU/TURN en IaaS necesita
   algún secreto. S propuso que ninguna credencial sirva más allá del propio
   nodo (ver Consecuencias):
@@ -160,12 +166,29 @@ Así se resolvió el debate:
   baja; el mecanismo criptográfico queda en
   [protección del tráfico](proteccion-del-trafico.md).
 
+### Condiciones para actualizar
+
+La entrevista eligió para el borrador el drenaje de medios, el cambio
+gradual del núcleo y el aplazamiento del mantenimiento que reduzca la
+reserva. El control de capacidad y la
+[verificación por flujo](monitoreo-y-verificacion-operativa.md) deciden
+si el lote puede avanzar. Las migraciones de datos deben conservar la
+compatibilidad con la versión anterior durante el cambio y la reversión.
+
+El desarrollo se organiza por iteraciones que resuelven escenarios
+observables. El pipeline comprueba fronteras de módulos, compatibilidad
+de contratos y políticas de acceso, y emite imágenes versionadas para
+preproducción. Antes de promover un cambio se ensayan cargas y fallas
+que afectan sus atributos. Así se ejercitan los caminos de recuperación
+antes del despliegue real, a costa de mantener un entorno representativo
+y datos sintéticos (EXT-001, «Attribute Driven Design» · PR-001, p. 1).
+
 ### Estrategia por unidad
 
 | Unidad | Despliegue | Reposición ante falla |
 |---|---|---|
-| SFU mediasoup / coturn | **Drenaje**: el orquestador marca `draining` en NATS KV y no asigna salas nuevas; las salas que quedan al vencer **60 min** migran por ICE restart. **≤ 10 %** de la capacidad regional drena a la vez. Canario de 1 nodo por región con compuerta de SLO | El orquestador reasigna y el cliente hace ICE restart ([asignación](asignacion-de-servidores-de-medios.md)); OpenTofu repone la VM en IaaS |
-| Señalización, orquestador de salas | *Rolling* por lotes; el cliente reconecta el WebSocket y el estado vive en NATS KV | Instancias N+1; HAProxy saca la caída |
+| SFU mediasoup / coturn | **Drenaje:** las salas activas pueden terminar en su nodo y las nuevas van a destinos elegibles. Solo se retira el lote si cada núcleo todavía puede cubrir 200 consultas por sí solo. Se comprueba primero el canario. La migración por drenaje largo requiere acordar un procedimiento | El orquestador reasigna y el cliente hace ICE restart ([asignación](asignacion-de-servidores-de-medios.md)); OpenTofu repone la VM en IaaS |
+| Señalización, orquestador de salas | *Rolling* por lotes; el cliente reconecta el WebSocket y la asignación sigue en el etcd de medios | Instancias N+1; HAProxy saca la caída |
 | `api-clinica`, `relay-outbox`, Keycloak | **Azul-verde** detrás de HAProxy (par con keepalived); migraciones de esquema *expand/contract* | N+1 por sitio; para volver atrás se mueve el peso en HAProxy |
 | `validacion` (DMZ) | Azul-verde detrás de su propio HAProxy, con credenciales de pipeline de la DMZ | Igual |
 | `firma` (zona del HSM) | **Una instancia por vez** (son dos), con aprobación de dos personas | La otra instancia atiende |
@@ -180,7 +203,7 @@ Así se resolvió el debate:
 | `api-clinica`, `relay-outbox`, Keycloak, frente de estudios | VM libvirt | 2 colocation | núcleo |
 | `validacion` + HAProxy de la DMZ | VM libvirt en hosts propios | 2 colocation | DMZ |
 | `firma` + HSM | VM libvirt en hosts propios + HSM físico | 2 colocation | HSM |
-| PostgreSQL, NATS, MinIO, OpenBao, registro de imágenes | bare metal o VM libvirt | 2 colocation (testigo etcd: VM IaaS) | datos |
+| PostgreSQL, NATS, MinIO, OpenBao, registro de imágenes | bare metal o VM libvirt | 2 colocation. Ubicación del testigo por decidir | datos |
 | *Leaf node* NATS (cuenta de medios) | contenedor en el nodo SFU | borde | medios |
 
 ## Justificación

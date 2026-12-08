@@ -1,4 +1,35 @@
 # Riesgos, no riesgos y trade-offs
 
-<!-- Identificar y justificar desde el negocio los riesgos, los no riesgos y
-las concesiones de la arquitectura propuesta. -->
+## Riesgos identificados
+
+- Una misma receta puede presentarse en más de una farmacia. El portal
+  audita las validaciones y cada farmacia conserva la evidencia de
+  sus dispensas. Quedan por evaluar las medidas frente a presentaciones
+  repetidas. [Requisitos de producto](../requisitos-de-producto.md#3-validación-en-farmacias).
+- El desborde nacional puede tardar en habilitarse o quedar indisponible.
+  La recuperación acordada se dimensiona con capacidad nacional propia.
+  El efecto sobre los pedidos nuevos depende de la política de admisión
+  y del perfil de espera. [Propuesta de infraestructura](../decisiones/propuesta/plataforma-de-infraestructura.md#capacidad-de-medios-y-admisión-en-picos).
+
+## Compromisos del diseño
+
+- Dimensionar AMBA y Córdoba para 200 consultas cada uno conserva
+  la capacidad nominal al perder un sitio. Con los dos núcleos sanos,
+  parte de la capacidad queda reservada. El mantenimiento se aplaza
+  si consumiría esa reserva.
+- Confirmar escrituras en ambos sitios protege las operaciones ya
+  confirmadas ante una pérdida de sitio. Pagar el viaje entre núcleos
+  en cada confirmación aumenta su latencia. Si se pierde la copia
+  remota, el médico debe poder distinguir lo pendiente de lo guardado.
+- El cifrado de extremo a extremo se mantiene con ruta directa, SFU
+  o relay TURN. Los equipos incompatibles quedan fuera de la llamada
+  y una pérdida total de conectividad IP obliga a pausarla.
+
+## Escenarios cubiertos por el diseño
+
+- Una caída aislada del núcleo clínico deja la llamada en su plano de
+  medios. Mantener el audio y el video depende de que el SFU, el cliente
+  y su enlace sigan disponibles.
+- La caída del firmador deja visible un pendiente de receta y permite
+  cerrar la consulta si el registro clínico sigue operativo. La firma
+  queda sujeta al restablecimiento del circuito de emisión.

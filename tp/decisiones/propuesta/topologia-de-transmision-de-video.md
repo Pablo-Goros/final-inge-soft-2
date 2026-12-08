@@ -31,8 +31,9 @@ propiedad de confidencialidad debe cumplir ese camino.
 
 ### Supuestos y preguntas abiertas
 
-- **Carga (supuesto):** las consultas son mayormente 1 a 1 (médico y
-  paciente), con un tercero ocasional (intérprete, especialista o familiar).
+- **Carga acordada:** 200 consultas activas entre un paciente y un médico,
+  con una conexión por participante. Un acompañante presencial puede
+  compartir el dispositivo del paciente.
 - **Umbrales de "cero fluctuación" (supuestos).** La consigna no da números
   (ver las preguntas abiertas en [la consigna](../../consigna.md)). Se proponen:
   - latencia boca a oído < 150 ms en un sentido (recomendación ITU-T G.114,
@@ -42,9 +43,8 @@ propiedad de confidencialidad debe cumplir ese camino.
     nominales;
   - en red degradada, el video baja de calidad o se suspende antes de que se
     corte el audio.
-- **Pregunta abierta para el equipo:** ¿se admite alguna excepción para
-  clientes sin soporte de cifrado por cuadro? El debate propone que no:
-  la compatibilidad se controla antes de la llamada (ver Consecuencias).
+- **Perfil acordado para el borrador:** 720p30 bidireccional, con 1080p
+  cuando haya margen. Los clientes requieren cifrado de extremo a extremo.
 
 ## Alternativas
 
@@ -157,12 +157,15 @@ incompatible con el cifrado por cuadro. **Descartada.**
 
 ## Elección
 
-**Recomendada por el debate: D. SFU propio con mediasoup sobre VMs, ubicado
-en el borde regional. El SFU no inspecciona la carga útil y la topología
-exige compatibilidad con cifrado por cuadro, sobre DTLS-SRTP salto a salto.
-coturn propio endurecido queda como respaldo.** Segunda opción: LiveKit OSS
+**D como base del borrador.** Se evaluará mediasoup como SFU nacional y
+coturn propio como respaldo. Los núcleos cursan medios en operación normal
+y los bordes se incorporan según las rutas. Los clientes cifran el
+contenido de extremo a extremo y el SFU reenvía los cuadros cifrados
+sobre DTLS-SRTP por salto. Segunda opción de implementación: LiveKit OSS
 autoalojado. Si se adopta, las decisiones de asignación y de balanceo deben
 adoptar explícitamente su modelo de ruteo.
+
+[mediasoup, documentación de escalado](https://mediasoup.org/documentation/v3/scalability/) · [coturn, protocolos de cliente y relay](https://github.com/coturn/coturn/blob/master/README.md) · [RFC 9605, §3](https://www.rfc-editor.org/rfc/rfc9605.html#section-3).
 
 Así se resolvieron las objeciones del debate:
 
@@ -206,10 +209,11 @@ Así se resolvieron las objeciones del debate:
   participantes no se exponen entre ellos.
 - **Restricción IaaS:** mediasoup y coturn son open source y corren sobre VMs
   propias. No se usa ningún servicio de medios gestionado.
-- **Costo (supuesto):** 720p a unos 2 Mbps por sentido implica unos 600 MB de
-  egreso del SFU por consulta 1 a 1 de 20 min. Con egreso de IaaS a USD
-  0,05–0,09/GB (precio de lista general, a verificar) son USD 0,03–0,05 por
-  consulta. Es un costo marginal frente al beneficio de control.
+- **Egreso ilustrativo:** 2 Mbps por sentido durante los 10 minutos de
+  duración media dan unos 300 MB de video por consulta, antes de audio,
+  retransmisiones y sobrecarga. Para dimensionar o estimar costo falta
+  medir el bitrate del perfil nominal, el uso de TURN y la proporción de consultas
+  cursadas por desborde.
 
 ## Consecuencias
 
@@ -231,11 +235,9 @@ Así se resolvieron las objeciones del debate:
   transcodificación, ni grabación sin claves. El alcance de la grabación se
   decide en [protección del tráfico](proteccion-del-trafico.md) y en la
   historia clínica.
-- **Conflicto con la decisión 10:** un *gateway* SIP/PSTN para zonas sin
-  datos ([adaptación a conectividad limitada](adaptacion-a-conectividad-limitada.md))
-  no admite cifrado por cuadro, porque necesita el audio en claro y la red
-  telefónica no cifra. Esa decisión debe tratarlo como excepción explícita y
-  aceptada, o descartar el *gateway*.
+- **Pérdida total de conectividad IP.** La consulta pasa a pausa según
+  [adaptación a conectividad limitada](adaptacion-a-conectividad-limitada.md).
+  Los medios se reanudan por un canal cifrado.
 - Las IP, los horarios y la duración siguen siendo metadatos visibles para la
   plataforma. Su tratamiento corresponde a la protección del tráfico y a la
   plataforma de infraestructura.

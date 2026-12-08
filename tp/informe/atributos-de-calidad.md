@@ -9,9 +9,15 @@ La consigna exige una «operación continua ininterrumpida» y destaca el carác
 crítico de las emergencias médicas. Una caída de la plataforma puede impedir que
 un paciente reciba atención cuando la necesita (PR-001, p. 2).
 
-Durante una ventana de observación, se mide la proporción de intentos válidos de
-consulta que logran establecer una videollamada en el tiempo de espera acordado
-y bajo las condiciones de red cubiertas.
+Como hipótesis, el **99,95 % mensual** de las reservas de admisión
+aceptadas con clientes y red cubiertos debe llegar a intercambiar
+medios cifrados dentro de 30 segundos desde la reserva.
+El denominador cuenta cada reserva una vez y el resultado incluye
+fallas de aprovisionamiento, señalización e ICE. Se informan aparte
+los pedidos que no pudieron reservarse por fallas del control, el
+tiempo hasta la toma por un médico y las interrupciones de llamadas.
+Los 30 segundos son una hipótesis de diseño con ambos clientes
+disponibles. El perfil de red nominal queda por verificar.
 
 ## 2. Seguridad
 
@@ -24,6 +30,10 @@ En una consulta de prueba, se comprueba que el tráfico observado en los tramos
 evaluados no exponga datos clínicos legibles, que una cuenta sin los permisos
 correspondientes reciba una denegación al solicitar la historia clínica y que
 la validación detecte una receta alterada.
+
+La prueba de medios incluye lo que puede observar el operador de los
+nodos. En condiciones nominales, mediante TURN y al pasar a solo audio,
+se comprueba que solo los clientes autorizados recuperen el contenido.
 
 ## 3. Rendimiento
 
@@ -38,6 +48,22 @@ profesional abre un estudio o registra una observación. También se mide cuánt
 tarda en visualizarse el estudio y cuánto transcurre desde que la farmacia
 inicia la validación de la firma hasta que obtiene el resultado.
 
+Para «al instante» se propone evaluar p95 menor a 2 segundos desde el
+escaneo hasta mostrar el resultado, con personal ya autenticado y
+evidencia disponible. La carga del portal requiere estimar llegadas y
+reintentos por separado de la emisión. El presupuesto interno y la
+respuesta con evidencia insuficiente quedan para el bloque de datos.
+[Propuesta de validación](../decisiones/propuesta/registro-y-validacion-de-recetas.md#verificación).
+
+El perfil nominal es 720p a 30 fps por sentido. Se ensaya con 200
+consultas mientras se abren estudios y se registran observaciones.
+En redes nominales representativas se ensaya una latencia boca a oído
+p95 ≤ 150 ms por sentido, jitter de recepción ≤ 30 ms y ningún
+congelamiento de más de 500 ms por consulta. Son hipótesis de validación.
+Se deben registrar capacidad, latencia, pérdida y variabilidad de la
+red de prueba para repetir el ensayo. En degradación asimétrica se
+mide cuándo cede la imagen y cuánto tiempo se sostiene el audio.
+
 ## 4. Tolerancia a fallas
 
 La exigencia de continuidad incluye las fallas en zonas remotas. Una consulta
@@ -50,6 +76,15 @@ señalización y la degradación del enlace de un participante en una zona remot
 En cada caso se observa si la consulta continúa y se mide cuánto se interrumpe
 la transmisión y cuánto tarda en recuperarse la función afectada.
 
+Al caer cualquiera de los dos sitios, se verifica que la reserva
+sostenga las llamadas sanas y permita recuperar las interrumpidas.
+Para las llamadas afectadas con clientes y rutas operativos se mide
+un corte p95 ≤ 10 s y máximo de 30 s. Un intento sin recuperación
+dentro del máximo incumple el escenario. Se registra el cierre por
+desconexión por separado. Ante
+pérdida total de IP, la consulta queda en pausa durante su plazo de
+reconexión.
+
 ## 5. Confiabilidad
 
 Del requisito de registrar observaciones en la historia clínica se deriva que
@@ -61,17 +96,20 @@ En una prueba prolongada con consultas sucesivas bajo carga habitual, se mide la
 proporción de observaciones confirmadas que se recuperan completas y que figuran
 una sola vez en la historia clínica correspondiente.
 
+Tras la pérdida de un sitio, la copia sobreviviente debe conservar
+cada escritura clínica confirmada. Las nuevas quedan pendientes hasta
+recuperar la segunda copia. La prueba simula el corte antes y después
+de confirmar y repite la operación con el mismo identificador.
+
 ## 6. Interoperabilidad
 
-La consigna pide que las farmacias adheridas validen la firma digital de las
-recetas al instante (PR-001, p. 2). Si la validación se hace desde los sistemas de
-las farmacias, la plataforma debe entregar la receta firmada en un formato que
-esos sistemas puedan interpretar y verificar. El canal de validación queda por
-confirmar.
-
-Si se confirma la integración, se comprueba que un sistema de farmacia pueda
-interpretar una receta de prueba y obtener el resultado esperado para firmas
-válidas e inválidas.
+La consigna pide a las farmacias adheridas verificar la firma digital
+al instante (PR-001, p. 2). El canal acordado es el portal propio.
+La interoperabilidad afecta el formato y la evidencia necesaria para
+verificar la firma. En el portal se comprueba que un usuario autorizado
+obtenga el resultado previsto para firmas válidas, inválidas y casos
+de evidencia insuficiente.
+[Requisitos de producto](../requisitos-de-producto.md#3-validación-en-farmacias).
 
 ## 7. Escalabilidad
 
@@ -88,12 +126,12 @@ El perfil de demanda queda por estimar.
 
 De la sensibilidad de los datos clínicos y del uso de recetas firmadas se
 infiere la necesidad de reconstruir, ante una revisión o un incidente, quién
-accedió a una historia clínica, registró una observación o emitió una receta
+accedió a una historia clínica, registró una observación, emitió una receta o solicitó validar su firma
 (PR-001, p. 2).
 
 Al revisar una consulta de prueba, se mide qué proporción de esas operaciones
 puede reconstruirse identificando al actor, la acción, el recurso afectado y el
-momento en que ocurrió.
+momento en que ocurrió. La validación de firma registra además su resultado.
 
 ## 9. Usabilidad
 

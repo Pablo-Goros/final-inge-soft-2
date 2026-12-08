@@ -8,18 +8,16 @@ con solo IaaS (PR-001, p. 1). Corresponde a la funcionalidad 4 del equipo.
 PR-005 marcó como omisión crítica no documentar un flujo crítico de punta a
 punta.
 
-El alcance de la plataforma es **verificar la firma** de la receta, no
-registrar su entrega: la dispensa y su registro son de la farmacia (postura
-de los [requisitos de producto](../../requisitos-de-producto.md), que
-describen un "portal propio" para las farmacias). Por eso esta decisión ya
-no sostiene el invariante "0 dispensas dobles" que fijaba
-[despliegue](despliegue-geografico-y-continuidad.md): la doble dispensa pasa
-a ser un riesgo aceptado (ver Consecuencias).
+La plataforma verifica la firma de la receta en el portal propio y audita
+el resultado. La farmacia realiza y registra la dispensa. El mismo
+documento puede presentarse en más de una farmacia, con el riesgo de
+dispensa repetida descrito en Consecuencias.
+[Requisitos de producto](../../requisitos-de-producto.md#3-validación-en-farmacias).
 
 ### Fijo (no se re-debate)
 
 - [Descomposición](descomposicion-del-sistema.md): `validacion` corre en la
-  DMZ como rol del núcleo Java 21, con un rol de PostgreSQL restringido al
+  DMZ como rol del núcleo clínico, con un rol de PostgreSQL restringido al
   esquema `recetas`.
 - [Identidad](identidad-y-control-de-acceso.md): WebAuthn obligatorio para el
   farmacéutico, con su *Organization* habilitada en REFES.
@@ -27,8 +25,7 @@ a ser un riesgo aceptado (ver Consecuencias).
   (B-T en la cascada) y LTA en el archivo. `validacion` no sale a la red y
   usa los anclajes que llegan por despliegue. Rige la `SigningPolicy` por
   jurisdicción.
-- [Despliegue](despliegue-geografico-y-continuidad.md): Patroni con primario
-  único y quórum `ANY 2`.
+- [Despliegue](despliegue-geografico-y-continuidad.md): primario único propuesto. Emitir requiere persistencia en ambos sitios.
 - [Adaptación a conectividad limitada](adaptacion-a-conectividad-limitada.md):
   `Idempotency-Key` ligada al hash del contenido.
 
@@ -42,11 +39,10 @@ acuerdo de los cuatro.
 Con 200 salas de 10 minutos cierran unas 20 consultas por minuto, y el 60 %
 termina con receta (dos muestras de telemedicina: 56 % y 58,9 %;
 [referencias de carga](../../referencias-de-carga.md)): **≈ 12 recetas por
-minuto, ≈ 0,2/s**. Las validaciones en farmacia son del mismo orden. Con un
-margen de 10×, ≈ 2/s. El costo dominante es la verificación PAdES (≈ 300 ms
-de CPU por PDF, supuesto a medir), que a esta tasa ocupa una fracción de un
-núcleo. **No decide la capacidad: deciden la superficie de ataque, la
-privacidad de las recetas y la latencia de la respuesta.**
+minuto, ≈ 0,2/s** en régimen sostenido. La carga del portal depende de
+cuándo se presentan las recetas, cuántas veces se validan y qué ráfagas y
+reintentos llegan. Queda por estimar ese perfil y medir el costo de
+validación PAdES, incluido su efecto sobre la latencia de respuesta.
 
 ## Alternativas
 
@@ -62,7 +58,7 @@ privacidad de las recetas y la latencia de la respuesta.**
 
 | Alternativa | Ventajas | Desventajas |
 |---|---|---|
-| **V1. Verificar y registrar la dispensa** (`UPDATE` condicional emitida→dispensada en el primario, `UNIQUE (receta_id, renglon)`) | Garantiza "0 dispensas dobles" | `validacion`, el componente más expuesto, escribe en la base. Sin primario no hay dispensa. Asume una tarea que es de la farmacia |
+| **V1. Registrar la dispensa en la plataforma. Fuera de alcance** | Permitiría controlar transiciones dentro de un registro único si todas las farmacias lo usaran para dispensar | La responsabilidad de la dispensa y su registro corresponde a cada farmacia |
 | **V2. Solo verificar** | `validacion` es de solo lectura (salvo la auditoría). Funciona con la base en solo lectura | La misma receta podría usarse en dos farmacias |
 
 ### Qué se verifica
@@ -235,19 +231,10 @@ una firma inválida con hash registrado (S).
 - **Política:** la edita *compliance* en `api-clinica` con dos
   aprobaciones; se firma en un *slot* nuevo del HSM (la custodia debe
   sumarlo) y llega por despliegue.
-- **Hay que sacar la dispensa de otras decisiones:** el invariante "0
-  dispensas dobles" y la dispensa aparecen en
-  [despliegue](despliegue-geografico-y-continuidad.md),
-  [plataforma](plataforma-de-infraestructura.md),
-  [descomposición](descomposicion-del-sistema.md),
-  [custodia](custodia-de-claves-y-firma-de-recetas.md) e
-  [identidad](identidad-y-control-de-acceso.md).
-- **[Descomposición](descomposicion-del-sistema.md)** debe reemplazar los
-  permisos de `validacion` (`SELECT` sobre `recetas`, `UPDATE (estado)` e
-  `INSERT` en el outbox) por `EXECUTE` sobre las tres funciones, y quitar
-  "farmacias autenticadas por mTLS", porque rige la
-  [identidad](identidad-y-control-de-acceso.md) (F3).
-- **Riesgos aceptados:**
+- **[Descomposición](descomposicion-del-sistema.md):** alineada en los
+  permisos del rol y el acceso del personal autorizado. El modo de
+  presentación del documento queda pendiente de confirmar.
+- **Riesgos identificados:**
   - **Doble dispensa:** la misma receta podría usarse en dos farmacias. Se
     acepta porque registrar la entrega es responsabilidad de la farmacia, y
     hacerlo acá convertiría a `validacion` en un componente que escribe en
