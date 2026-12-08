@@ -26,6 +26,16 @@ Se atienden los pedidos conectados durante la ausencia de un paciente.
 Si vuelve dentro de los dos minutos, recupera su antigüedad entre los
 pedidos que siguen pendientes. Una asignación ya confirmada sigue su curso.
 
+Bloquear la cola hasta que vuelva el primer paciente ausente dejaría
+médicos disponibles sin atender pedidos conectados. Enviar al
+paciente al final castigaría cortes breves de acceso. Saltar el
+pedido ausente conservando su marca de llegada permite avanzar y
+retomar la antigüedad entre quienes siguen esperando. La consulta
+activa tiene un plazo mayor porque ya vincula al médico y a la
+atención iniciada. Una retención demasiado larga reduciría la
+disponibilidad de ese profesional. Ambos plazos se contrastan con
+las reconexiones observadas y la dotación médica.
+
 El núcleo toma el primer pedido elegible mediante una reserva temporal
 y atómica para un médico. El orquestador prepara el principal y reserva
 capacidad de recuperación. La consulta se confirma después del
@@ -34,6 +44,22 @@ primer intercambio cifrado en ambos sentidos, dentro de los
 vence, se libera capacidad y el pedido conserva su posición. Si se
 pierde la respuesta tras preparar la sala, el reintento consulta el
 estado del intento y evita crear otra.
+
+Confirmar cuando el médico acepta simplificaría los estados, pero
+dejaría una consulta confirmada si falla la preparación del SFU.
+Preparar antes de reclamar el turno permitiría que dos médicos
+consuman capacidad para el mismo paciente. La reserva atómica y
+temporal permite comprobar los medios antes de confirmar. Exige
+reconciliar el turno y la sala ante un vencimiento o una respuesta
+perdida. La prueba hace llegar una confirmación tardía después de
+ofrecer el turno a otro médico y comprueba que solo se confirme el
+intento vigente. Se ensaya una ventana inicial de 30 segundos
+porque una reserva sin vencimiento retendría un médico y capacidad
+de medios aunque el intento quede huérfano. Una ventana menor
+liberaría antes esos recursos, con más caducidades en conexiones
+válidas que deban establecer un relay. El ensayo distingue este
+plazo de la retención del lugar y de la reconexión de una consulta
+ya iniciada.
 [Propuesta de admisión](../decisiones/propuesta/admision-y-recuperacion-de-consultas.md) · [Diagrama de secuencia](../recursos/admitir-consulta.md).
 
 ## Validación de firma en farmacias
@@ -49,9 +75,67 @@ plataforma. El portal lo localiza con CUIR y hash leídos del QR, con CUIR
 y DNI como respaldo manual propuesto. El personal de farmacia pasa por
 autenticación y autorización antes de consultar la receta. Quedan por
 verificar qué evidencia permite responder durante una caída y qué
-tiempo de respuesta se puede comprometer. La subida de PDFs externos
-cambia el perímetro de procesamiento y requeriría reevaluar el aislamiento.
+tiempo de respuesta se puede comprometer.
+
+Pedir el PDF a la farmacia permitiría comprobar el ejemplar aportado,
+con el costo de admitir archivos externos en la zona de ingreso.
+El QR propuesto recupera y valida la versión firmada de la plataforma,
+con dependencia del registro y del almacén de documentos. El ingreso
+manual cubre un QR ilegible y requiere acotar reintentos y evitar
+respuestas que permitan enumerar recetas. El portal propio evita
+desarrollar una integración inicial por cada sistema de farmacia y
+requiere que el flujo sea usable desde el mostrador. Incorporar la
+dispensa permitiría controlar transiciones en un registro central,
+pero cambiaría la responsabilidad acordada y agregaría una escritura
+a la validación.
+
+La propuesta prefiere EU DSS frente a implementar la verificación
+directamente sobre PDFBox y Bouncy Castle. Una biblioteca de PAdES ya
+modela revisiones del documento y evidencia de firma, lo que reduce
+código de verificación propio. Se acepta mantener la dependencia y
+probar documentos válidos, alterados y con evidencia insuficiente.
+Las reglas firmadas y versionadas permiten reconstruir qué política
+produjo cada resultado. Frente a reglas dispersas en código, se
+requiere un responsable que apruebe y distribuya sus cambios.
 [Propuesta de registro y validación](../decisiones/propuesta/registro-y-validacion-de-recetas.md) · PR-001, p. 2.
+
+## Transporte de video y adaptación de la llamada
+
+P2P con TURN es viable para dos participantes y puede ahorrar tránsito
+propio si ambos consiguen una ruta directa. Depende más del trayecto
+entre sus accesos y da menos control sobre dónde observar y recuperar
+la sesión. Se prefiere un **SFU nacional** para elegir un destino por
+sala, observar cada tramo y adaptar lo que se reenvía a cada receptor.
+Una MCU facilitaría combinar señales, pero la mezcla requiere procesar
+contenido que el diseño protege de extremo a extremo. El SFU conserva
+cifrados los cuadros, a cambio de dimensionar el ingreso y egreso de
+todos los servidores que cursan llamadas.
+
+Se propone **mediasoup** para conservar el control de la señalización,
+la selección de destinos y el failover. LiveKit autoalojado reduciría
+código propio con las funciones de sesión de su SDK. El costo sería
+adaptar la reserva y el ingreso al modelo de ruteo del servidor.
+Mediasoup deja la coordinación de la sala a cargo del equipo. Para
+los casos en que ICE requiere relay se elige **coturn** frente a
+implementar TURN propio. Preferir la ruta directa al SFU cuando es
+viable ahorra un salto y capacidad de relay. Se ensaya la llamada con
+ruta directa, UDP bloqueado y pérdida de un relay, con cifrado de
+cuadro en cada ruta.
+[Propuesta de topología](../decisiones/propuesta/topologia-de-transmision-de-video.md) · PR-001, p. 2 · PR-005, devolución de Clases Virtuales · [mediasoup, documentación de escalado](https://mediasoup.org/documentation/v3/scalability/).
+
+Sostener una resolución fija cuando baja el ancho de banda arriesga
+congestión y congelamientos. Reducir ambos sentidos penaliza al
+participante con enlace sano. Se adapta por sentido y se prioriza el
+audio para mantener la conversación. Simulcast permite al SFU elegir
+capas compatibles con los metadatos visibles y agrega carga de
+subida. SVC reduce los flujos independientes y exige verificar el
+códec y el procesamiento con cifrado activo. La estrategia de capas
+queda sujeta a pruebas por dispositivo y red. Ante pérdida total
+de IP se pausa la consulta. Un respaldo telefónico podría mantener
+voz, pero exigiría sacar el contenido del canal protegido de
+extremo a extremo. La prueba degrada un solo enlace y mide cuánto
+tiempo se sostiene el audio mientras cede la imagen afectada.
+[Propuesta de adaptación](../decisiones/propuesta/adaptacion-a-conectividad-limitada.md) · [Escenarios de rendimiento](atributos-de-calidad.md#3-rendimiento).
 
 ## Falla del control de salas
 
@@ -71,20 +155,41 @@ al otro núcleo. La reserva tiene capacidad disponible y los transportes
 se instancian al conmutar. Ante un corte, la señalización del sitio
 sobreviviente valida el destino de reserva, ambos clientes negocian
 transportes nuevos y se verifica que el contenido siga cifrado.
-La alternativa de establecer antes los transportes de reserva acorta
-parte de la negociación y duplica estado activo. El ensayo de pérdida
+Elegir el destino una vez ocurrida la falla ahorraría reservarlo
+por sala, pero concentraría selección y verificación de capacidad en
+la ráfaga de reconexiones. Preestablecer transportes en ambos sitios
+acortaría la negociación duplicando estado activo. La preasignación
+sobre capacidad encendida elimina la búsqueda en plena falla y
+conserva el costo de renegociar los transportes. El ensayo de pérdida
 de sitio mide la recuperación de medios y prueba también una rotación
 de claves en curso. Un clúster etcd de medios separado del clínico
 conserva principal, reserva y generación. El orquestador cambia la
 generación con dos de los tres votos, y la señalización valida esa
-asignación antes de mover la sala. Para los cuadros se evalúa SFrame
-con claves acordadas mediante MLS del lado cliente. Los clientes
+asignación antes de mover la sala. Con una copia asíncrona del
+registro, el sitio alternativo podría leer una generación anterior.
+El quórum permite confirmar un solo cambio de destino por generación
+y agrega latencia a esa confirmación. Separarlo del clínico evita
+supeditar el cambio de SFU a la recuperación del primario de datos.
+
+Para los cuadros se evalúa SFrame, porque DTLS-SRTP por salto protege
+el transporte, pero dejaría los medios legibles en el SFU. SFrame
+conserva el contenido cifrado y deja disponibles los metadatos de
+reenvío. MLS agrega acuerdo autenticado y renovación de claves del
+lado cliente. Un acuerdo efímero específico para dos participantes
+tendría menos piezas, pero la aplicación tendría que resolver la
+autenticación, la sustitución de dispositivos y el desacuerdo al
+renovar claves. La alternativa con MLS exige validar soporte en
+cliente y medir el costo de reconstruir el grupo. Los clientes
 autenticados reutilizan claves si prueban un estado común y vigente.
 Si se perdió el estado de una rotación, abren un grupo nuevo con
 claves nuevas y conservan la misma consulta. La consulta sigue en
-pausa si no se puede verificar a ambos clientes. El tiempo que suma
-la negociación se incluye en la prueba de recuperación.
-[Propuesta de asignación](../decisiones/propuesta/asignacion-de-servidores-de-medios.md#modo-degradado-sin-autoridad-de-asignación) · PR-005, devolución de Clases Virtuales.
+pausa si no se puede verificar a ambos clientes. Rotar siempre
+simplificaría el tratamiento de estados dudosos, pero sumaría
+tiempo incluso a una reconexión ordinaria. Reusar claves sin probar
+la época de ambos arriesga un estado incompatible. La prueba mide
+la negociación en ambos caminos y comprueba que el SFU, la
+señalización y TURN no puedan descifrar los cuadros.
+[Propuesta de asignación](../decisiones/propuesta/asignacion-de-servidores-de-medios.md#modo-degradado-sin-autoridad-de-asignación) · PR-005, devolución de Clases Virtuales · [RFC 9605, SFrame](https://www.rfc-editor.org/rfc/rfc9605.html) · [RFC 9420, MLS](https://www.rfc-editor.org/rfc/rfc9420.html).
 
 ## Escrituras clínicas durante la caída de un sitio
 
@@ -104,6 +209,36 @@ forma alternada antes y después de confirmar y comprueba persistencia,
 ausencia de confirmaciones sin copia remota y efecto único tras reintentar.
 [Propuesta de continuidad](../decisiones/propuesta/despliegue-geografico-y-continuidad.md) · EXT-001, «Bases de Datos».
 
+### Modelo de historia clínica
+
+El bloque de datos propone entradas *append-only* en PostgreSQL, con
+identificadores relacionales para paciente, autor y consulta, y un
+cuerpo flexible en `jsonb`. Una base documental separada aportaría
+flexibilidad similar e introduciría otro motor, otro respaldo y una
+frontera transaccional entre la observación y su auditoría. Un
+servidor FHIR propio daría una API estándar y un historial de
+versiones, con un proceso y permisos adicionales para las operaciones
+de modificación. Se prefiere que las correcciones agreguen nuevas
+entradas y que la observación, la deduplicación y la auditoría
+compartan transacción. El costo es mantener el mapeo de documentos
+y controlar los permisos sobre la tabla. Se prueba que una corrección
+mantenga accesible el original y que repetir un envío con el mismo
+identificador no agregue una segunda entrada.
+
+La federación pura reduciría custodia local pero ataría la lectura y
+el guardado a la disponibilidad del sistema externo. La historia
+propia, limitada a las teleconsultas, se puede sostener con los sitios
+de la plataforma y deja un historial menor para el primer contacto.
+El bloque propone complementar esa historia con antecedentes
+federados precargados y aportes con procedencia visible. Su
+incorporación queda sujeta al alcance, los convenios y la cobertura
+del bus. Durante una falla, una réplica atrasada podría servir
+antecedentes con aviso y auditoría diferida. La alternativa de
+suspender lecturas ofrece una garantía más fuerte de vigencia y
+auditoría con menor disponibilidad clínica. La política de
+lectura degradada se mantiene pendiente de validar.
+[Propuesta de historia clínica](../decisiones/propuesta/historia-clinica-alcance-y-persistencia.md) · EXT-001, secciones «Bases de Datos» y «Bases No Relacionales» · PR-005, devolución de Clases Virtuales.
+
 ### Recuperación ante corrupción o borrado
 
 La réplica síncrona puede conservar también una operación incorrecta.
@@ -120,6 +255,33 @@ de estudios tiene su propio objetivo y requiere medir el volumen.
 
 ## Caída del prestador de firma digital
 
+La firma remota con un prestador licenciado es la candidata para
+evitar que cada médico deba conectar un token y disponer de
+controladores y un agente local en todos los puestos. Un token
+propio del médico puede firmar sin red en puestos compatibles y
+requiere distribución y soporte. Custodiar todas las claves de
+los médicos en el HSM de plataforma acortaría el camino local y
+obligaría a demostrar el control exclusivo del firmante. La
+firma remota simplifica ese acceso a cambio de agregar una
+dependencia de certificación. Quedan por verificar el alta del
+prescriptor, la aprobación de cada firma y la integración con
+el prestador. Un sello de plataforma más autenticación sería
+más simple, pero la consigna exige firma digital del profesional.
+
+Para las claves **de plataforma**, el candidato es HSM propio
+para el material crítico y OpenBao para los secretos operativos
+de vida corta. El HSM por sí solo protege las claves, pero no
+resuelve el ciclo de vida de credenciales dinámicas. Un gestor
+solo por software operaría esos secretos y dejaría la protección
+de la raíz en el mismo entorno lógico. La combinación separa
+las responsabilidades y agrega dos dependencias de operación.
+Se ensaya recuperación y rotación de credenciales con un sitio
+indisponible. La validación propone verificar con evidencia local
+y preparar los datos de revocación durante la emisión o el archivo
+para que una caída del respondedor externo no bloquee cada
+escaneo. A cambio, se necesita controlar la vigencia de esa
+evidencia y devolver un estado indeterminado si no alcanza.
+
 Si el prestador falla después de que el médico redacta la receta, el
 flujo puede cerrar la consulta y avisar que la receta quedó pendiente.
 El prescriptor autorizado puede reanudar la firma con un permiso
@@ -128,6 +290,16 @@ que incorpora la firma digital y se confirma su persistencia. El
 cierre de la consulta y la emisión son operaciones distintas.
 Bloquear el cierre hasta obtener la firma simplificaría su seguimiento
 a costa de acoplar la atención a la disponibilidad externa.
+
+Los reintentos inmediatos e ilimitados simplificarían el camino
+en un caso aislado y aumentarían la carga durante una caída.
+La propuesta combina un tiempo de espera acotado y cortacircuitos
+para pasar el pedido a pendiente y retomar el mismo trámite al
+recuperarse el prestador. Así se conserva la posibilidad de
+firmar después sin ocupar recursos de la atención durante toda
+la falla. El costo es monitorizar la antigüedad de los pendientes
+y resolver una respuesta perdida antes de volver a firmar.
+[Propuesta de custodia y firma](../decisiones/propuesta/custodia-de-claves-y-firma-de-recetas.md) · EXT-001, «Patrones a Nivel de Comunicación».
 
 Se debe ensayar tanto una falla antes de solicitar la firma como una
 respuesta perdida después de solicitarla. El reintento recupera el
@@ -149,6 +321,31 @@ cobertura y acceso. Para dimensionar el camino propio se usa la carga
 reanudable de DICOM, PDF e imágenes, con procedencia visible y revisión del
 médico. Se ensaya que esa transferencia ceda ancho de banda al video.
 
+Consultar cada PACS en vivo evitaría copias, pero deja la revisión
+durante la llamada a merced de su disponibilidad y de su enlace.
+Mantener un repositorio nacional con todos los estudios evitaría
+ese salto y multiplicaría el almacenamiento y la custodia de
+archivos que quizá nunca se usen. La propuesta híbrida busca
+reutilizar lo disponible y completar con aportes del paciente
+durante la espera. Esto acota el trabajo simultáneo con el video
+y exige distinguir la procedencia. La integración por bus solo
+aporta valor si el bloque verifica acceso y cobertura.
+
+Para estudios DICOM se propone OHIF en el navegador con entrega
+progresiva sobre DICOMweb. El renderizado remoto descargaría trabajo
+del dispositivo, pero cada desplazamiento o ajuste dependería de
+la latencia del enlace. Compartir los cuadros como otra pista de
+video consumiría el presupuesto de medios y podría perder detalle.
+El visor local permite interactuar con el material recibido y
+requiere controlar qué se descarga y dónde quedan los píxeles.
+Orthanc se propone para ingesta y MinIO para los objetos. Un PACS
+de mayor alcance como dcm4chee aportaría integraciones adicionales
+con mayor carga de operación. El tránsito en disco tolera archivos
+grandes con menor presión sobre la memoria que un caché en RAM.
+La prueba abre un estudio representativo durante una llamada,
+mide la disponibilidad inicial del visor y comprueba que la
+transferencia ceda ancho de banda al audio y al video.
+
 Un objeto temporal puede estar disponible para revisión sin haberse
 incorporado a la historia clínica. La propuesta de estudios exige copia
 en ambos sitios para confirmar su incorporación. La vista física debe
@@ -167,8 +364,23 @@ salas nuevas. Se conservan los transportes activos hasta que terminen
 las llamadas. Primero se actualiza un nodo y se observan los resultados
 de una sonda de consulta y las métricas de los clientes antes de avanzar.
 
-El núcleo clínico se publica por etapas, con versiones compatibles
-durante la transición. Si la nueva versión falla, el ingreso redirige
+Reiniciar todos los nodos del lote en el acto terminaría sus
+transportes y causaría una ráfaga de reconexiones. Migrar cada
+sala antes de actualizar reduciría la duración de la ventana de
+mantenimiento, a costa de interrumpir brevemente llamadas sanas.
+El drenaje elige esperar su cierre normal y solo inicia el cambio
+si los nodos restantes mantienen la capacidad útil requerida.
+El canario permite detenerse si las sondas o las métricas del
+cliente empeoran. El costo del drenaje se acepta para cambios
+planificados. En una urgencia, el costo de posponer la corrección
+puede justificar una migración controlada y medida.
+
+Para el núcleo, un reemplazo simultáneo simplificaría la operación
+y consumiría toda la ventana clínica si la versión falla. La
+propuesta prefiere una publicación gradual con versiones compatibles.
+Una variante azul-verde permite volver a encaminar solicitudes a la
+versión anterior y exige capacidad para mantener dos versiones
+durante el cambio. Si la nueva versión falla, el ingreso redirige
 a la versión anterior y los reintentos conservan su identificador de
 operación. Una prueba de despliegue con 200 activas comprueba que el
 mantenimiento planificado no cierre ni interrumpa llamadas y que una

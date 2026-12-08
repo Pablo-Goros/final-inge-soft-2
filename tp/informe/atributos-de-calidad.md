@@ -2,6 +2,14 @@
 
 Los atributos se presentan de mayor a menor importancia. Para cada uno se
 propone un escenario con medidas observables (EXT-001, sección «Calidad»).
+Se prioriza sostener la atención y proteger los datos porque una
+interrupción o exposición tiene impacto directo en la consulta.
+El rendimiento guía la estabilidad mientras la atención está en
+curso. Cuando esos objetivos entran en tensión, se preserva la
+confidencialidad aunque una red sin datos obligue a pausar, y
+se conserva la confirmación durable de las observaciones aunque
+una falla de replicación deje nuevas escrituras pendientes.
+[Decisiones de arquitectura](arquitectura.md) · PR-001, p. 2.
 
 ## 1. Disponibilidad
 
@@ -17,7 +25,11 @@ fallas de aprovisionamiento, señalización e ICE. Se informan aparte
 los pedidos que no pudieron reservarse por fallas del control, el
 tiempo hasta la toma por un médico y las interrupciones de llamadas.
 Los 30 segundos son una hipótesis de diseño con ambos clientes
-disponibles. El perfil de red nominal queda por verificar.
+disponibles. Medir minutos de servicio HTTP activo ocultaría una
+falla que impida ingresar a la sala. El porcentaje elegido equivale
+a cinco reservas fallidas por cada 10.000 elegibles y se propone como
+hipótesis técnica. Debe contrastarse con el perfil de red nominal,
+la carga y los resultados de preproducción.
 
 ## 2. Seguridad
 
