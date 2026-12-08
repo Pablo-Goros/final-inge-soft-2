@@ -9,10 +9,13 @@ p. 1). Por eso no se usan KMS, CA gestionada ni VPN gestionada. El
 antecedente de Clases Virtuales se limitaba a "TLS + DTLS-SRTP" con un SFU
 que descifraba (PR-004, pp. 13 y 32).
 
-La [topología](topologia-de-transmision-de-video.md) ya fijó que el cifrado
-por cuadro es obligatorio y que el SFU no ve la carga útil. Acá se decide el
-**mecanismo**: formato, claves, protección contra la sustitución, rotación y
-grabación. También se decide la red interna que delegaron la
+La [propuesta de topología](topologia-de-transmision-de-video.md) prevé un
+SFU (*Selective Forwarding Unit*), un servidor que recibe los flujos de los
+participantes y elige qué reenviar. En una llamada P2P (*peer to peer*), los
+dispositivos son los extremos de la conexión de medios, incluso si un relay
+TURN reenvía los paquetes entre ellos. Este documento define la propuesta de
+seguridad para la topología con SFU y sus condiciones de verificación.
+También se decide la red interna que delegaron la
 [plataforma](plataforma-de-infraestructura.md), la
 [descomposición](descomposicion-del-sistema.md) y la
 [identidad](identidad-y-control-de-acceso.md).
@@ -21,7 +24,9 @@ La wiki no trata seguridad. El fundamento técnico es **conocimiento
 general**, a verificar: RFC 9605 (SFrame), RFC 9420 (MLS), RFC 6184
 (H.264/RTP), RFC 6464 y documentación de mediasoup.
 
-**Carga (supuesto):** 10.000 consultas simultáneas, casi todas 1 a 1.
+La [carga de referencia acordada](../../requisitos-de-producto.md#carga-de-referencia-y-recuperación)
+es de hasta 200 consultas activas simultáneas en el pico, cada una con
+una conexión del paciente y una del médico.
 
 ### Modelo de amenazas
 
@@ -37,22 +42,56 @@ general**, a verificar: RFC 9605 (SFrame), RFC 9420 (MLS), RFC 6184
 
 ## Alternativas
 
-### Formato del cifrado por cuadro
+### Topología y protección de medios
 
-| | Ventajas | Desventajas |
+| Alternativa | Topología | Ventajas y costos |
 |---|---|---|
-| **SFrame (RFC 9605) en *encoded transforms*** (`RTCRtpScriptTransform` o `createEncodedStreams`; `FrameCryptor`/`FrameEncryptor` de libwebrtc en apps) | Estándar AEAD. El KID permite tener varias claves vivas | Soporte desigual entre navegadores; 26–30 B por cuadro |
-| AES-GCM propio | Sin dependencias | Criptografía casera (nonces, repetición). **Descartada** |
-| `RTCSFrameTransform` nativo | Sin código propio | Hoy solo Safari. **Descartada** como base |
+| DTLS-SRTP por tramo | SFU | Permite al servidor adaptar y medir flujos por tramo con menos integración en el cliente. El SFU puede leer los medios. **Descartada para el criterio de seguridad**. |
+| DTLS-SRTP entre dispositivos, con TURN cuando haga falta | P2P | Protege la llamada de a dos frente al relay. Los dispositivos adaptan la calidad y el relay carece de las funciones de medios de un SFU. **Alternativa si se reabre la topología**. |
+| **SFrame sobre DTLS-SRTP** | SFU | Los dispositivos protegen los cuadros y el servidor puede usar los metadatos necesarios para reenviar. Requiere verificar transformaciones, códecs y adaptación con los clientes soportados. **Elegida en la propuesta de seguridad**. |
+| Formato propio de cifrado por cuadro, por ejemplo sobre AES-GCM | SFU | Permite ajustar el formato a los clientes. El equipo debe especificar y revisar el uso de claves, contadores y protección contra repetición. **Descartada**. |
+
+SFrame es el formato de cifrado por cuadro. Se puede aplicar mediante
+transformaciones de WebRTC sobre medios codificados, o con soporte nativo
+cuando exista en los clientes elegidos. Son dos formas de integrar el mismo
+mecanismo. La matriz de clientes y códecs queda por verificar.
+[RFC 9605, §§3–4](https://www.rfc-editor.org/rfc/rfc9605.html#section-3) ·
+[WebRTC Encoded Transform](https://www.w3.org/TR/webrtc-encoded-transform/).
 
 ### Distribución de claves
 
 | | Ventajas | Desventajas |
 |---|---|---|
-| Clave por sala emitida por un servidor | Trivial; habilita grabar en servidor | No es E2EE: quien controla el servidor lee todo. **Descartada** |
-| **MLS (RFC 9420); la clave SFrame sale del *exporter* de la época** | Estándar; secreto hacia adelante y poscompromiso; la señalización solo ordena mensajes opacos | Integrar OpenMLS (MIT) o mls-rs (Apache 2.0/MIT) en WASM y nativo; secuenciar los *commits* |
-| Pares estilo Olm (ECDH firmado) | Menos código | Protocolo de grupo propio sin seguridad poscompromiso. Solo como contingencia, con revisión externa |
+| Clave por sala generada por un servidor | Simplifica el inicio de la llamada | El servidor conoce la clave de medios. **Descartada** |
+| **MLS (RFC 9420), con derivación de claves SFrame por época** | Estandariza el intercambio autenticado y la renovación de claves. SFrame especifica cómo usar MLS | Requiere integrar la biblioteca en los clientes y coordinar las actualizaciones del grupo. **Elegida en la propuesta de seguridad** |
+| Canal autenticado entre dos dispositivos | Adecuado para el caso 1 a 1 si ya existe ese canal. Cada emisor envía su clave SFrame por el canal seguro | Sin ese canal, hay que incorporar un protocolo autenticado y resolver su integración con la identidad de la consulta y el cambio de dispositivo |
 | Frase compartida | Trivial | Inusable para pacientes. **Descartada** |
+
+### Claves ante una reconexión
+
+| Política | Consecuencia |
+|---|---|
+| Renovar ante todo corte | Agrega un intercambio de claves incluso cuando solo cambió la red. Puede demorar la recuperación de medios. |
+| Guardar el estado para continuar incluso si se reinicia la aplicación | Puede acelerar el retorno. Requiere persistir claves y contadores de manera segura y evitar que una restauración vuelva a usar el mismo estado. |
+| **Conservar el estado durante un corte de red y renovar cuando se pierde** | Permite retomar con las claves vigentes si se mantienen los dos dispositivos, su autorización y el estado criptográfico. Ante pérdida del estado o cambio de dispositivo, primero se vuelven a autenticar los extremos y se acuerdan claves nuevas. **Elegida en la propuesta de seguridad**. |
+
+### Adaptación de video con cifrado activo
+
+La [adaptación por sentido](../../requisitos-de-producto.md#4-calidad-y-continuidad-del-video)
+está acordada. El responsable de Videollamadas debe confirmar si alcanza con
+ajustar la calidad en cada emisor o si el SFU necesita conmutar capas.
+
+| Si Videollamadas define | Opción a evaluar | Consecuencia |
+|---|---|---|
+| Alcanza con que cada dispositivo adapte lo que envía | **Un flujo por emisor**, con calidad ajustada en el dispositivo | Simplifica la integración y evita enviar varias calidades en paralelo. El SFU no puede saltar a una capa que ya esté recibiendo. |
+| El SFU debe conmutar capas | **Varias capas con metadatos en RTP** | Es la primera opción para conmutar capas. Mantiene cifrado el cuadro completo si los clientes y el SFU pueden producir, reenviar e interpretar los metadatos necesarios. |
+| El SFU debe conmutar capas y los metadatos RTP disponibles resultan insuficientes | **VP8 con prefijo técnico visible y autenticado** | Permite evaluar si el SFU reconoce cuadros clave sin acceder al resto del cuadro. Acopla el formato a VP8. Se admite como candidato solo si aporta una mejora medible y se verifica la compatibilidad y la integridad del prefijo. |
+
+El [RFC 9605, §§6.1 y 9.4](https://www.rfc-editor.org/rfc/rfc9605.html#section-6.1)
+describe el reenvío selectivo y los metadatos autenticados. El
+[análisis de VP8 del grupo SFrame](https://datatracker.ietf.org/meeting/109/materials/slides-109-sframe-video-payloads-usage-with-sframe-00.pdf#page=2)
+documenta el problema técnico del prefijo. Quedan por elegir el perfil de
+video y la combinación de clientes, códec y SFU.
 
 ### Protección contra la sustitución
 
@@ -82,13 +121,51 @@ consentimiento (**G3**).
 
 ## Elección
 
-**Recomendada por el debate:**
+### Criterio propuesto para el cifrado de medios
 
-> - **Medios.** SFrame (AES-128-GCM) sobre DTLS-SRTP, con perfil base VP8
->   simulcast + Opus.
->   - Los primeros bytes VP8 (10 B en cuadro clave, 3 B en delta) van en
->     claro, autenticados como AAD. Es una **desviación declarada de
->     RFC 9605** y permite que mediasoup conmute capas. Opus no deja prefijo.
+El bloque de seguridad propone **cifrado de extremo a extremo para el
+audio y el video de todas las videollamadas**. Los dispositivos del
+paciente y del médico deben ser los únicos que puedan descifrar el
+contenido. Los servidores de medios reenvían los flujos cifrados, tanto
+en la capacidad habitual como en la reserva y el desborde. Este criterio
+queda pendiente de coordinación con el responsable de videollamadas.
+
+### Mecanismo elegido por el bloque de seguridad
+
+Para la topología propuesta con SFU se elige **SFrame sobre DTLS-SRTP y
+MLS para el acuerdo autenticado de claves**. Esta combinación conserva
+las funciones del SFU y usa un mecanismo estándar para acordar y renovar
+las claves entre dispositivos. A cambio, requiere integrar MLS en los
+clientes y comprobar la compatibilidad del cifrado por cuadro con la
+adaptación de video.
+
+La señalización entrega los mensajes de MLS. La autoridad de certificación
+acredita la identidad del dispositivo. Cada extremo verifica la credencial
+del otro y contrasta su identidad con la asignación de paciente y médico
+autorizada por el núcleo clínico para esa consulta. Esa autorización debe
+poder verificarse con independencia de la señalización. Los dispositivos
+derivan localmente las claves SFrame y cada emisor cifra con una clave
+propia.
+[RFC 9605, §5.2](https://www.rfc-editor.org/rfc/rfc9605.html#section-5.2) ·
+[RFC 9420, §5.3](https://www.rfc-editor.org/rfc/rfc9420.html#section-5.3) ·
+[RFC 9420, §8.5](https://www.rfc-editor.org/rfc/rfc9420.html#section-8.5).
+
+**La reconexión de red conserva las claves vigentes** dentro del plazo de
+reconexión de la consulta, si ambos dispositivos siguen autorizados y
+conservan su estado de cifrado, incluidos los contadores y el estado de
+recepción. Esto aplica a un cambio entre Wi-Fi y datos móviles o al cambio
+de SFU. Si se pierde el estado, se reemplaza un dispositivo o cambia la
+autorización, se valida de nuevo la participación y se usan claves nuevas
+antes de reanudar los medios. No se restaura el estado de medios desde el
+disco tras reiniciar la aplicación. La cadencia de rotación periódica es
+independiente de la reconexión y queda por validar.
+[RFC 9605, §9.1](https://www.rfc-editor.org/rfc/rfc9605.html#section-9.1) ·
+[Requisitos de reconexión](../../requisitos-de-producto.md#alcance-acordado).
+
+### Parámetros técnicos por verificar
+
+> - **Medios.** SFrame (AES-128-GCM) sobre DTLS-SRTP y Opus como candidato
+>   de audio. El perfil de video depende de la decisión de adaptación.
 >   - No se negocia la extensión de nivel de audio (RFC 6464).
 > - **Claves.** MLS (suite `MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519`)
 >   con la señalización como *Delivery Service* no confiable.
@@ -98,11 +175,10 @@ consentimiento (**G3**).
 >   - Cada emisión queda en el sellado Merkle, con aviso al usuario de
 >     dispositivo nuevo. Código de verificación opcional de 6 dígitos,
 >     derivado de la época.
-> - **Rotación.**
->   - Nueva época en cada alta, baja o reconexión, y cada **10 min**.
->   - La clave anterior se retiene 5 s; las del expulsado se descartan en
->     el acto.
->   - Rotar no pide un cuadro clave.
+> - **Rotación periódica.** Evaluar el intervalo de 10 min y una ventana
+>   de hasta 5 s para descifrar cuadros en tránsito en rotaciones con los
+>   mismos participantes. Ante una baja, se deja de enviar bajo la clave
+>   anterior antes de retomar. Estos valores son supuestos por validar.
 > - **Grabación.** G0; G3 como única excepción.
 > - **Red interna.**
 >   - OpenBao PKI con la raíz fuera de línea en el HSM y tres intermedias
@@ -119,12 +195,9 @@ consentimiento (**G3**).
 Así se resolvieron las diferencias. Los dos concedieron cruzado en la
 ronda 2, y en la ronda 3 se decidió por el argumento, no por quién cedió:
 
-- **Prefijo VP8 en claro (R):** S lo aceptó, porque sin él el SFU no
-  conmuta simulcast y se pierde la razón de tener un SFU. Pidió declararlo y
-  probar que alterar el AAD hace fallar el descifrado.
-- **H.264:** queda **condicional**. El empaquetador busca códigos de inicio
-  dentro del cuadro y mediasoup lee el tipo de NAL. Para usarlo hace falta
-  cifrado consciente de NAL, que es una segunda desviación no verificada.
+- **H.264:** queda **condicional**. La variante propuesta con mediasoup
+  requiere verificar que el empaquetado y la detección de cuadros clave
+  funcionen con el formato cifrado.
 - **Dispositivo, 24 h y no 7 días:** el paciente esporádico emite al entrar
   de todos modos, y la sub-CA comparte el dominio de falla de Keycloak. Para
   dispositivos no hay lista de denegación confiable, así que la vida corta
@@ -137,26 +210,25 @@ ronda 2, y en la ronda 3 se decidió por el argumento, no por quién cedió:
   N×M o una puerta de enlace que es cuello de botella.
 - ***Pinning* HTTPS:** se descartó por el riesgo de dejar sin servicio a
   todas las apps; CAA y Certificate Transparency detectan la mala emisión.
-- **Período de rotación, 10 min:** ≈ 17 *commits*/s con la carga supuesta,
-  un costo despreciable.
 - **Transparencia:** la prueba de inclusión del cliente queda para una
   evolución futura (R proponía una promesa de inclusión estilo CT).
 
 ## Justificación
 
-- **Protección absoluta:** ningún componente de la plataforma tiene una
-  clave de medios. Para inyectar un miembro hace falta la CA en el HSM y que
-  el usuario ignore el aviso. Todo servicio interno exige identidad
-  criptográfica.
-- **Cero fluctuación:**
-  - el cifrado corre en el cliente con AES-GCM por hardware (< 5 ms por
-    cuadro, supuesto);
-  - el SFU sigue conmutando capas;
-  - rotar no pide cuadro clave y la ventana de 5 s absorbe el *jitter* de un
-    enlace satelital.
+- **Confidencialidad de medios.** Solo los dispositivos autorizados tienen
+  claves de medios. Separar la emisión de credenciales y la autorización de
+  la consulta impide que la señalización admita por sí sola a otro
+  participante. Los clientes confían en la verificación de identidad de la
+  plataforma (RFC 9420, §§16.9–16.10).
+- **Estabilidad del video.** Se mide el costo del cifrado en el cliente y
+  se prueba la adaptación por sentido con el perfil elegido. Si hay una
+  rotación con los mismos participantes, el receptor debe poder procesar
+  cuadros que ya estaban en tránsito dentro de la ventana validada.
 - **Continuidad:**
-  - Si cae la señalización, la época vigente sigue cifrando y no se corta el
-    medio. Si cae un SFU, el ICE restart no toca las claves.
+  - Si cae la señalización y el transporte de medios sigue disponible, los
+    dispositivos pueden seguir usando la época vigente. Si cae un SFU, la
+    recuperación del transporte puede conservar las claves cuando se
+    cumplen las condiciones de reconexión.
   - Si OpenBao no emite, quedan 36 h de margen.
   - Sin OCSP, un respondedor caído no puede cortar conexiones.
 - **Solo IaaS:** OpenBao, OpenMLS/mls-rs, WireGuard y BIRD son open source
@@ -167,19 +239,16 @@ ronda 2, y en la ronda 3 se decidió por el argumento, no por quién cedió:
 - **Corrección a la [topología](topologia-de-transmision-de-video.md):**
   rotar claves **no** fuerza un cuadro clave, salvo para quien entra. El
   KID de SFrame permite distribuir la clave nueva antes de usarla.
-- **Conflicto con la
-  [adaptación a conectividad limitada](adaptacion-a-conectividad-limitada.md):**
-  - no puede usar simulcast H.264 por hardware hasta que el cifrado
-    consciente de NAL pase la verificación;
-  - mientras tanto, VP8 simulcast con capas reducidas en gama baja;
-  - el *gateway* SIP/PSTN, si se adopta, es un miembro MLS visible en
-    colocation, con aviso de que el tramo telefónico no está cifrado.
-- **Desborde fuera del país:** como el E2EE es universal, la condición de la
-  plataforma se cumple en todas las salas.
-  - El SFU externo solo recibe IDs de sala opacos: ni token ni nombres.
-  - Sus logs van sin IP y el orquestador prefiere capacidad nacional.
-  - **Pregunta abierta:** cláusulas modelo con el proveedor (Ley 25.326,
-    art. 12, a verificar).
+- **Coordinación con Videollamadas.** Actualizar la
+  [adaptación a conectividad limitada](adaptacion-a-conectividad-limitada.md)
+  cuando se elija entre un flujo adaptable y varias capas. El respaldo
+  telefónico queda como decisión aparte, porque introduce un tramo con
+  condiciones de protección distintas de las de la videollamada.
+- **Desborde en Argentina.** La capacidad habitual, la reserva y el
+  desborde de video se ubican en el país, según el
+  [alcance acordado](../../requisitos-de-producto.md#5-ubicación-del-desborde-de-video).
+  La propuesta limita los datos de las salas que recibe el SFU de
+  desborde a identificadores opacos y omite direcciones IP de sus logs.
 - **Credenciales del desborde:** son **efímeras por nodo**. Se emiten al
   arrancar, viven 72 h y se revocan al destruir el nodo; la imagen no lleva
   secretos. Esto está alineado con
@@ -200,6 +269,8 @@ ronda 2, y en la ronda 3 se decidió por el argumento, no por quién cedió:
 | Falla | Efecto | Respuesta |
 |---|---|---|
 | Señalización (DS) caída | Sin altas ni rotación | La época vigente sigue; el medio no se corta; se reintenta al volver |
+| Cambio de red con los mismos dispositivos y estado vigente | Se interrumpe el transporte | Reconectar dentro del plazo de la consulta y conservar la época y los contadores de medios |
+| Reinicio con pérdida de estado o reemplazo del dispositivo | Se pierde la capacidad de continuar con las claves vigentes | Verificar nuevamente a los dispositivos y acordar claves nuevas antes de retomar |
 | *Commit* llega después que los cuadros con la clave nueva | Cuadros indescifrables | El emisor cambia al confirmarse el *commit*; el receptor guarda 1 s los cuadros con KID desconocido |
 | Intermedia de medios caída | No hay logins nuevos | Activa en los dos colocation; las llamadas en curso no se afectan |
 | OpenBao sin emitir | Los certificados no se renuevan | 36 h de margen en el núcleo y 3,5 días en el borde (renovación al 50 %) |
@@ -214,9 +285,11 @@ ronda 2, y en la ronda 3 se decidió por el argumento, no por quién cedió:
 |---|---|---|
 | Sobrecosto de latencia del cifrado por cuadro, p95, en el dispositivo más lento soportado | < 5 ms | Topología (supuesto) |
 | Primer cuadro descifrado desde que entra el segundo miembro, p95 | < 1 s | Supuesto |
-| Conmutación simulcast VP8 con SFrame frente a sin cifrar | ± 10 % | Supuesto |
-| Alterar un byte del prefijo AAD | Falla el descifrado en el 100 % de los casos | Elección |
-| Alta o baja de un tercero con `tc netem` (3 % de pérdida, 50 ms de *jitter*) | 0 congelamientos > 500 ms; fallos de descifrado < 0,01 % | Topología / supuesto |
+| Degradar solo la subida del paciente | Baja o se pausa su imagen y la del médico se sostiene mientras su enlace lo permita. El cifrado de extremo a extremo se mantiene | Requisitos de producto |
+| Conmutación con metadatos RTP, si se eligen varias capas | El SFU cambia de capa y el receptor descifra el resultado con el cuadro completo protegido | Perfil candidato |
+| Alterar un byte del prefijo autenticado, si se elige la variante VP8 | El receptor rechaza el cuadro alterado | Perfil candidato |
+| Cambiar entre Wi-Fi y datos móviles conservando el estado de los dos dispositivos | La consulta se retoma dentro del plazo con las claves vigentes, sin reiniciar contadores y con cifrado activo | Política de reconexión |
+| Reiniciar la aplicación con pérdida de estado o cambiar de dispositivo | Se verifica la autorización y se reanuda con claves nuevas. Hasta entonces se detiene el envío de medios | Política de reconexión |
 | Señalización bajo control del equipo de prueba inyecta una clave o un miembro | Rechazo en el 100 % de los casos | Elección |
 | Caída de la señalización durante la llamada | Medio sin corte | Elección |
 | Captura y volcado en SFU, coturn y `PipeTransport` | 0 cuadros decodificables | Topología |
