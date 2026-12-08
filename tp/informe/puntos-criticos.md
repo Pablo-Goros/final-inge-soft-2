@@ -15,12 +15,11 @@ La prueba de concurrencia debe hacer competir a dos médicos por un
 pedido y comprobar una sola asignación. Al simular la pérdida de
 conexión, debe comprobar la retención del lugar o la recuperación de la
 consulta según el estado inicial, el cierre al vencer el plazo y el
-efecto único de cada operación clínica reintentada. Se ensayan como
-hipótesis 2 minutos de retención del pedido en espera y 5 minutos de
-retención de la consulta activa desde que se interrumpe. La retención
-permite retomar el mismo turno o consulta. Los 30 segundos del objetivo
-de sitio miden el corte de medios en condiciones cubiertas. La duración
-de ambos plazos requiere validación asistencial.
+efecto único de cada operación clínica reintentada. El diseño conserva el
+pedido en espera durante 2 minutos y la asignación de una consulta
+confirmada durante 5 minutos desde la interrupción. Los 30 segundos del
+objetivo ante caída de sitio miden el corte de medios en condiciones
+cubiertas. Los plazos de retención requieren validación asistencial.
 
 Se atienden los pedidos conectados durante la ausencia de un paciente.
 Si vuelve dentro de los dos minutos, recupera su antigüedad entre los
@@ -69,18 +68,17 @@ digital**. La **auditoría de validación** identifica al actor, la receta,
 el resultado y el momento de la operación. La **dispensa** comprende la
 entrega del medicamento y su registro corresponde a la farmacia. Dos
 validaciones de una receta son dos consultas al portal y por sí solas
-no acreditan entregas. Como base para el diseño de infraestructura,
-la propuesta de datos recupera el PDF firmado que ya conserva la
-plataforma. El portal lo localiza con CUIR y hash leídos del QR, con CUIR
-y DNI como respaldo manual propuesto. El personal de farmacia pasa por
+no acreditan entregas. El portal recupera el PDF firmado que ya conserva
+la plataforma mediante la CUIR y el hash leídos del QR. Si el código es
+ilegible, el ingreso manual usa CUIR y DNI. El personal de farmacia pasa por
 autenticación y autorización antes de consultar la receta. Quedan por
 verificar qué evidencia permite responder durante una caída y qué
 tiempo de respuesta se puede comprometer.
 
 Pedir el PDF a la farmacia permitiría comprobar el ejemplar aportado,
 con el costo de admitir archivos externos en la zona de ingreso.
-El QR propuesto recupera y valida la versión firmada de la plataforma,
-con dependencia del registro y del almacén de documentos. El ingreso
+Con el QR, la validación comprueba la versión firmada de la plataforma y
+depende del registro y del almacén de documentos. El ingreso
 manual cubre un QR ilegible y requiere acotar reintentos y evitar
 respuestas que permitan enumerar recetas. El portal propio evita
 desarrollar una integración inicial por cada sistema de farmacia y
@@ -218,7 +216,9 @@ marcada como diferida con la hora de recepción del servidor. El envío
 requiere un permiso vigente dentro de las 24 h desde el cierre.
 Si vence el plazo y la observación nunca se envió, la bandeja avisa al
 médico que no se incorporó a la historia clínica. El borrador queda
-cifrado en el dispositivo hasta que el médico lo descarte.
+cifrado en el dispositivo hasta que el médico lo descarte. Si corresponde
+dar seguimiento, se registra una entrada nueva en una atención posterior
+confirmada y se conserva el cierre de la consulta original.
 [Permisos posteriores al cierre](../decisiones/propuesta/identidad-y-control-de-acceso.md#permisos-posteriores-al-cierre).
 
 ### Modelo de historia clínica
@@ -241,16 +241,29 @@ La federación pura reduciría custodia local pero ataría la lectura y
 el guardado a la disponibilidad del sistema externo. La historia
 propia, limitada a las teleconsultas, se puede sostener con los sitios
 de la plataforma y deja un historial menor para el primer contacto.
-El bloque propone complementar esa historia con antecedentes
-federados precargados y aportes con procedencia visible. Su
-incorporación queda sujeta al alcance, los convenios y la cobertura
-del bus. Durante una falla, el médico asignado puede consultar el historial
+El diseño complementa esa historia con antecedentes consultados en el
+bus con autorización del paciente y aportes con procedencia visible.
+La habilitación del nodo y su cobertura quedan por verificar. Durante
+una falla, el médico asignado puede consultar el historial
 de las teleconsultas propias del paciente desde una réplica atrasada. La
 consulta debe estar confirmada y abierta. La plataforma verifica el
 permiso vigente y espera el acuse del quórum de JetStream del sitio
 sobreviviente antes de entregar los datos. La pantalla avisa que pueden
 faltar cambios e indica hasta cuándo está actualizada la copia.
 [Propuesta de historia clínica](../decisiones/propuesta/historia-clinica-alcance-y-persistencia.md) · [Lectura degradada](../decisiones/propuesta/identidad-y-control-de-acceso.md#lectura-degradada-del-historial) · EXT-001, secciones «Bases de Datos» y «Bases No Relacionales» · PR-005, devolución de Clases Virtuales.
+
+### Publicación en la Red Nacional de Salud Digital
+
+Al confirmar en ambos sitios el documento de cierre firmado, el núcleo
+clínico confirma también su tarea de publicación en el outbox. El
+conector recibe por JetStream una referencia a la versión y publica
+fuera del flujo de la consulta. Si el bus está caído, se conserva el
+trabajo pendiente y se reintenta con el mismo identificador. Si se
+pierde la respuesta, se comprueba el resultado en el destino o se usa una
+operación idempotente habilitada. Si el resultado sigue incierto, el
+trabajo queda en verificación y se alerta a operaciones. Se ensaya una
+caída del bus y la pérdida de la respuesta tras una publicación exitosa.
+[Publicación al bus](../decisiones/propuesta/historia-clinica-alcance-y-persistencia.md#publicación-al-bus-y-reintentos).
 
 ### Recuperación ante corrupción o borrado
 
@@ -344,12 +357,10 @@ de enviar el pedido para verificar cuándo se habilitan el envío y la entrega.
 
 ## Estudios durante la consulta
 
-La propuesta de datos O4 reutiliza estudios que el paciente ya aportó,
-intenta obtener antecedentes del bus durante la espera y permite aportar
-lo faltante. Una caída del bus deja disponible la carga por el paciente.
-Como el alcance vigente de historia clínica usa datos de las teleconsultas
-propias, el bus es una integración condicionada a validar alcance,
-cobertura y acceso. Para dimensionar el camino propio se usa la carga
+La alternativa elegida O4 reutiliza estudios que el paciente ya aportó,
+consulta el bus durante la espera con autorización del paciente y permite
+aportar lo faltante. Una caída del bus deja disponible la carga por el
+paciente. Para dimensionar el camino propio se usa la carga
 reanudable de DICOM, PDF e imágenes, con procedencia visible y revisión del
 médico. Se ensaya que esa transferencia ceda ancho de banda al video.
 

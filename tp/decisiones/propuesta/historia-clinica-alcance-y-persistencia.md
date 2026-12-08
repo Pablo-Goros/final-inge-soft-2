@@ -143,7 +143,8 @@ del paciente y la firma.
    3. **La carga del paciente, como respaldo:** se le muestra lo encontrado
       y sube solo lo que falta (o todo, si el bus no respondió).
 2. **Antecedentes del bus (ganó S, con la precarga de R).** Se guardan en una
-   caché efímera `hc_externa` que se borra al cierre de la consulta más 24 h.
+   caché efímera `hc_externa` que se borra al vencer un pedido sin atender
+   o al cumplirse 24 h desde el cierre de la consulta.
    La auditoría guarda URL, `versionId` y SHA-256 de lo visto, no una copia:
    el depositario es la institución de origen y guardar la copia iría contra
    la minimización (Ley 25.326). Las 24 h alcanzan para completar el cierre,
@@ -168,17 +169,16 @@ del paciente y la firma.
 4. **Consentimiento.** El paciente autoriza expresamente la consulta al bus
    (dato sensible, Ley 25.326). Sin autorización no se consulta: se usa solo
    lo guardado y lo que suba a mano.
-5. **Exportación (S).** Al cierre, un `Composition` FHIR sale por el outbox
-   hacia un conector aislado con *egress* por lista de permitidos. **Solo
-   se publica lo que registró el médico**; lo aportado por el paciente nunca
-   se publica, para no mezclar información sin verificar con el registro
-   nacional. HAPI se usa solo como biblioteca.
-6. **Firma de cierre: digital, en el lote de las recetas.** El médico firma
+5. **Firma digital de cierre en el lote de las recetas.** El médico firma
    por `signDigest` el *digest* de las entradas de la consulta. El *digest*
    entra en el mismo lote visible que las recetas, así que en el ~60 % de las
    consultas con receta no hay aprobación extra; sin receta, es una sola
    aprobación al cerrar. La firma es asíncrona y no bloquea: si el
    certificador falla, la consulta queda "pendiente de firma".
+6. **Exportación.** Se publica de forma asíncrona el documento FHIR de
+   cierre firmado con el contenido registrado por el médico que esté
+   autorizado para el intercambio. El conector aislado publica mediante
+   el [outbox de documentos clínicos](#publicación-al-bus-y-reintentos).
 7. **Lecturas sin quórum (ganó R).** Se lee de la réplica local. La
    auditoría se escribe en JetStream R=3 del sitio sobreviviente y se
    confirma por quórum local **antes** de devolver el dato. Al recuperar
@@ -195,6 +195,60 @@ del paciente y la firma.
     columna con claves en OpenBao: pondría a OpenBao (que puede faltar 30
     min) en el camino de cada lectura. Contra el DBA ya cubren `pgaudit` y el
     Merkle.
+
+### Seguimiento de observaciones vencidas
+
+Al cumplirse las 24 h desde el cierre, la bandeja muestra como vencida la
+observación que consta como no incorporada al historial.
+El borrador permanece cifrado en su dispositivo hasta el descarte
+explícito. Si corresponde dar seguimiento, se usa el flujo habitual de
+atención. Durante una nueva consulta confirmada, el profesional registra
+lo que corresponda como una entrada nueva, con su autor y fecha reales.
+El registro de la consulta original permanece cerrado.
+[Permisos posteriores al cierre](identidad-y-control-de-acceso.md#permisos-posteriores-al-cierre).
+
+Cerrar el pendiente con el aviso basta si el médico decide que no hace
+falta seguimiento. Una entrada tardía en la consulta original conservaría
+el contexto en el mismo episodio y exigiría un permiso de escritura fuera
+del plazo. Se elige el seguimiento mediante una nueva consulta para
+mantener la autorización clínica en el flujo habitual.
+
+### Publicación al bus y reintentos
+
+El documento de cierre firmado se conserva en el repositorio clínico
+propio. El Bus de Interoperabilidad permite indexar y localizar los
+documentos de los repositorios de origen. El conector usa las operaciones
+FHIR que habilite la Red Nacional de Salud Digital para este nodo.
+La exportación inicial se limita al contenido autorizado del documento de
+cierre. Las observaciones diferidas que queden fuera de su versión
+firmada se conservan en la historia clínica propia.
+[Etapas de la Red](https://www.argentina.gob.ar/salud/digital/red/etapas) ·
+[Estándares de interoperabilidad](https://www.argentina.gob.ar/salud/digital/estandares).
+
+1. En la misma transacción que confirma el documento firmado, el núcleo
+   guarda el trabajo pendiente en el outbox de PostgreSQL con un
+   identificador estable por documento y versión. El envío se habilita
+   tras confirmar la persistencia en ambos sitios.
+2. El publicador envía una referencia opaca a JetStream. El conector
+   obtiene solo el documento autorizado mediante la vista de exportación
+   y comunica el resultado para el mismo identificador. El acuse del
+   publicador confirma que JetStream guardó la referencia. El núcleo da
+   por publicado el trabajo cuando registra el resultado confirmado en
+   la Red Nacional.
+3. Ante una falla transitoria se reintenta con el mismo identificador y
+   espera creciente. Si se pierde la respuesta, el conector consulta el
+   resultado o usa una operación idempotente del destino, según el
+   contrato habilitado. Si ninguna permite resolver la incertidumbre, el
+   trabajo queda en verificación y genera una alerta para revisión. Un
+   rechazo definitivo queda registrado para corrección operativa.
+
+La publicación directa acoplaría el cierre a la disponibilidad del bus.
+El outbox conserva el trabajo durante el corte y exige verificar cómo
+identifica y confirma publicaciones el destino. Se prueba esa operación
+antes de habilitar el intercambio y se monitorean los pendientes por
+antigüedad. El rechazo o la demora del bus dejan disponible la historia
+clínica propia.
+[Mensajería y outbox](descomposicion-del-sistema.md#elección).
 
 ### Modelo
 
@@ -283,10 +337,12 @@ del paciente y la firma.
     verificado y el médico puede rechazarlo.
   - Se guarda todo lo que aporta el paciente por sobre la minimización; se
     justifica por la finalidad asistencial y el consentimiento al subir.
-- **Alcance pendiente de validar.** Los [requisitos de producto](../../requisitos-de-producto.md)
-  limitan la historia clínica a datos de las teleconsultas propias.
-  Consultar o publicar en el bus requiere confirmar esa ampliación y
-  obtener evidencia de acceso y cobertura.
+- **Habilitación de la integración.** Falta confirmar el acceso del nodo,
+  la cobertura, los perfiles FHIR autorizados y el contrato para confirmar
+  y deduplicar publicaciones. La plataforma conserva la historia de sus
+  teleconsultas y consulta antecedentes externos con autorización del
+  paciente para esa consulta.
+  [Requisitos de producto](../../requisitos-de-producto.md#alcance-acordado).
 
 ### Fallas y respuesta
 
@@ -296,7 +352,8 @@ del paciente y la firma.
 | Base en solo lectura (sin quórum) | Las escrituras esperan en la bandeja tras recibir `503` con `Retry-After`. El historial de teleconsultas propias se sirve desde la réplica al médico asignado, con permiso vigente, auditoría en JetStream antes de devolver los datos y aviso de hasta cuándo está actualizada la copia |
 | JetStream tampoco puede confirmar la auditoría | Se niega la lectura (fallo cerrado) |
 | Lectura propia tras escribir | Va al primario, porque `synchronous_commit=on` no garantiza el *replay* en la réplica. La UI muestra fusionado lo pendiente de la bandeja |
-| Red Nacional caída o sin el dato | Se muestra el aviso "antecedentes externos no disponibles" y se ofrece la carga manual. La publicación espera en el outbox |
+| No se encuentra un antecedente en la Red Nacional | Se indica qué antecedentes están disponibles y se ofrece la carga manual para completar lo faltante |
+| Red Nacional caída | Se muestra el aviso "antecedentes externos no disponibles" y se ofrece la carga manual. El trabajo de publicación permanece en el outbox y el conector lo retoma según la [regla de reintentos](#publicación-al-bus-y-reintentos) |
 | Sitio caído con un aporte del paciente en tránsito | Se pierde (no era HC todavía) y se le pide volver a subirlo |
 | Certificador caído al cerrar | La consulta queda "pendiente de firma" y se reintenta |
 | Conector FHIR comprometido | Solo ve la vista de exportación y la caché |
@@ -316,11 +373,14 @@ del paciente y la firma.
 | Alterar una entrada ya sellada | Detectada en la verificación diaria, con 0 falsos negativos | art. 13 |
 | Llamadas síncronas a FHIR externo durante la consulta | 0 | diseño |
 | Red Nacional caída 24 h | 0 consultas afectadas, 0 publicaciones perdidas | supuesto |
+| El bus recibe un documento y se pierde la respuesta | El conector recupera el resultado del mismo identificador o lo deja en verificación con alerta. Se comprueba que el reintento produce una sola publicación | Elección |
+| El médico intenta enviar un borrador vencido o retomar el seguimiento | El borrador queda fuera de la consulta cerrada. El seguimiento autorizado se registra en una nueva consulta confirmada | Elección |
 | Consulta al bus sin consentimiento del paciente | 0 | Ley 25.326 |
 | Aportes del paciente publicados en el bus | 0 | elección |
 | Aporte rechazado | Archivo borrado, no se vuelve a cargar y queda la auditoría con el motivo | elección |
 | Aporte sin terminar al cierre o de una consulta que no ocurrió | No queda en la HC; borrado en ≤ 24 h | elección |
 | `hc_externa` después del cierre más 24 h | 0 filas | Ley 25.326, art. 4 |
+| `hc_externa` al vencer un pedido sin atender | Se elimina la caché del pedido vencido | Elección |
 | Consultas "pendiente de firma" con más de 24 h | 0 sin alerta | supuesto |
 
 ## Votación del equipo

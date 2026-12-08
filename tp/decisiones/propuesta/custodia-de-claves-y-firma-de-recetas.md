@@ -21,11 +21,10 @@ plataforma y cómo se aporta evidencia de revocación para verificar la firma.
 - [Identidad](identidad-y-control-de-acceso.md): pide las claves del token
   de consulta y de Keycloak y la firma de la raíz Merkle cada 60 s. Fija
   también la passkey del médico y la revalidación de REFEPS.
-- **Alcance acordado.** El personal autorizado de la farmacia usa un portal
-  para verificar la firma digital. La farmacia entrega el medicamento y
-  lleva su propio registro. La [propuesta de registro y validación](registro-y-validacion-de-recetas.md)
-  describe la verificación de la receta y mantiene el QR como alternativa
-  pendiente de acuerdo frente a subir el PDF.
+- **Alcance acordado.** El personal autorizado de la farmacia escanea el
+  QR para verificar la firma digital del PDF guardado en la plataforma.
+  La farmacia entrega el medicamento y lleva su propio registro.
+  [Registro y validación](registro-y-validacion-de-recetas.md#elección).
 - **Antecedente:** PR-003 (§4.2.14–4.2.17) firma PAdES con un puerto
   `signDigest`, un HSM por PKCS#11, Vault OSS y una política por
   jurisdicción.

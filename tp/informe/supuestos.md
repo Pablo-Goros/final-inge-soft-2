@@ -31,7 +31,7 @@ y la capacidad del canal de espera.
 
 | Cuestión | Qué condiciona y qué falta |
 |---|---|
-| Origen de estudios e historia clínica federada | Selección de conectores, capacidad de archivo y recuperación. El bloque de datos debe reconciliar O4 con el alcance propio y confirmar acceso a fuentes, retención y tamaños. |
-| Firma remota y verificación en farmacias | Confirmar integración, plazos y evidencia del prestador. Validar la carga y el p95 propuesto del portal, y resolver la presentación por QR que propone el bloque de datos. |
+| Integración con la Red Nacional de Salud Digital | Confirmar la habilitación del nodo, la cobertura y los perfiles FHIR aplicables. Probar cómo el bus confirma y deduplica publicaciones antes de habilitar el intercambio. Dimensionar los estudios que ingresan por la carga propia. |
+| Firma remota y verificación en farmacias | Confirmar integración, plazos y evidencia del prestador. Validar la carga y el p95 propuesto del portal. |
 | Clientes y compatibilidad criptográfica | Ensayar SFrame y MLS por dispositivo, navegador, códec y transición. La matriz de clientes condiciona el alcance del objetivo de medios. |
 | JDK y frameworks | Comparar Java 21 y 25 con la imagen OCI, Spring Boot/Modulith y las librerías de firma fijadas. La elección sigue pendiente. |

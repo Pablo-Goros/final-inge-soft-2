@@ -4,6 +4,7 @@
 flowchart TB
     paciente["Paciente y médico · Personas"]
     farmacia["Personal de farmacia · Persona"]
+    redSalud["Red Nacional de Salud Digital · Sistema externo"]
     subgraph plataforma["Plataforma de Telemedicina · Sistema"]
         cliente["Cliente de consulta · Aplicación"]
         portal["Portal de farmacia · Aplicación web"]
@@ -15,6 +16,7 @@ flowchart TB
         estado[("etcd de medios · Asignación de salas")]
         eventos["NATS y JetStream · Mensajería"]
         relay["Publicador del outbox · Proceso"]
+        conector["Conector FHIR · Integración clínica"]
         cliente -->|"HTTPS"| api
         cliente -->|"WSS"| control
         cliente -->|"WebRTC con cifrado por cuadro"| medios
@@ -27,9 +29,14 @@ flowchart TB
         control -->|"Publica y recibe mensajes de señalización"| eventos
         relay -->|"Lee eventos confirmados"| pg
         relay -->|"Publica referencias de eventos"| eventos
+        eventos -->|"Tareas de publicación"| conector
+        conector -->|"Resultados de publicación"| eventos
+        eventos -->|"Resultados de publicación"| api
+        conector -->|"Lee documentos por vista de exportación"| pg
     end
     paciente --> cliente
     farmacia --> portal
+    conector -->|"FHIR"| redSalud
 ```
 
 La señalización y el orquestador comparten funciones de control, con

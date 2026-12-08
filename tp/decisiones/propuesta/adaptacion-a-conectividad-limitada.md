@@ -92,10 +92,11 @@ abajo, recuperación de pérdidas y una bandeja de salida cifrada (F3):
 - **Por qué F3.** Es la única que no pierde ni duplica observaciones o
   recetas ante cortes y recargas.
 
-Quedan por medir los bitrates de cada nivel por perfil de cliente. El
-borrador usa 2 minutos para conservar el pedido en espera y 5 minutos
-para retomar la consulta. Los plazos quedan pendientes de validación
-asistencial.
+Quedan por medir los bitrates de cada nivel por perfil de cliente. Se
+eligen 2 minutos para conservar el pedido en espera y 5 minutos desde la
+interrupción para retomar una consulta confirmada. Los plazos requieren
+validación asistencial.
+[Requisitos de reconexión](../../requisitos-de-producto.md#alcance-acordado).
 
 ### Escalera de degradación
 
@@ -106,7 +107,7 @@ asistencial.
 | 2 | 150–400 kbps o pérdida > 5 % | 180p15 + RED de audio | igual | ≤ 150 ms |
 | 3 | < 150 kbps o pérdida > 10 % durante 5 s | **solo audio**, video pausado | `ptime` 40, DTX, RED | ≤ 300 ms (G.114 tolera hasta 400 ms; conocimiento general) |
 | 4 | sin medios > 2 s | ICE restart UDP → ICE-TCP → TURN/TLS 443, con la sala y las claves retenidas | — | — |
-| 5 | sin medios durante 30 s, el máximo de corte acordado | la consulta entra en pausa y conserva su identidad durante el plazo de reconexión (5 min, hipótesis) | — | — |
+| 5 | sin medios durante 30 s | la consulta entra en pausa y conserva su identidad y asignación hasta que se cumplan 5 min desde la interrupción | — | — |
 
 - Se baja en cuanto se cumple la condición; se sube solo tras 10 s
   estables, para evitar el serrucho.
@@ -190,8 +191,12 @@ asistencial.
   la observación. Si nunca se envió, el dispositivo avisa al médico:
   «Venció el plazo. La observación no se incorporó a la historia clínica».
   El borrador permanece cifrado hasta su descarte explícito. Si se perdió
-  la respuesta de un envío previo, se verifica el resultado antes de
-  mostrar un aviso de no incorporación.
+  la respuesta de un envío previo, la bandeja muestra «Envío en verificación»
+  y consulta el resultado del identificador original. El aviso de no
+  incorporación se muestra cuando el servidor confirma ese resultado.
+  Si corresponde dar seguimiento, se registra una entrada nueva durante
+  una atención posterior confirmada.
+  [Seguimiento de observaciones vencidas](historia-clinica-alcance-y-persistencia.md#seguimiento-de-observaciones-vencidas).
 
 ## Justificación
 

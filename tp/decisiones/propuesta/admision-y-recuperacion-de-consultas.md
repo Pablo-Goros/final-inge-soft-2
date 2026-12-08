@@ -44,14 +44,15 @@ perder el otro núcleo. PR-001, p. 2, pide continuidad durante fallas.
    siguen en curso. Una reconexión usa la misma consulta y un destino
    de recuperación verificable.
 
-Un pedido desconectado conserva la marca de llegada durante dos
-minutos. Durante ese plazo el sistema sigue atendiendo los pedidos
-conectados. Si el paciente vuelve, recupera su antigüedad entre los
-pedidos pendientes. La reincorporación no altera asignaciones ya
-confirmadas. Los plazos
-de reconexión de espera y llamada son hipótesis distintas. La representación
-de la reserva de medios durante la caída de un sitio se desarrolla en la
-[propuesta de asignación](asignacion-de-servidores-de-medios.md).
+Un pedido desconectado conserva la marca de llegada durante **2 minutos**.
+Durante ese plazo el sistema sigue atendiendo los pedidos conectados.
+Si el paciente vuelve, recupera su antigüedad entre los pedidos pendientes.
+La reincorporación respeta las asignaciones ya confirmadas. Una consulta
+confirmada conserva su identidad y su asignación durante **5 minutos desde
+la interrupción**. Al vencer el plazo, el núcleo cierra el pedido o la
+consulta según su estado y libera la capacidad asociada.
+[Requisitos de reconexión](../../requisitos-de-producto.md#alcance-acordado) ·
+[Reserva de medios ante una caída de sitio](asignacion-de-servidores-de-medios.md).
 
 ## Verificación
 
@@ -60,3 +61,8 @@ entre la reserva y la confirmación, respuesta perdida luego del alta
 de medios y respuesta tardía tras vencer la reserva. Debe quedar como
 máximo una consulta confirmada, sin capacidad huérfana y con la
 antigüedad original para los pedidos devueltos a la espera.
+Se prueba también la reconexión dentro y al vencimiento de cada plazo.
+Mientras el paciente está desconectado, los pedidos conectados siguen
+avanzando. Una consulta confirmada puede retomarse con la misma asignación
+dentro de los 5 minutos. Después del vencimiento se verifica el cierre y
+la liberación del lugar o de la asignación.

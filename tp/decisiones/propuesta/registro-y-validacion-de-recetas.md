@@ -29,10 +29,9 @@ dispensa repetida descrito en Consecuencias.
 - [Adaptación a conectividad limitada](adaptacion-a-conectividad-limitada.md):
   `Idempotency-Key` ligada al hash del contenido.
 
-**Cambio propuesto a lo fijado por el equipo:** el mecanismo era "la
-farmacia sube el PDF que le presenta el paciente". Esta versión lo reemplaza
-por un **QR** leído desde una **SPA propia** (ver Elección). Requiere el
-acuerdo de los cuatro.
+**Presentación elegida para el borrador:** el paciente presenta un **QR**
+que el personal autorizado lee desde el portal de farmacias. La subida del
+PDF se conserva en las alternativas evaluadas.
 
 ### Carga (200 salas simultáneas en el pico)
 
@@ -51,7 +50,7 @@ validación PAdES, incluido su efecto sobre la latencia de respuesta.
 | Alternativa | Ventajas | Desventajas |
 |---|---|---|
 | **Q1. La farmacia sube el PDF** (mecanismo original) | La farmacia verifica exactamente el archivo que tiene el paciente | `validacion` parsea un binario que llega desde afuera, en la DMZ: es la mayor superficie de ataque del sistema. Un PDF "guardado como" por un visor no valida |
-| **Q2. QR con la CUIR y el hash del PDF firmado** | El escaneo es inmediato y no se sube ningún archivo. El hash no se puede adivinar, así que solo consulta la receta quien tiene el QR | Si el QR no se lee hace falta un respaldo |
+| **Q2. QR con la CUIR y el hash del PDF firmado. Elegida.** | El personal autorizado puede localizar el documento firmado que ya conserva la plataforma. | Si el QR no se lee hace falta un respaldo. |
 | **Q3. Integrar el software de cada farmacia por API** | La validación queda dentro del sistema de la farmacia | Cada farmacia usa un sistema distinto: una integración por proveedor y la seguridad en manos de terceros |
 
 ### Qué hace la plataforma al validar

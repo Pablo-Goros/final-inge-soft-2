@@ -12,19 +12,27 @@ su arquitectura. [Consigna vigente, PR-001, pp. 1–2](consigna.md).
   compartir el dispositivo del paciente. Los pedidos se atienden por orden
   de llegada. Cuando varios médicos intentan tomar el mismo pedido, el
   sistema confirma una sola asignación.
-- **Reconexión.** Si se pierde la conexión mientras el paciente espera,
-  conserva su lugar durante un plazo configurable. Si el corte ocurre
-  durante la llamada, se puede retomar la misma consulta dentro de su
-  plazo de reconexión. Al vencer el plazo, se libera el lugar o la
-  asignación y se registra el cierre por falta de conexión. Las
-  operaciones clínicas confirmadas se conservan y los reintentos deben
-  evitar duplicarlas. El borrador adopta como hipótesis 2 minutos para retener el pedido en
-  espera y 5 minutos para retomar la consulta. Los plazos requieren
-  validación asistencial.
-- **Historia clínica.** La plataforma trabaja con los datos generados en
-  sus propias teleconsultas. El médico puede consultar ese historial y
-  registrar observaciones durante la llamada.
-  [Consigna vigente, PR-001, p. 2](consigna.md).
+- **Reconexión.** Para el borrador se eligen dos plazos configurables. Si
+  el paciente pierde la conexión en la cola, conserva la antigüedad del
+  pedido durante **2 minutos** y el sistema sigue atendiendo a quienes
+  están conectados. Si el corte interrumpe una consulta confirmada, se
+  conservan la consulta y la asignación durante **5 minutos desde la
+  interrupción** para que puedan retomarse. Al vencer el plazo, se libera
+  el lugar o la asignación y se registra el cierre por falta de conexión.
+  Las operaciones clínicas confirmadas se conservan y los reintentos
+  deben evitar duplicarlas. Los plazos requieren validación asistencial.
+- **Historia clínica.** La plataforma conserva su propio historial de
+  teleconsultas. El médico puede consultarlo y registrar observaciones
+  durante la atención. Con autorización del paciente para esa consulta,
+  la plataforma complementa el historial con antecedentes obtenidos
+  mediante el Bus de Interoperabilidad de la Red Nacional de Salud
+  Digital. La publicación de documentos propios autorizados es asíncrona
+  y queda pendiente si el bus falla. Si una observación sin incorporar
+  requiere seguimiento después de vencer el permiso de 24 h, el
+  profesional lo registra como una entrada nueva en una atención posterior
+  confirmada.
+  [Consigna vigente, PR-001, p. 2](consigna.md) ·
+  [Historia clínica](decisiones/propuesta/historia-clinica-alcance-y-persistencia.md#elección).
 
 ## Carga de referencia y recuperación
 
@@ -46,11 +54,13 @@ su arquitectura. [Consigna vigente, PR-001, pp. 1–2](consigna.md).
 ### 1. Visualización de estudios
 
 El médico debe poder visualizar estudios de alta resolución durante la
-consulta. **El origen está pendiente.** Las opciones son que el paciente
-adjunte archivos o que la plataforma los obtenga de sus fuentes. Si se
-elige la obtención, queda por decidir si se conserva una copia para la
-consulta o se accede en vivo, con la disponibilidad del prestador como
-dependencia. [Consigna vigente, PR-001, p. 2](consigna.md).
+consulta. La plataforma reutiliza estudios ya incorporados y busca los
+antecedentes disponibles en el bus con autorización del paciente. La
+carga de estudios por el paciente sigue disponible para completar lo
+que falte o continuar si el bus está caído. Los antecedentes consultados
+en la red se conservan en una caché temporal para la atención.
+[Consigna vigente, PR-001, p. 2](consigna.md) ·
+[Acceso a estudios](decisiones/propuesta/acceso-y-visualizacion-de-estudios.md#elección).
 
 ### 2. Firma digital de recetas
 
@@ -77,8 +87,10 @@ que prescribe. [Consigna vigente, PR-001, p. 2](consigna.md) ·
 
 ### 3. Validación en farmacias
 
-El personal autorizado de las farmacias adheridas usa un portal propio
-para verificar al instante la firma digital de una receta. La entrega
+El personal autorizado de las farmacias adheridas escanea el QR de la
+receta en un portal propio para verificar al instante su firma digital.
+Si el QR no se puede leer, puede ingresar la CUIR y el DNI del paciente
+en el mismo portal. La entrega
 del medicamento y su registro quedan a cargo de la farmacia. Queda por
 acordar el tiempo máximo de respuesta de la validación.
 [Consigna vigente, PR-001, p. 2](consigna.md).

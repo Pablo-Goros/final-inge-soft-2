@@ -115,10 +115,10 @@ amplía ese permiso.
 ### Farmacias adheridas
 
 El personal autorizado entra al portal de farmacias para verificar la firma.
-La [propuesta de registro y validación](registro-y-validacion-de-recetas.md)
-plantea presentar la receta mediante QR en lugar de subir el PDF. Ese
-cambio queda pendiente de acuerdo y el control de identidad del portal
-aplica a ambos casos.
+Escanea el QR que presenta el paciente o, si el código es ilegible, ingresa
+la CUIR y el DNI. Ambos caminos requieren una cuenta autenticada y
+vinculada a una farmacia habilitada.
+[Registro y validación](registro-y-validacion-de-recetas.md#elección).
 
 | Alternativa | Ventajas | Desventajas |
 | --- | --- | --- |
@@ -287,6 +287,10 @@ El acceso clínico se evalúa por separado según el estado de la consulta.
      Mientras espera, su sesión lo identifica para gestionar su propio
      pedido. Estar en la cola no otorga al médico acceso a su historia
      clínica ni a sus estudios.
+   - El paciente puede autorizar por separado la consulta de antecedentes
+     en la Red Nacional para esa atención. La precarga puede comenzar
+     durante la espera. El médico asignado puede acceder a los datos
+     autorizados cuando la consulta se confirma.
    - Cuando varios médicos intentan tomar el mismo pedido, el servicio
      concede una sola reserva. Comprueba la identidad de ambos
      participantes y que la matrícula del profesional cumpla la política
@@ -324,11 +328,12 @@ El acceso clínico se evalúa por separado según el estado de la consulta.
    queda sujeto a confirmar qué verificación se exige. La firma sigue la
    [custodia de claves](custodia-de-claves-y-firma-de-recetas.md).
 7. **Reconexión y cierre.**
-   - Al reconectar desde la cola se verifica la titularidad del pedido y su
-     plazo de reserva. Al reconectar a una consulta se verifica que siga
-     abierta, que el participante conserve su autorización y que la
-     reconexión esté dentro del plazo acordado. Si vence el plazo, se cierra
-     el pedido o la consulta según su estado. Los plazos quedan por fijar.
+   - Al reconectar desde la cola se verifica la titularidad del pedido y el
+     plazo de 2 minutos de retención. Al reconectar a una consulta
+     confirmada se verifica que siga abierta, que el participante conserve
+     su autorización y que siga dentro de los 5 minutos desde la
+     interrupción. Al vencer el plazo se cierra el pedido o la consulta.
+     [Requisitos de reconexión](../../requisitos-de-producto.md#alcance-acordado).
    - El servicio de consultas marca la consulta como cerrada y publica el
      evento. Cada servicio agrega `consulta_id` a su lista local de
      revocadas.
@@ -360,10 +365,15 @@ registrado por el servidor.** El núcleo comprueba ese límite al emitir el
 permiso y al recibir la operación. Un permiso nuevo nunca vence después
 del límite original. Cumplidas las 24 h, se rechazan nuevos envíos de
 observaciones y nuevos intentos de firma con estos permisos.
-Si una observación nunca se envió, la bandeja local informa al médico
-que no quedó incorporada a la historia clínica y conserva el borrador
-cifrado hasta su descarte explícito.
-[Bandeja de salida](adaptacion-a-conectividad-limitada.md#f3-bandeja-de-salida).
+Si una observación queda sin incorporar, la bandeja local informa al
+médico y conserva el borrador cifrado hasta su descarte explícito.
+Si se perdió la confirmación de un envío anterior, el médico que lo
+intentó puede consultar solo el resultado asociado a su identificador.
+Los datos de la historia clínica se rigen por los permisos de consulta
+confirmada y abierta. El seguimiento de una observación vencida se
+registra como una entrada nueva en una atención posterior confirmada.
+[Bandeja de salida](adaptacion-a-conectividad-limitada.md#f3-bandeja-de-salida) ·
+[Seguimiento de observaciones vencidas](historia-clinica-alcance-y-persistencia.md#seguimiento-de-observaciones-vencidas).
 
 La plataforma todavía puede consultar el resultado de un pedido de firma
 enviado dentro del plazo. El paciente y el prescriptor reciben el aviso
@@ -454,17 +464,6 @@ un historial incompleto, a cambio de suspender el acceso durante la falla.
   - [Acceso y visualización de estudios](acceso-y-visualizacion-de-estudios.md):
     las URL firmadas y MinIO.
 
-### Preguntas abiertas
-
-- ¿Qué seguimiento clínico corresponde si vence una observación que
-  nunca se incorporó a la historia clínica?
-- Si se habilitan antecedentes externos, acordar un consentimiento
-  específico para consultarlos. El alcance acordado garantiza el historial
-  de las teleconsultas propias.
-- ¿Cuánto tiempo se conserva el lugar en la cola o la asignación al
-  desconectarse? Acordar los plazos con Videollamadas y con el flujo de
-  atención bajo demanda antes de fijar vencimientos de tokens.
-
 ## Verificación
 
 | Qué se mide | Cómo | Umbral | Origen |
@@ -480,6 +479,7 @@ un historial incompleto, a cambio de suspender el acceso durante la falla.
 | Firma de receta tras el cierre | Retomar una receta pendiente. Probar con otro médico, otro documento, un permiso vencido y una respuesta perdida | Solo se puede firmar el documento pendiente autorizado. No se duplica la emisión ni se habilita leer el historial | Elección y requisitos de producto |
 | Registro diferido tras un corte | Cerrar la consulta con una observación en la bandeja que el servidor todavía no recibió. Reconectar y repetir el envío dentro y fuera del plazo | El médico original registra una sola entrada diferida y auditada. El mismo identificador con contenido distinto se rechaza. Se rechazan los permisos vencidos y la lectura del historial | Elección y continuidad |
 | Límite de permisos de cierre | Solicitar y usar ambos permisos justo antes de las 24 h y al cumplirse las 24 h desde el cierre registrado | Dentro del plazo se aplican los permisos por tarea. Al cumplirse el plazo se rechaza tanto la emisión de permisos como nuevos envíos o intentos de firma | Elección del bloque de Seguridad |
+| Resultado de un envío anterior al vencimiento | El médico que hizo el envío y otro profesional consultan el resultado con el mismo identificador después de las 24 h | Solo el autor del envío puede consultar su resultado. La consulta del resultado no devuelve contenido clínico ni agrega una entrada | Elección |
 | Permisos del portal | Probar la validación con cuentas de establecimientos activos y dados de baja. Intentar acceder a la historia clínica con una cuenta del portal | Solo valida el personal autorizado de una farmacia habilitada. La cuenta del portal no accede al historial clínico | Requisitos de producto y alcance de F3 |
 | Token robado | Prueba de reenvío del token sin la clave DPoP | 100 % rechazado | Supuesto |
 | Lectura por urgencia fuera de consulta | Un médico autenticado intenta abrir un historial sin una consulta confirmada y abierta con ese paciente | Se deniega la lectura y el intento queda registrado | Elección del bloque de Seguridad |
