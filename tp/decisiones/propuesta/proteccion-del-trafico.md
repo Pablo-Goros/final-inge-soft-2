@@ -181,9 +181,9 @@ independiente de la reconexión y queda por validar.
 >   anterior antes de retomar. Estos valores son supuestos por validar.
 > - **Grabación.** G0; G3 como única excepción.
 > - **Red interna.**
->   - OpenBao PKI con la raíz fuera de línea en el HSM y tres intermedias
->     (servicios, medios, externa), cada una con clave propia, EKU y
->     *name constraints*.
+>   - OpenBao PKI con la raíz fuera de línea en el HSM y dos intermedias
+>     para el alcance actual (servicios y medios), cada una con clave
+>     propia, EKU y *name constraints*.
 >   - mTLS con TLS 1.3. Certificados de 72 h en el núcleo y 7 días en el
 >     borde, renovados al 50 %, sin OCSP y con lista de denegación en
 >     < 15 min.
@@ -258,8 +258,12 @@ ronda 2, y en la ronda 3 se decidió por el argumento, no por quién cedió:
   agregadas sin identificadores, 13 meses (supuesto).
 - **Dependencias:** la raíz y las claves de las intermedias en el HSM
   dependen de la [custodia de claves](custodia-de-claves-y-firma-de-recetas.md).
-  La intermedia externa (90 días) sirve a las integraciones de farmacias de
-  la [identidad](identidad-y-control-de-acceso.md).
+- **Portal de farmacias.** El navegador se conecta al portal por HTTPS y
+  el personal autorizado se autentica según la
+  [propuesta de identidad](identidad-y-control-de-acceso.md#farmacias-adheridas).
+  El mTLS protege los servicios internos. El alcance actual del portal
+  prescinde de certificados de cliente para las farmacias y de una CA
+  intermedia para integraciones con sus sistemas.
 - **Costo de desarrollo:** integrar MLS en WASM y en las apps nativas, el
   *encoded transform* por códec y una prueba de compatibilidad previa a la
   llamada.

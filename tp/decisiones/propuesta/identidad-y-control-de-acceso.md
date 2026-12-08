@@ -4,9 +4,12 @@
 
 La funcionalidad 6 (definida por el equipo) pide identificar qué paciente y
 qué profesional participan en cada consulta, controlar sus permisos y
-habilitar a las farmacias adheridas para validar recetas. Todas las lecturas
-y escrituras de las funcionalidades 2 a 5 (historia clínica, recetas,
-estudios) pasan por este control.
+habilitar al personal autorizado de las farmacias adheridas para verificar
+la firma de las recetas en el portal. Este control cubre historia clínica,
+estudios, prescripción y validación. La plataforma atiende bajo demanda y
+asigna un solo médico a cada pedido. La farmacia se ocupa de la entrega del
+medicamento y de su registro.
+[Requisitos de producto](../../requisitos-de-producto.md).
 
 ### Requisitos y restricciones que la motivan
 
@@ -42,20 +45,26 @@ estudios) pasan por este control.
     farmacias.
   - Mi Argentina y RENAPER validan la identidad de las personas.
 
-### Supuesto de carga
+### Carga de referencia
 
-En el pico hay 10.000 consultas simultáneas, según el supuesto de la
-[plataforma de infraestructura](plataforma-de-infraestructura.md). Esto
-produce del orden de cientos de eventos de auditoría por segundo (supuesto:
-accesos a la HC, a los estudios y a las recetas de ambos participantes).
+Se toman **200 consultas activas simultáneas** en el pico, con una conexión
+del paciente y una del médico por consulta. La adopción inicial supone
+700.000 consultas completadas al año y 10 minutos de duración media.
+La espera, los ingresos al portal de farmacias y las reconexiones se
+consideran por separado. Para dimensionar autenticación y auditoría falta
+estimar las llegadas por franja, las validaciones de farmacia y la frecuencia
+de las operaciones que se auditan.
+[Carga acordada](../../requisitos-de-producto.md#carga-de-referencia-y-recuperación).
 
 ### Principio rector
 
-**El IdP autentica en la entrada. Dentro de la consulta autoriza un token de
-consulta firmado que cada servicio valida localmente.** Ningún paquete de
-medios, mensaje de señalización ni acceso a la HC espera un viaje de red al
-IdP, a un motor de políticas o a un registro externo. Si alguno de ellos cae,
-se bloquean los ingresos nuevos, pero no las consultas en curso.
+**El proveedor de identidad (IdP) autentica la cuenta. El núcleo clínico
+emite el token que autoriza acciones en una consulta asignada.** Los
+servicios validan localmente ese token y aplican sus políticas con el estado
+vigente de la consulta. La caída del IdP impide nuevos inicios de sesión.
+Las consultas que ya tienen credenciales vigentes pueden continuar. Cada
+registro externo afecta las operaciones que requieren sus datos, como el
+alta federada o la verificación de matrícula para emitir una receta.
 
 ## Alternativas
 
@@ -76,20 +85,22 @@ se bloquean los ingresos nuevos, pero no las consultas en curso.
 | **A1. RBAC puro (roles en Keycloak)** | Simple y evaluado localmente. | Que alguien tenga el rol "médico" no implica que pueda ver la HC de *ese* paciente. Sería una IDOR (referencia directa insegura a objetos) a escala nacional. Insuficiente sola. |
 | **A2. ReBAC con OpenFGA (estilo Zanzibar)** | Modelo de relaciones expresivo. | Es otro servicio con estado y base propia, consultado por red en cada decisión. Suma un punto de falla y una copia de la relación profesional–paciente que puede desincronizarse. La única relación necesaria nace y muere con la consulta. |
 | **A3. OPA como servicio central (PDP remoto)** | Políticas como código, versionadas y probadas. | Agrega el salto de red y el punto de falla de A2. |
-| **A4. RBAC + token de consulta + OPA en proceso** | La decisión se toma en microsegundos, sin salto de red. Las políticas se prueban en CI. Si cae el IdP, la consulta sigue. | Hay que diseñar la revocación del token y su ligadura al cliente. |
+| **A4. RBAC + token de consulta + OPA en proceso** | Evalúa las políticas sin consultar un motor remoto. Las políticas se prueban en CI. Si cae el IdP, una consulta con token vigente puede seguir. | Hay que diseñar la revocación del token, su ligadura al cliente y qué pasa cuando el servicio desconoce el estado de la consulta. |
 | **A5. Consentimiento explícito por alcance (OAuth delegado)** | Da control al paciente. | No cubre la emergencia ni al paciente inconsciente. Complementa a A4, no la reemplaza. |
 
 ### Farmacias adheridas
 
-El mecanismo de validación es fijo: la farmacia sube el PDF de la receta
-([registro y validación de recetas](registro-y-validacion-de-recetas.md)).
-Lo que se decide es cómo se autentica quien lo sube.
+El personal autorizado entra al portal de farmacias para verificar la firma.
+La [propuesta de registro y validación](registro-y-validacion-de-recetas.md)
+plantea presentar la receta mediante QR en lugar de subir el PDF. Ese
+cambio queda pendiente de acuerdo y el control de identidad del portal
+aplica a ambos casos.
 
 | Alternativa | Ventajas | Desventajas |
 | --- | --- | --- |
 | **F1. Usuario farmacéutico con MFA cualquiera (TOTP)** | Sin infraestructura extra. | El TOTP admite *phishing* en tiempo real. |
 | **F2. mTLS por establecimiento + usuario con MFA** | Autentica el equipo y la persona. Usa la PKI propia de la [protección del tráfico](proteccion-del-trafico.md). | Hay que emitir, renovar y revocar certificados para miles de establecimientos. Un certificado vencido o revocado por error impide validar recetas "al instante". No frena el *malware* en la PC del mostrador. |
-| **F3. WebAuthn obligatorio + mTLS o `private_key_jwt` solo para integraciones de sistemas** | WebAuthn está ligado al origen y resiste el *phishing* (conocimiento general). El mostrador no depende de certificados. Las integraciones máquina a máquina se autentican fuerte. | Cada farmacéutico necesita un autenticador compatible (passkey de plataforma o llave FIDO2). |
+| **F3. WebAuthn obligatorio en el portal** | El autenticador está ligado al origen y el mostrador puede usar el portal sin gestionar certificados por equipo. | Cada usuario necesita un autenticador compatible, como una passkey o una llave FIDO2. |
 
 ### Auditoría
 
@@ -98,12 +109,14 @@ Lo que se decide es cómo se autentica quien lo sube.
 | **U1. Tabla común en la base clínica, en la misma transacción** | No se pierden eventos y es simple. | Un DBA o un atacante con acceso puede alterarla sin dejar rastro. |
 | **U2. immudb aparte (PR-003, §4.2.5)** | Pruebas criptográficas de inclusión y consistencia. | Es otro motor con estado que operar y replicar. La escritura en dos bases obliga a usar *outbox* o a asumir pérdidas. No se encontró una norma que exija pruebas verificables por terceros más allá de un anclaje externo. |
 | **U3. Tabla *append-only* con cadena de hashes por partición, dentro de la transacción, y anclaje cada 5 min** | Detecta alteraciones fila a fila. | Bloquea la cabeza de la cadena hasta el commit de la transacción clínica. En el pico, la latencia de la HC depende de transacciones de otros pacientes de la misma partición. |
-| **U4. Fila *append-only* en la misma transacción + sellado Merkle fuera de la transacción cada 60 s + raíz firmada y copiada a WORM en el otro sitio** | No se pierden eventos y no hay contención. La ventana de alteración indetectada es de unos 60 s. No requiere *outbox* ni *broker*. | Agrega un proceso sellador por sitio. Detecta alteraciones (*tamper-evident*), pero no las impide (*tamper-proof*). |
+| **U4. Fila *append-only* en la misma transacción + sellado Merkle por lotes + raíz firmada y copiada a WORM en el otro sitio** | La operación y su auditoría se confirman juntas en operación normal. El sellado queda fuera de la transacción clínica. | Agrega un proceso sellador por sitio. La protección de las filas depende de cuándo se sellan y se conserva su raíz firmada. |
 | **U5. *Event sourcing* de todo el dominio** | Auditoría inherente. | Desproporcionado como solución de auditoría. Se evalúa en la [historia clínica](historia-clinica-alcance-y-persistencia.md). |
 
 ## Elección
 
-**Recomendada por el debate: I5 + A4 (con A5 y *break-glass*) + F3 + U4.**
+**Propuesta para revisión.** I5 para identidad, A4 con consentimiento por
+consulta para autorización, F3 para farmacias y U4 para auditoría. El
+acceso excepcional fuera de consulta (*break-glass*) queda por definir.
 
 > - **Identidad:**
 >   - Keycloak propio en alta disponibilidad, en los dos colocation.
@@ -120,14 +133,18 @@ Lo que se decide es cómo se autentica quien lo sube.
 >     una prueba DPoP por conexión WSS en la señalización (extensión de
 >     [balanceo de señalización](balanceo-de-senalizacion.md)).
 >   - Políticas OPA evaluadas en proceso.
->   - Consentimiento por consulta, acceso de emergencia (*break-glass*)
->     auditado y fallo cerrado para los datos clínicos.
+>   - Consentimiento por consulta y fallo cerrado ante permisos
+>     insuficientes o falta de auditoría. Si se adopta *break-glass*, será
+>     una excepción auditada con alcance propio.
 > - **Farmacias:**
->   - WebAuthn obligatorio para el farmacéutico, vinculado a su
->     establecimiento (*Organization*) habilitado en REFES.
->   - mTLS o `private_key_jwt` solo para las integraciones de sistemas.
+>   - Cuenta individual con WebAuthn para el personal autorizado del
+>     portal, vinculada a su farmacia adherida y habilitada. La validación
+>     en REFES y el proceso de alta y baja quedan por confirmar.
+>   - El permiso se limita a verificar recetas presentadas al portal y
+>     conocer el resultado autorizado para esa operación.
 > - **Auditoría:**
->   - Fila *append-only* en la misma transacción que la operación.
+>   - En operación normal, fila *append-only* en la misma transacción que
+>     la operación.
 >   - Sellado Merkle cada 60 s, con la raíz firmada con la clave de la
 >     [custodia de claves](custodia-de-claves-y-firma-de-recetas.md).
 >   - Copia WORM en el otro colocation, con credenciales distintas de las del
@@ -145,11 +162,12 @@ descartar OpenFGA y un PDP central. Las diferencias se resolvieron así:
 - **Token de consulta como *bearer* de larga vida.**
   - *Objeción (S):* si alguien lo roba (XSS, *malware*, un log), lo puede
     usar desde cualquier lado.
-  - *Resolución:* se liga al cliente con DPoP (RFC 9449, conocimiento
-    general) en las APIs de HC, estudios y recetas. El SFU y la señalización
-    no lo exigen, porque los medios ya viajan por DTLS-SRTP y el SFU solo
-    acepta altas de la señalización. El costo es una verificación de firma
-    local por pedido.
+  - *Resolución propuesta:* se liga al cliente con DPoP (RFC 9449,
+    conocimiento general) en las APIs clínicas. La señalización también
+    verifica una prueba al establecer cada conexión WSS, según la
+    [propuesta de balanceo](balanceo-de-senalizacion.md). El SFU acepta las
+    altas que autoriza la señalización. Los dispositivos verifican aparte
+    la identidad del par para el cifrado de medios.
 - **REFEPS caído al recetar.**
   - *Posiciones iniciales:* R proponía fallo abierto auditado y S, fallo
     cerrado después de 24 h.
@@ -166,18 +184,18 @@ descartar OpenFGA y un PDP central. Las diferencias se resolvieron así:
   decidió por el modelo de amenazas:
   - WebAuthn frena el *phishing* y la contraseña filtrada igual que F2.
   - Ninguna de las dos frena el *malware* en el mostrador.
-  - La doble dispensa la impide el estado atómico emitida→dispensada, no la
-    autenticación.
   - El mTLS en el mostrador solo agrega un modo de falla (certificado
     vencido → no se valida "al instante") y costo de operación por
     establecimiento.
-  - Condición de S que se mantiene: WebAuthn **obligatorio**, sin TOTP. Una
-    baja en REFES desactiva la *Organization* entera.
+  - La propuesta exige WebAuthn. Si se confirma la integración con REFES,
+    una baja del establecimiento debe suspender la autorización de su
+    personal en el portal. Las integraciones entre sistemas quedan fuera
+    del alcance acordado para las farmacias.
 - **Esquema de auditoría.** También hubo concesiones cruzadas: S aceptó U3 y
   R aceptó el Merkle por lotes. Se decidió por la carga:
-  - U3 bloquea la cabeza de la cadena durante toda la transacción clínica.
-    Con cientos de eventos por segundo, eso acopla la latencia de la HC entre
-    pacientes.
+  - U3 bloquea la cabeza de la cadena en cada transacción clínica y puede
+    hacer que unas consultas esperen a otras. Se comparará con U4 bajo la
+    carga acordada, incluidas las ráfagas de operaciones auditadas.
   - U4 conserva la atomicidad (la fila va en la misma transacción) y mueve el
     encadenado fuera del camino crítico.
   - Se eliminó el *outbox* que proponía S: el sellador lee la tabla
@@ -195,26 +213,34 @@ descartar OpenFGA y un PDP central. Las diferencias se resolvieron así:
   - El token de consulta y las claves públicas cacheadas (JWKS) desacoplan la
     consulta en curso del IdP.
   - La credencial local desacopla el login de Mi Argentina.
-  - La caché de matrículas desacopla la receta de una caída breve de REFEPS.
+  - La caché de matrículas permitiría continuar la prescripción ante una
+    caída breve de REFEPS si el equipo confirma la política de verificación.
   - Ningún componente de autorización agrega un salto de red.
 - **Confidencialidad (PR-001, p. 2; Ley 26.529, a verificar):**
-  - Un profesional accede a la HC de un paciente solo con una consulta activa
-    entre ambos, dentro de la ventana para completar su propia observación,
-    con consentimiento longitudinal del paciente o por *break-glass*
-    auditado.
+  - El permiso normal de lectura de la HC y los estudios se limita al
+    médico asignado y al paciente de esa consulta activa. Cualquier permiso
+    posterior al cierre se limita a las operaciones expresamente habilitadas
+    y queda por definir. El acceso excepcional fuera de la consulta también
+    requiere una decisión del equipo.
   - Esto cierra la IDOR que dejaría RBAC solo y responde a la crítica de
     PR-007 con un control de acceso concreto.
-- **Integridad y no repudio:**
-  - Toda operación clínica deja su fila de auditoría en la misma transacción.
-  - El sellado firmado y copiado fuera del alcance del DBA detecta cualquier
-    alteración posterior.
+- **Integridad de la auditoría:**
+  - En operación normal, la operación clínica y la auditoría se registran
+    juntas. En modo de solo lectura, la propuesta permite operaciones de
+    lectura autorizadas si se registra un evento de auditoría duradero
+    antes de entregar el dato o resultado.
+  - El sello firmado y conservado por separado permite detectar cambios
+    posteriores en los registros que cubre.
 - **Rendimiento:**
   - La validación local de JWT, la evaluación de OPA en proceso y la
-    verificación DPoP cuestan microsegundos (conocimiento general).
-  - La auditoría es un `INSERT` sin bloqueos compartidos.
-- **Solo IaaS (PR-001, p. 1):** Keycloak, OPA, PostgreSQL y MinIO son open
-  source sobre VM. Mi Argentina, RENAPER, REFEPS y REFES son integraciones
-  con el Estado, no servicios del proveedor de nube.
+    verificación DPoP no agregan una consulta de red al IdP. Se mide su
+    costo con la carga acordada.
+  - Sellar por lotes evita que cada operación clínica espere a que se
+    firme la raíz de auditoría.
+- **Solo IaaS (PR-001, p. 1).** La propuesta opera los componentes de
+  identidad, autorización y auditoría en infraestructura propia. Mi
+  Argentina, RENAPER, REFEPS y REFES se evalúan como integraciones con el
+  Estado.
 
 ## Flujo de punta a punta: ingreso a la consulta
 
@@ -228,57 +254,74 @@ consulta.
      (Authorization Code + PKCE) y su credencial local con MFA.
    - Keycloak emite un token de acceso corto (5 min, supuesto) con rol,
      matrícula y jurisdicción como *claims*.
-2. **Pedido de ingreso.**
-   - El cliente genera un par de claves efímero para DPoP y pide unirse a la
-     consulta.
-   - El servicio de consultas verifica cuatro cosas:
-     - que el usuario es el paciente o el profesional del turno;
-     - que la consulta está activa;
-     - que la matrícula tiene una verificación REFEPS vigente en caché;
-     - que el paciente aceptó el ingreso. Esa aceptación es su
-       consentimiento por consulta.
+2. **Cola y asignación.**
+   - El paciente solicita atención y espera en la cola por orden de llegada.
+     Mientras espera, su sesión lo identifica para gestionar su propio
+     pedido. Estar en la cola no otorga al médico acceso a su historia
+     clínica ni a sus estudios.
+   - Cuando varios médicos intentan tomar el mismo pedido, el servicio
+     confirma una sola asignación. Al emitir permisos para la consulta,
+     comprueba que el usuario corresponda al paciente o al médico asignado,
+     que la consulta esté activa y que la matrícula del médico cumpla la
+     política de verificación propuesta. El consentimiento por consulta se
+     registra por separado. El momento exacto para habilitar la lectura al
+     médico sigue pendiente de decisión.
 3. **Emisión del token de consulta.**
-   - Está firmado con la clave de plataforma y contiene: `consulta_id`,
-     `paciente_id`, rol, permisos (leer HC, escribir observación, ver
-     estudios, prescribir) y `cnf` con la clave DPoP.
-   - Vence a la duración máxima de la consulta más un margen.
+   - El cliente presenta su clave pública DPoP. La plataforma firma un
+     token para el usuario y la consulta, acotado a las acciones de su rol
+     y ligado a esa clave. Según corresponda, las acciones incluyen leer
+     la HC, escribir observaciones, ver estudios o prescribir.
+   - El vencimiento del token y los plazos para retomar el pedido o la
+     consulta deben quedar alineados. Cuando la consulta se cierra, la
+     autorización ordinaria se revoca aunque el token siga vigente.
    - El ingreso queda auditado en la misma transacción.
-4. **Señalización y medios.** La señalización valida el token localmente y el
-   orquestador asigna el SFU. Los medios viajan por DTLS-SRTP y el SFU solo
-   acepta altas que vienen de la señalización.
+4. **Señalización y medios.** La señalización valida el token y la prueba
+   del cliente. En la topología propuesta, el orquestador asigna un SFU.
+   Para establecer el cifrado de medios, los clientes deben poder verificar
+   por separado la asignación de ambos participantes emitida por el núcleo
+   clínico, según la [propuesta de cifrado](proteccion-del-trafico.md).
 5. **Acceso a datos clínicos.**
    - Cada pedido a las APIs de HC, estudios o recetas lleva el token y una
      prueba DPoP.
    - El servicio valida la firma, el vencimiento, la prueba DPoP y que la
      consulta no esté en la lista local de revocadas.
    - OPA evalúa la política (rol + consulta activa + recurso del paciente).
-   - Se inserta la fila de auditoría y se devuelve el dato, todo en la misma
-     transacción.
+   - En operación normal se registra la auditoría en la misma transacción
+     y se entrega el dato después de confirmarla.
    - Los estudios se sirven con URL firmadas de vida corta (minutos).
 6. **Receta.** Al emitirla, se revalida la matrícula contra REFEPS según la
-   regla de 24 h. La firma sigue la
+   política propuesta. El uso de una caché de hasta 24 h durante una caída
+   queda sujeto a confirmar qué verificación se exige. La firma sigue la
    [custodia de claves](custodia-de-claves-y-firma-de-recetas.md).
-7. **Cierre.**
+7. **Reconexión y cierre.**
+   - Al reconectar desde la cola se verifica la titularidad del pedido y su
+     plazo de reserva. Al reconectar a una consulta se verifica que siga
+     abierta, que el participante conserve su autorización y que la
+     reconexión esté dentro del plazo acordado. Si vence el plazo, se cierra
+     el pedido o la consulta según su estado. Los plazos quedan por fijar.
    - El servicio de consultas marca la consulta como cerrada y publica el
      evento. Cada servicio agrega `consulta_id` a su lista local de
      revocadas.
-   - El profesional recibe un token nuevo y acotado, válido 24 h (supuesto),
-     solo para completar su propia observación.
+   - La propuesta de emitir un token acotado de hasta 24 h para completar
+     una observación propia queda pendiente de confirmar. Si se adopta,
+     concede solo esa operación y no reabre la lectura de la historia
+     clínica ni de los estudios.
 
 ### Fallas y respuesta
 
 | Falla | Respuesta |
 | --- | --- |
 | Keycloak cae en un sitio | El otro colocation atiende los logins. Las consultas en curso siguen con el token de consulta y el JWKS cacheado. |
-| Keycloak cae en ambos sitios | No hay ingresos nuevos. Las consultas en curso no se cortan. |
+| Keycloak cae en ambos sitios | No se pueden iniciar sesiones nuevas. Las consultas con autorización vigente siguen mientras sus demás dependencias estén disponibles. |
 | Mi Argentina no responde | Solo se frenan las altas federadas. El login se hace con la credencial local. |
-| REFEPS no responde | Con una caché de 24 h o menos, la receta sale con un evento auditado. Con más de 24 h, se bloquea solo la prescripción, sigue la consulta y se alerta a operaciones. |
-| REFES informa la baja de una farmacia | La *Organization* se desactiva y sus usuarios no pueden validar recetas. |
-| Falla el `INSERT` de auditoría | Se niega la lectura o escritura clínica (fallo cerrado). El video sigue. |
+| REFEPS no responde | Si se admite la caché de hasta 24 h, se registra el uso de una verificación vigente. Sin una verificación admisible, se bloquea la emisión de la receta y la llamada puede continuar. |
+| Se da de baja una farmacia adherida | Se retira el permiso de validación a las cuentas de ese establecimiento. |
+| Base clínica en solo lectura | Las propuestas de historia clínica y validación permiten las lecturas autorizadas y la validación en farmacia si se confirma una auditoría diferida en JetStream antes de devolver el resultado. Las escrituras clínicas esperan al primario. |
+| La operación no puede registrar su auditoría | Se niega la operación protegida. La consulta por video puede continuar. |
 | El sellador o el WORM no están disponibles | Las filas se siguen insertando y se sellan al recuperarse. Se alerta cuando la ventana sin sellar supera los 5 min (supuesto). |
 | Roban el token de consulta | Sin la clave DPoP, el token no sirve en las APIs clínicas. Además está acotado a una consulta y se revoca al cerrarla. |
-| Un profesional sin consulta activa intenta abrir una HC | Recibe 403. Si se trata de una emergencia, usa *break-glass*. |
-| *Break-glass* | El token dura 15 min (supuesto) y se exige un motivo. Se alerta al responsable de datos y al paciente en menos de 1 min y el acceso queda sujeto a revisión posterior. |
+| Un profesional sin consulta activa intenta abrir una HC | Recibe 403 por la vía ordinaria. El acceso excepcional por emergencia se evalúa aparte. |
+| *Break-glass*, si se incorpora al alcance | Excepción propuesta con motivo y revisión posterior. El plazo de 15 min y el aviso en menos de 1 min son supuestos pendientes de confirmar. |
 
 ## Consecuencias
 
@@ -292,9 +335,12 @@ consulta.
   datos clínicos en la auditoría.
 - **Integraciones con el Estado:** Mi Argentina (requiere convenio), RENAPER,
   REFEPS y REFES. Cada una necesita un cliente con tiempo de espera, caché y
-  alertas. Ninguna queda en el camino crítico de una consulta en curso.
-- **Farmacéuticos:** necesitan un autenticador WebAuthn. Hace falta un proceso
-  de alta y de recuperación de la credencial con verificación de identidad.
+  alertas si se confirma su disponibilidad para la plataforma. Queda por
+  verificar qué datos se pueden consultar, en qué condiciones y con qué
+  política ante una caída.
+- **Personal del portal de farmacias:** necesita un autenticador WebAuthn.
+  Hace falta un proceso de alta, baja y recuperación de la credencial con
+  verificación de identidad y vínculo al establecimiento.
 - **Auditoría:**
   - El rol de la aplicación solo tiene `INSERT` y un *trigger* rechaza los
     `UPDATE` y `DELETE`.
@@ -307,35 +353,50 @@ consulta.
 - **Riesgo aceptado:** la auditoría detecta alteraciones, pero no las impide.
   Un atacante con control total puede reescribir las filas no selladas
   (unos 60 s) sin que se note.
-- **Riesgo aceptado:** con una caché REFEPS de 24 h o menos, un profesional
-  dado de baja puede emitir recetas hasta la siguiente verificación. Queda
-  auditado y es revisable.
+- **Riesgo a evaluar:** si se admite una caché REFEPS de hasta 24 h, una baja
+  puede tardar en reflejarse. La propuesta registra cuándo se hizo la última
+  verificación y cuándo se autorizó con datos de la caché.
 - **Dependencias:**
   - [Plataforma de infraestructura](plataforma-de-infraestructura.md): los
     sitios.
-  - [Protección del tráfico](proteccion-del-trafico.md): la PKI y el mTLS
-    interno y de integraciones.
+  - [Protección del tráfico](proteccion-del-trafico.md): la identidad de
+    los dispositivos para el cifrado de medios, la PKI y el mTLS interno.
   - [Custodia de claves](custodia-de-claves-y-firma-de-recetas.md): las
     claves de firma.
   - [Registro y validación de recetas](registro-y-validacion-de-recetas.md):
-    la dispensa.
+    autorización de la cuenta del portal y auditoría de la verificación.
   - [Acceso y visualización de estudios](acceso-y-visualizacion-de-estudios.md):
     las URL firmadas y MinIO.
+
+### Preguntas abiertas
+
+- ¿En qué momento exacto se habilita la lectura de la HC al médico
+  asignado? ¿Qué operaciones, si alguna, requieren un permiso acotado
+  después del cierre? Separar completar una observación o una firma de
+  volver a consultar el historial.
+- ¿Se contempla acceso excepcional fuera de una consulta y quién puede
+  autorizarlo? Si se habilitan antecedentes externos, acordar un
+  consentimiento específico para consultarlos. El alcance acordado
+  garantiza el historial de las teleconsultas propias.
+- ¿Cuánto tiempo se conserva el lugar en la cola o la asignación al
+  desconectarse? Acordar los plazos con Videollamadas y con el flujo de
+  atención bajo demanda antes de fijar vencimientos de tokens.
 
 ## Verificación
 
 | Qué se mide | Cómo | Umbral | Origen |
 | --- | --- | --- | --- |
 | Latencia agregada por la autorización (JWT + DPoP + OPA) en el acceso a la HC | Trazas por pedido | p99 < 2 ms | Supuesto |
-| Ingreso a la consulta (pedido → token de consulta) | Trazas | p95 < 3 s | Supuesto |
-| Continuidad sin IdP | Caos: apagar Keycloak en ambos sitios con 100 consultas activas | 0 consultas cortadas | PR-001, p. 2 |
-| Continuidad sin registros externos | Caos: Mi Argentina y REFEPS inaccesibles | 0 consultas cortadas. Receta emitida con evento auditado si la caché tiene 24 h o menos; bloqueada si tiene más de 24 h | PR-001, p. 2; regla del debate |
-| Ausencia de IDOR | Pruebas automatizadas de políticas en CI | 100 % de 403 para un profesional sin consulta activa | PR-007 (control de accesos) |
+| Emisión del token desde que la asignación está habilitada | Trazas, con la espera en cola medida por separado | p95 < 3 s | Supuesto |
+| Continuidad sin IdP | Apagar Keycloak en ambos sitios con 200 consultas activas y tokens vigentes | 0 consultas activas cortadas por la caída del IdP | PR-001, p. 2 y carga acordada |
+| Continuidad sin registros externos | Simular indisponibilidad de Mi Argentina y REFEPS | Las consultas en curso siguen. La emisión aplica la política de matrícula vigente o se bloquea si no puede verificarla | PR-001, p. 2 y política propuesta |
+| Asignación y alcance del acceso | Dos médicos intentan tomar el mismo pedido. Probar lectura con un médico no asignado y con un token de consulta cerrada | Una sola asignación. Se rechazan las lecturas no autorizadas por la vía ordinaria | Requisitos de producto y PR-007 |
+| Permisos del portal | Probar la validación con cuentas de establecimientos activos y dados de baja. Intentar acceder a la historia clínica con una cuenta del portal | Solo valida el personal autorizado de una farmacia habilitada. La cuenta del portal no accede al historial clínico | Requisitos de producto y alcance de F3 |
 | Token robado | Prueba de reenvío del token sin la clave DPoP | 100 % rechazado | Supuesto |
-| Alerta de *break-glass* | Prueba de extremo a extremo | < 1 min al responsable de datos y al paciente | Supuesto |
+| Alerta de *break-glass*, si se adopta | Prueba de extremo a extremo | < 1 min al responsable de datos y al paciente | Supuesto |
 | Integridad de la auditoría | Alterar una fila ya sellada y recalcular contra el WORM | Detección en la siguiente verificación (diaria) con 0 falsos negativos | Supuesto |
 | Ventana sin sellar | Métrica del sellador | ≤ 60 s en operación normal; alerta si supera 5 min | Supuesto |
-| Contención de la auditoría | Carga con 10.000 consultas simultáneas | Sin degradación de la latencia de escritura de la HC frente a la línea base sin auditoría (> 5 % se investiga) | Supuesto de carga de la plataforma |
+| Contención de la auditoría | Carga con 200 consultas activas y ráfagas de escrituras, lecturas y validaciones auditadas | Medir la latencia de escritura de HC con y sin el sellado por lotes. El margen aceptable y el perfil de ráfagas quedan por acordar | Carga acordada y objetivo de rendimiento |
 
 ## Votación del equipo
 
