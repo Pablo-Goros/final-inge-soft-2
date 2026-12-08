@@ -209,6 +209,15 @@ forma alternada antes y después de confirmar y comprueba persistencia,
 ausencia de confirmaciones sin copia remota y efecto único tras reintentar.
 [Propuesta de continuidad](../decisiones/propuesta/despliegue-geografico-y-continuidad.md) · EXT-001, «Bases de Datos».
 
+Si el corte dura hasta el cierre, el médico puede enviar después una
+observación que quedó en la bandeja, aunque el servidor todavía no la haya
+recibido. Usa un permiso para agregar la observación a esa consulta. Se
+mantienen el identificador del envío, la auditoría y la exigencia de copia
+remota para confirmar. El historial permanece cerrado y la entrada queda
+marcada como diferida con la hora de recepción del servidor. El envío
+requiere un permiso vigente dentro de las 24 h desde el cierre.
+[Permisos posteriores al cierre](../decisiones/propuesta/identidad-y-control-de-acceso.md#permisos-posteriores-al-cierre).
+
 ### Modelo de historia clínica
 
 El bloque de datos propone entradas *append-only* en PostgreSQL, con
@@ -284,8 +293,11 @@ evidencia y devolver un estado indeterminado si no alcanza.
 
 Si el prestador falla después de que el médico redacta la receta, el
 flujo puede cerrar la consulta y avisar que la receta quedó pendiente.
-El prescriptor autorizado puede reanudar la firma con un permiso
-acotado a esa receta. La receta se presenta como **emitida** una vez
+El prescriptor autorizado puede reanudar la firma dentro de las 24 h
+desde el cierre con un permiso acotado al documento registrado para esa
+receta. Ese permiso no habilita
+lecturas del historial ni la creación de otra receta. La receta se
+presenta como **emitida** una vez
 que incorpora la firma digital y se confirma su persistencia. El
 cierre de la consulta y la emisión son operaciones distintas.
 Bloquear el cierre hasta obtener la firma simplificaría su seguimiento
@@ -306,8 +318,8 @@ respuesta perdida después de solicitarla. El reintento recupera el
 estado del pedido de firma o continúa el mismo trámite sin emitir
 otra receta. El portal solo verifica una receta emitida. Quedan por
 confirmar el prestador, la correlación e idempotencia de su API, el
-plazo de firma posterior y cómo persistir el pendiente si tampoco
-está disponible la copia clínica remota.
+tratamiento de las respuestas tardías y cómo persistir el pendiente si
+tampoco está disponible la copia clínica remota.
 [Propuesta de custodia y firma](../decisiones/propuesta/custodia-de-claves-y-firma-de-recetas.md) · PR-001, p. 2.
 
 ## Estudios durante la consulta

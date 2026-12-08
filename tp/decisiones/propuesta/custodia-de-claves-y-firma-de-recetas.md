@@ -122,15 +122,17 @@ la validación sin llamadas externas. Las diferencias se resolvieron así:
 
 - **Contingencia.** Para reducir la dependencia del camino habitual se
   evalúa la cascada hacia otro método de firma digital habilitado para el
-  profesional, con auditoría. Si falla la alternativa, resta acordar el
-  plazo y la autorización para completar la firma pendiente.
+  profesional, con auditoría. Si queda una receta pendiente al cerrar la
+  consulta, el prescriptor puede retomar la firma con el permiso acotado
+  durante las 24 h siguientes.
 - **Máquina de estados (R):** `redactada → pendiente_firma → emitida →
   anulada`. S precisó tres reglas:
   - los 10 s cubren solo la API del certificador; la aprobación humana tiene
     una ventana de 2 min;
   - una receta pendiente no se entrega y `validacion` la rechaza;
-  - se propone anular a las 72 h si sigue pendiente y avisar al médico y
-    al paciente. El plazo queda por acordar.
+  - al cumplirse 24 h desde el cierre vence el permiso para iniciar un
+    nuevo intento de firma. Queda por definir el estado y el aviso de la
+    receta si sigue pendiente al vencer la ventana.
 - **Autorización:** R pedía una por consulta y S, una por receta. Se resolvió
   con un **lote visible**:
   - el médico ve las N recetas confirmadas y hace una aserción WebAuthn
@@ -193,7 +195,9 @@ la validación sin llamadas externas. Las diferencias se resolvieron así:
    queda `redactada`.
 2. **Autorización.** El cliente muestra el lote y el médico hace una
    aserción WebAuthn sobre la lista de hashes. `api-clinica` la verifica y
-   llama a `firma` por mTLS (consulta activa y límite por médico).
+   llama a `firma` por mTLS. Para iniciar una prescripción se exige una
+   consulta activa y se aplica el límite por médico. Para retomar una
+   receta ya registrada después del cierre rige el permiso acotado.
 3. **Firma.** `firma` revalida REFEPS **al firmar**, aplica la
    `SigningPolicy` y envía los *digests* al certificador principal del
    médico; la receta queda `pendiente_firma`. El médico aprueba con el
@@ -210,12 +214,29 @@ la validación sin llamadas externas. Las diferencias se resolvieron así:
    entrega y la registra por su cuenta.
    [Registro y validación](registro-y-validacion-de-recetas.md).
 
+### Retomar una firma pendiente después del cierre
+
+El prescriptor original se autentica y solicita el permiso para esa
+receta. La plataforma comprueba que la receta quedó registrada como
+pendiente, que el médico sigue autorizado y que todavía no se cumplieron
+24 h desde el cierre registrado por el servidor. La autorización se liga
+a la receta y al documento pendiente
+identificado por su hash, según
+[identidad y control de acceso](identidad-y-control-de-acceso.md#permisos-posteriores-al-cierre).
+
+Para reintentar, `firma` consulta el estado del pedido anterior si la
+respuesta se perdió y continúa el mismo trámite cuando corresponda. Usa
+el documento ya registrado y deja auditada la operación. La receta pasa
+a `emitida` al confirmar la firma digital y la persistencia exigida para
+esa operación. La autorización caduca al cumplirse 24 h desde el cierre o al
+completar o anular la receta.
+
 ### Fallas
 
 | Falla | Respuesta |
 |---|---|
 | La API del certificador no responde en el plazo previsto (10 s como supuesto) | Se usa otra opción de firma digital si está disponible para el médico. Si ninguna responde, la alternativa propuesta es dejar `pendiente_firma` y completar después. La receta se emite una vez firmada y la llamada puede seguir. |
-| El médico no aprueba dentro de la ventana propuesta | La receta sigue `pendiente_firma` y puede reintentar. Se anula con aviso al vencer el plazo de pendientes que se acuerde. |
+| El médico no aprueba dentro de la ventana de aprobación | La receta sigue `pendiente_firma` y puede reintentar dentro de las 24 h posteriores al cierre. Cumplido el plazo, el permiso deja de habilitar nuevos intentos. |
 | REFEPS no responde | Se aplica la política de matrícula de [identidad](identidad-y-control-de-acceso.md). El uso de una comprobación en caché queda sujeto a confirmar la política. |
 | OCSP caído | Se usa la CRL en caché de `firma` si es aceptable. Se evalúa emitir en B-T y sumar la evidencia después solo si la política de firma lo admite. En el portal se verifica según la evidencia disponible y la política de validación. |
 | TSA licenciada caída | Se usa la TSA propia si la política aprobada la admite. En caso contrario la firma sigue pendiente. |
@@ -250,8 +271,10 @@ la validación sin llamadas externas. Las diferencias se resolvieron así:
   la raíz Merkle se firman en el HSM; las credenciales duran 24 h o más y
   están en caché; y las del desborde se emiten por adelantado.
 - **Preguntas abiertas.** Confirmar el prestador, su API, SLA y soporte de
-  lotes. Acordar la contingencia de firma digital y cómo se completa y
-  autoriza una receta pendiente tras el cierre. Verificar qué perfiles
+  lotes. Acordar la contingencia de firma digital, el estado y aviso de
+  una receta pendiente al vencer el plazo y cómo conciliar una respuesta
+  tardía del certificador. Definir cómo persistir el pedido si no está
+  disponible la copia clínica remota. Verificar qué perfiles
   admite la política de cada jurisdicción, qué TSA se puede usar y el
   soporte PKCS#11 de OpenBao y Keycloak.
 
@@ -264,6 +287,7 @@ la validación sin llamadas externas. Las diferencias se resolvieron así:
 | Emisión | Latencia de la plataforma, sin la aprobación humana | p95 ≤ 1 s | Supuesto |
 | Emisión | Latencia de la API del certificador, medida por separado de la aprobación del médico | p95 ≤ 10 s como objetivo propuesto | Supuesto |
 | Carga de firma | Simular ≈ 12 solicitudes de firma por minuto en régimen sostenido y ráfagas al cerrar consultas | Medir tiempo de respuesta y cola de pendientes. El perfil de ráfagas queda por acordar | Carga de referencia |
+| Firma pendiente tras el cierre | Reintentar tras perder la respuesta del prestador. Probar otro documento y un nuevo intento al cumplirse 24 h desde el cierre | Se recupera o completa la misma receta sin emitir otra. Los otros documentos y los nuevos intentos al vencer el plazo se rechazan | Elección de identidad y requisitos de producto |
 | Validación «al instante» | Latencia del portal al verificar una receta e inspección del egreso de `validacion` | Medir tiempo de respuesta y verificar que no depende de llamadas a los certificadores. El umbral de respuesta queda por acordar | PR-001, p. 2 y requisitos de producto |
 | Validez a largo plazo | Recetas en B-LT | ≥ 99,9 % al emitir; 100 % en 24 h | Supuesto |
 | Custodia | Intento de exportar claves o usar el *slot* de otro propósito | 0 éxitos | Regla de la elección |

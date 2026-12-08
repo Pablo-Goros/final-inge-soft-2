@@ -21,8 +21,9 @@ en la que el audio es lo último que se pierde.
 - [Descomposición](descomposicion-del-sistema.md): WebRTC y HTTPS son
   conexiones independientes; la observación no enviada se reenvía de forma
   idempotente.
-- [Identidad](identidad-y-control-de-acceso.md): token de consulta con DPoP;
-  un token acotado de 24 h después del cierre; el teléfono no es un factor.
+- [Identidad](identidad-y-control-de-acceso.md#permisos-posteriores-al-cierre):
+  token de consulta con DPoP y permisos específicos para observaciones
+  diferidas y recetas pendientes dentro de las 24 h desde el cierre.
 
 **Carga acordada:** 200 consultas activas simultáneas, cada una de un
 paciente y un médico. El ensayo supone buena red del médico y red degradada
@@ -152,10 +153,11 @@ asistencial.
   claves nuevas. La rotación periódica es independiente de la reconexión.
   El mecanismo y la cadencia los fija
   [protección del tráfico](proteccion-del-trafico.md).
-- **Hora de las observaciones diferidas:** ganó S, porque la autorización
-  usa solo el alcance del token y la hora del servidor (la del cliente se
-  puede falsificar). Ganó R en la ventana de 24 h de la identidad y en el
-  orden por número de secuencia por consulta.
+- **Hora de las observaciones diferidas.** La autorización usa el alcance
+  del permiso y la hora del servidor. El sistema puede conservar la hora
+  de autoría declarada por el cliente como dato de contexto. La recepción
+  de observaciones diferidas queda limitada a las 24 h desde el cierre que
+  registra el servidor. Se mantiene el orden por secuencia de consulta.
 - **Bandeja de salida (R):** cerrar sesión no borra lo pendiente; solo se
   descarta de forma explícita y auditada. La idempotencia también cubre la
   emisión de recetas. S agregó ligar la clave al contenido (ver F3).
@@ -175,11 +177,15 @@ asistencial.
 - **En el servidor:**
   - Restricción `UNIQUE (consulta_id, idempotency_key)` en la misma
     transacción *append-only*.
-  - Para las recetas, la clave queda ligada al hash del contenido: la misma
-    clave con otro contenido devuelve **409**.
+  - Para observaciones y recetas, la clave queda ligada al contenido. Un
+    reintento idéntico recupera el resultado y la misma clave con contenido
+    distinto devuelve **409**.
 - **Horas:** se guardan la de autoría (declarada por el cliente) y la de
-  recepción. Si difieren en más de 5 min, se marca "registrada en forma
-  diferida". La receta no se acepta fuera de la consulta activa.
+  recepción del servidor. Una observación enviada después del cierre se
+  marca como diferida y requiere el permiso específico. Durante la
+  consulta, el borrador también marca como diferida una diferencia de más
+  de 5 min. Después del cierre puede retomarse la firma de una receta ya
+  registrada como pendiente, con un permiso para ese documento.
 
 ## Justificación
 

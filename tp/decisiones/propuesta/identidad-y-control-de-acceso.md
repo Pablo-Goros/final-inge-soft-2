@@ -86,7 +86,7 @@ alta federada o la verificación de matrícula para emitir una receta.
 | **A2. ReBAC con OpenFGA (estilo Zanzibar)** | Modelo de relaciones expresivo. | Es otro servicio con estado y base propia, consultado por red en cada decisión. Suma un punto de falla y una copia de la relación profesional–paciente que puede desincronizarse. La única relación necesaria nace y muere con la consulta. |
 | **A3. OPA como servicio central (PDP remoto)** | Políticas como código, versionadas y probadas. | Agrega el salto de red y el punto de falla de A2. |
 | **A4. RBAC + token de consulta + OPA en proceso** | Evalúa las políticas sin consultar un motor remoto. Las políticas se prueban en CI. Si cae el IdP, una consulta con token vigente puede seguir. | Hay que diseñar la revocación del token, su ligadura al cliente y qué pasa cuando el servicio desconoce el estado de la consulta. |
-| **A5. Consentimiento explícito por alcance (OAuth delegado)** | Da control al paciente. | No cubre la emergencia ni al paciente inconsciente. Complementa a A4, no la reemplaza. |
+| **A5. Consentimiento explícito por alcance (OAuth delegado)** | Da al paciente control sobre los permisos que otorga. | Requiere que el paciente pueda dar su consentimiento. Complementa a A4. |
 
 ### Momento del acceso clínico
 
@@ -105,6 +105,12 @@ alternativas:
 El permiso ordinario se revoca al cerrar la consulta o si el médico pierde
 su autorización. Los permisos para completar operaciones pendientes tienen
 un alcance propio.
+
+También se evaluó un acceso de emergencia (*break-glass*) con motivo,
+auditoría y revisión posterior. Se descarta para el alcance actual. La
+consulta confirmada establece qué médico atiende al paciente y delimita
+cuándo puede leer su historial. Un motivo de urgencia por sí solo no
+amplía ese permiso.
 
 ### Farmacias adheridas
 
@@ -135,9 +141,11 @@ aplica a ambos casos.
 **Elección del bloque de Seguridad.** I5 para identidad, A4 con
 consentimiento por consulta para autorización, F3 para farmacias y U4 para
 auditoría. El médico asignado puede leer la historia clínica del paciente
-**desde que el núcleo confirma la consulta**. Quedan por resolver los
-permisos posteriores al cierre y el acceso excepcional fuera de una
-consulta (*break-glass*).
+**desde que el núcleo confirma la consulta**. Al cierre se revoca el
+permiso ordinario y se habilitan solo las operaciones acotadas que se
+describen en [permisos posteriores al cierre](#permisos-posteriores-al-cierre).
+El permiso de lectura exige una consulta confirmada y abierta. El diseño
+prescinde de un acceso excepcional de emergencia (*break-glass*).
 
 > - **Identidad:**
 >   - Keycloak propio en alta disponibilidad, en los dos colocation.
@@ -155,8 +163,8 @@ consulta (*break-glass*).
 >     [balanceo de señalización](balanceo-de-senalizacion.md)).
 >   - Políticas OPA evaluadas en proceso.
 >   - Consentimiento por consulta y fallo cerrado ante permisos
->     insuficientes o falta de auditoría. Si se adopta *break-glass*, será
->     una excepción auditada con alcance propio.
+>     insuficientes o falta de auditoría. La lectura por el médico se
+>     limita a la consulta confirmada y abierta a la que está asignado.
 > - **Farmacias:**
 >   - Cuenta individual con WebAuthn para el personal autorizado del
 >     portal, vinculada a su farmacia adherida y habilitada. La validación
@@ -324,10 +332,34 @@ El acceso clínico se evalúa por separado según el estado de la consulta.
    - El servicio de consultas marca la consulta como cerrada y publica el
      evento. Cada servicio agrega `consulta_id` a su lista local de
      revocadas.
-   - La propuesta de emitir un token acotado de hasta 24 h para completar
-     una observación propia queda pendiente de confirmar. Si se adopta,
-     concede solo esa operación y no reabre la lectura de la historia
-     clínica ni de los estudios.
+
+### Permisos posteriores al cierre
+
+Al cerrar la consulta, el permiso general deja de ser válido. El médico
+original puede solicitar una autorización nueva para una tarea concreta
+si su cuenta sigue habilitada. El núcleo comprueba el médico, la consulta,
+la operación y el plazo aplicable con la hora del servidor. El permiso se
+liga a la clave DPoP del cliente. Los dos permisos permiten completar la
+tarea sin volver a abrir el historial ni los estudios.
+
+| Tarea | Alcance del permiso | Comportamiento |
+| --- | --- | --- |
+| **Firmar una receta pendiente** | Solo el prescriptor autorizado, la receta en `pendiente_firma` y el documento que ya quedó registrado | Puede retomar la firma de ese mismo documento. Cambiar el contenido, crear otra receta o usar el permiso para otra receta queda fuera de alcance. Si se perdió la respuesta anterior, primero se recupera el estado del trámite para evitar una segunda emisión. |
+| **Registrar una observación diferida** | Solo el médico que atendió y solo para agregar una observación de la bandeja a esa consulta | Se admite el envío aunque el servidor no lo hubiera recibido antes del cierre. Se guarda como entrada diferida, con la hora de recepción del servidor y la hora de autoría declarada por separado. El reintento con el mismo identificador y contenido devuelve el resultado existente. Si cambia el contenido con el mismo identificador, se rechaza. |
+
+Restringir el envío de observaciones a las que el servidor ya recibió
+dejaría afuera lo que el médico completó durante un corte. Dar acceso
+general después del cierre habilitaría lecturas y operaciones que la tarea
+no requiere. El envío diferido conserva la observación y deja claro cuándo
+se registró. La hora declarada por el dispositivo se conserva como dato
+de contexto y queda fuera de la verificación de autorización. Cada
+operación confirmada conserva su auditoría.
+
+**Ambas tareas tienen un plazo de 24 h desde el cierre de la consulta
+registrado por el servidor.** El núcleo comprueba ese límite al emitir el
+permiso y al recibir la operación. Un permiso nuevo nunca vence después
+del límite original. Cumplidas las 24 h, se rechazan nuevos envíos de
+observaciones y nuevos intentos de firma con estos permisos.
 
 ### Fallas y respuesta
 
@@ -342,8 +374,7 @@ El acceso clínico se evalúa por separado según el estado de la consulta.
 | La operación no puede registrar su auditoría | Se niega la operación protegida. La consulta por video puede continuar. |
 | El sellador o el WORM no están disponibles | Las filas se siguen insertando y se sellan al recuperarse. Se alerta cuando la ventana sin sellar supera los 5 min (supuesto). |
 | Roban el token de consulta | Sin la clave DPoP, el token no sirve en las APIs clínicas. Además está acotado a una consulta y se revoca al cerrarla. |
-| Un profesional sin consulta activa intenta abrir una HC | Recibe 403 por la vía ordinaria. El acceso excepcional por emergencia se evalúa aparte. |
-| *Break-glass*, si se incorpora al alcance | Excepción propuesta con motivo y revisión posterior. El plazo de 15 min y el aviso en menos de 1 min son supuestos pendientes de confirmar. |
+| Un profesional intenta abrir una HC sin una consulta confirmada y abierta con ese paciente | Se rechaza el acceso con 403, incluso si el profesional solicita una excepción por urgencia. |
 
 ## Consecuencias
 
@@ -392,13 +423,11 @@ El acceso clínico se evalúa por separado según el estado de la consulta.
 
 ### Preguntas abiertas
 
-- ¿Qué permisos acotados hacen falta para completar operaciones después
-  del cierre? Separar completar una observación o una firma de volver a
-  consultar el historial.
-- ¿Se contempla acceso excepcional fuera de una consulta y quién puede
-  autorizarlo? Si se habilitan antecedentes externos, acordar un
-  consentimiento específico para consultarlos. El alcance acordado
-  garantiza el historial de las teleconsultas propias.
+- ¿Cómo se avisa y qué seguimiento corresponde si alguna tarea sigue
+  pendiente al cumplirse las 24 h desde el cierre?
+- Si se habilitan antecedentes externos, acordar un consentimiento
+  específico para consultarlos. El alcance acordado garantiza el historial
+  de las teleconsultas propias.
 - ¿Cuánto tiempo se conserva el lugar en la cola o la asignación al
   desconectarse? Acordar los plazos con Videollamadas y con el flujo de
   atención bajo demanda antes de fijar vencimientos de tokens.
@@ -413,9 +442,12 @@ El acceso clínico se evalúa por separado según el estado de la consulta.
 | Continuidad sin registros externos | Simular indisponibilidad de Mi Argentina y REFEPS | Las consultas en curso siguen. La emisión aplica la política de matrícula vigente o se bloquea si no puede verificarla | PR-001, p. 2 y política propuesta |
 | Asignación y alcance del acceso | Dos médicos intentan tomar el mismo pedido. Probar lectura con un médico no asignado y con un token de consulta cerrada | Una sola asignación. Se rechazan las lecturas no autorizadas por la vía ordinaria | Requisitos de producto y PR-007 |
 | Lectura del historial durante la admisión | Probar con el médico asignado durante una reserva, tras confirmarla y en un intento que vence sin confirmarse | Se pueden establecer medios durante la reserva. La lectura se rechaza hasta la confirmación y si vence la reserva. Tras confirmar, el médico asignado puede leer solo el historial del paciente de esa consulta y la lectura queda auditada | Elección y mínimo privilegio |
+| Firma de receta tras el cierre | Retomar una receta pendiente. Probar con otro médico, otro documento, un permiso vencido y una respuesta perdida | Solo se puede firmar el documento pendiente autorizado. No se duplica la emisión ni se habilita leer el historial | Elección y requisitos de producto |
+| Registro diferido tras un corte | Cerrar la consulta con una observación en la bandeja que el servidor todavía no recibió. Reconectar y repetir el envío dentro y fuera del plazo | El médico original registra una sola entrada diferida y auditada. El mismo identificador con contenido distinto se rechaza. Se rechazan los permisos vencidos y la lectura del historial | Elección y continuidad |
+| Límite de permisos de cierre | Solicitar y usar ambos permisos justo antes de las 24 h y al cumplirse las 24 h desde el cierre registrado | Dentro del plazo se aplican los permisos por tarea. Al cumplirse el plazo se rechaza tanto la emisión de permisos como nuevos envíos o intentos de firma | Elección del bloque de Seguridad |
 | Permisos del portal | Probar la validación con cuentas de establecimientos activos y dados de baja. Intentar acceder a la historia clínica con una cuenta del portal | Solo valida el personal autorizado de una farmacia habilitada. La cuenta del portal no accede al historial clínico | Requisitos de producto y alcance de F3 |
 | Token robado | Prueba de reenvío del token sin la clave DPoP | 100 % rechazado | Supuesto |
-| Alerta de *break-glass*, si se adopta | Prueba de extremo a extremo | < 1 min al responsable de datos y al paciente | Supuesto |
+| Lectura por urgencia fuera de consulta | Un médico autenticado intenta abrir un historial sin una consulta confirmada y abierta con ese paciente | Se deniega la lectura y el intento queda registrado | Elección del bloque de Seguridad |
 | Integridad de la auditoría | Alterar una fila ya sellada y recalcular contra el WORM | Detección en la siguiente verificación (diaria) con 0 falsos negativos | Supuesto |
 | Ventana sin sellar | Métrica del sellador | ≤ 60 s en operación normal; alerta si supera 5 min | Supuesto |
 | Contención de la auditoría | Carga con 200 consultas activas y ráfagas de escrituras, lecturas y validaciones auditadas | Medir la latencia de escritura de HC con y sin el sellado por lotes. El margen aceptable y el perfil de ráfagas quedan por acordar | Carga acordada y objetivo de rendimiento |

@@ -100,8 +100,10 @@ requiere su propio registro con quórum.
 La propuesta de seguridad separa probar la identidad de una persona
 de decidir qué puede hacer en una consulta o farmacia. Sus opciones
 siguen sujetas a validar las integraciones de alta, matrícula y
-habilitación de establecimientos. El acceso excepcional fuera de
-consulta requiere una decisión propia. [Propuesta de identidad](../decisiones/propuesta/identidad-y-control-de-acceso.md) · PR-001, p. 2.
+habilitación de establecimientos. El médico asignado puede leer el
+historial mientras la consulta esté confirmada y abierta. El alcance
+actual prescinde del acceso excepcional de emergencia fuera de ese
+flujo. [Propuesta de identidad](../decisiones/propuesta/identidad-y-control-de-acceso.md#elección) · PR-001, p. 2.
 
 | Decisión candidata | Alternativas y razón de la preferencia | Compromiso y verificación |
 |---|---|---|
