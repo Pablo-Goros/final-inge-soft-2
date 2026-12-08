@@ -78,20 +78,23 @@ mecanismo. La matriz de clientes y códecs queda por verificar.
 ### Adaptación de video con cifrado activo
 
 La [adaptación por sentido](../../requisitos-de-producto.md#4-calidad-y-continuidad-del-video)
-está acordada. El responsable de Videollamadas debe confirmar si alcanza con
-ajustar la calidad en cada emisor o si el SFU necesita conmutar capas.
+está acordada. Para el borrador se toma **un flujo de video por emisor**, de
+acuerdo con la [propuesta de Videollamadas](adaptacion-a-conectividad-limitada.md#elección).
+Cada dispositivo ajusta la calidad que envía y el SFU reenvía el flujo
+cifrado. Se conservan las alternativas de varias capas para el caso en que
+las pruebas de adaptación o recuperación justifiquen reconsiderarlas.
 
-| Si Videollamadas define | Opción a evaluar | Consecuencia |
+| Condición | Opción | Consecuencia |
 |---|---|---|
-| Alcanza con que cada dispositivo adapte lo que envía | **Un flujo por emisor**, con calidad ajustada en el dispositivo | Simplifica la integración y evita enviar varias calidades en paralelo. El SFU no puede saltar a una capa que ya esté recibiendo. |
+| Cada dispositivo puede adaptar lo que envía dentro de los objetivos de calidad | **Un flujo por emisor**, elegido para el borrador | Simplifica la integración y evita enviar varias calidades en paralelo. El SFU no puede saltar a una capa que ya esté recibiendo. |
 | El SFU debe conmutar capas | **Varias capas con metadatos en RTP** | Es la primera opción para conmutar capas. Mantiene cifrado el cuadro completo si los clientes y el SFU pueden producir, reenviar e interpretar los metadatos necesarios. |
 | El SFU debe conmutar capas y los metadatos RTP disponibles resultan insuficientes | **VP8 con prefijo técnico visible y autenticado** | Permite evaluar si el SFU reconoce cuadros clave sin acceder al resto del cuadro. Acopla el formato a VP8. Se admite como candidato solo si aporta una mejora medible y se verifica la compatibilidad y la integridad del prefijo. |
 
 El [RFC 9605, §§6.1 y 9.4](https://www.rfc-editor.org/rfc/rfc9605.html#section-6.1)
 describe el reenvío selectivo y los metadatos autenticados. El
 [análisis de VP8 del grupo SFrame](https://datatracker.ietf.org/meeting/109/materials/slides-109-sframe-video-payloads-usage-with-sframe-00.pdf#page=2)
-documenta el problema técnico del prefijo. Quedan por elegir el perfil de
-video y la combinación de clientes, códec y SFU.
+documenta el problema técnico del prefijo. Queda por verificar la
+combinación de clientes, códec y SFU con el flujo elegido.
 
 ### Protección contra la sustitución
 
@@ -121,21 +124,17 @@ consentimiento (**G3**).
 
 ## Elección
 
-Se evaluarán SFrame (RFC 9605) y MLS (RFC 9420) para el borrador.
-Los clientes necesitan un mecanismo compatible de transformación de
-cuadros. La matriz por dispositivo, códec y navegador, la integración
-de la biblioteca y la recuperación de una rotación se verifican en
-preproducción.
-[RFC 9605, §5](https://www.rfc-editor.org/rfc/rfc9605.html#section-5) · [RFC 9420](https://www.rfc-editor.org/rfc/rfc9420.html) · [WebRTC Encoded Transforms](https://developer.mozilla.org/en-US/docs/Web/API/RTCRtpScriptTransform).
+### Criterio de cifrado de medios
 
-### Criterio propuesto para el cifrado de medios
-
-El bloque de seguridad propone **cifrado de extremo a extremo para el
-audio y el video de todas las videollamadas**. Los dispositivos del
-paciente y del médico deben ser los únicos que puedan descifrar el
-contenido. Los servidores de medios reenvían los flujos cifrados, tanto
-en la capacidad habitual como en la reserva y el desborde. Este criterio
-queda pendiente de coordinación con el responsable de videollamadas.
+El borrador exige **cifrado de extremo a extremo para el audio y el video
+de todas las videollamadas**. Los dispositivos del paciente y del médico
+son los únicos autorizados a descifrar el contenido. Los servidores de
+medios reenvían los flujos cifrados en operación habitual, en reserva y en
+desborde. Ante la pérdida total de la conexión IP, la consulta se pausa y
+puede retomar dentro de su plazo. El perfil del borrador prescinde de
+respaldo telefónico.
+[Requisitos de producto](../../requisitos-de-producto.md#4-calidad-y-continuidad-del-video) ·
+[Adaptación](adaptacion-a-conectividad-limitada.md#elección).
 
 ### Mecanismo elegido por el bloque de seguridad
 
@@ -143,8 +142,10 @@ Para la topología propuesta con SFU se elige **SFrame sobre DTLS-SRTP y
 MLS para el acuerdo autenticado de claves**. Esta combinación conserva
 las funciones del SFU y usa un mecanismo estándar para acordar y renovar
 las claves entre dispositivos. A cambio, requiere integrar MLS en los
-clientes y comprobar la compatibilidad del cifrado por cuadro con la
-adaptación de video.
+clientes y comprobar en preproducción la compatibilidad por dispositivo,
+códec y navegador, la adaptación por sentido y la recuperación durante
+una rotación. Los clientes necesitan soporte para transformar cuadros
+codificados. [WebRTC Encoded Transform](https://www.w3.org/TR/webrtc-encoded-transform/).
 
 La señalización entrega los mensajes de MLS. La autoridad de certificación
 acredita la identidad del dispositivo. Cada extremo verifica la credencial
@@ -247,10 +248,10 @@ ronda 2, y en la ronda 3 se decidió por el argumento, no por quién cedió:
   rotar claves **no** fuerza un cuadro clave, salvo para quien entra. El
   KID de SFrame permite distribuir la clave nueva antes de usarla.
 - **Coordinación con Videollamadas.** Actualizar la
-  [adaptación a conectividad limitada](adaptacion-a-conectividad-limitada.md)
-  cuando se elija entre un flujo adaptable y varias capas. El contenido
-  de la llamada requiere cifrado de extremo a extremo. Ante pérdida
-  total de conexión IP, la consulta queda en pausa.
+  matriz de clientes junto con el bloque de video. Verificar el flujo
+  único por emisor a 720p30 nominal y la adaptación por sentido. Si el
+  ajuste del emisor resulta insuficiente, evaluar las variantes de varias
+  capas con el cifrado activo.
 - **Desborde en Argentina.** La capacidad habitual, la reserva y el
   desborde de video se ubican en el país, según el
   [alcance acordado](../../requisitos-de-producto.md#5-ubicación-del-desborde-de-video).
@@ -297,6 +298,7 @@ ronda 2, y en la ronda 3 se decidió por el argumento, no por quién cedió:
 | Sobrecosto de latencia del cifrado por cuadro, p95, en el dispositivo más lento soportado | < 5 ms | Topología (supuesto) |
 | Primer cuadro descifrado desde que entra el segundo miembro, p95 | < 1 s | Supuesto |
 | Degradar solo la subida del paciente | Baja o se pausa su imagen y la del médico se sostiene mientras su enlace lo permita. El cifrado de extremo a extremo se mantiene | Requisitos de producto |
+| Interrumpir por completo la conexión IP de un participante | La consulta queda en pausa y puede retomar con cifrado de extremo a extremo dentro del plazo de reconexión | Requisitos de producto y adaptación |
 | Conmutación con metadatos RTP, si se eligen varias capas | El SFU cambia de capa y el receptor descifra el resultado con el cuadro completo protegido | Perfil candidato |
 | Alterar un byte del prefijo autenticado, si se elige la variante VP8 | El receptor rechaza el cuadro alterado | Perfil candidato |
 | Cambiar entre Wi-Fi y datos móviles conservando el estado de los dos dispositivos | La consulta se retoma dentro del plazo con las claves vigentes, sin reiniciar contadores y con cifrado activo | Política de reconexión |

@@ -88,6 +88,24 @@ alta federada o la verificación de matrícula para emitir una receta.
 | **A4. RBAC + token de consulta + OPA en proceso** | Evalúa las políticas sin consultar un motor remoto. Las políticas se prueban en CI. Si cae el IdP, una consulta con token vigente puede seguir. | Hay que diseñar la revocación del token, su ligadura al cliente y qué pasa cuando el servicio desconoce el estado de la consulta. |
 | **A5. Consentimiento explícito por alcance (OAuth delegado)** | Da control al paciente. | No cubre la emergencia ni al paciente inconsciente. Complementa a A4, no la reemplaza. |
 
+### Momento del acceso clínico
+
+La [admisión](admision-y-recuperacion-de-consultas.md#comportamiento)
+distingue una reserva temporal para un solo médico de la confirmación de
+la consulta tras el primer intercambio cifrado entre los participantes.
+Los dos necesitan permiso para establecer los medios durante la reserva.
+Para la lectura de la historia clínica del paciente se compararon estas
+alternativas:
+
+| Acceso al historial | Beneficio | Costo |
+| --- | --- | --- |
+| Al reservar el pedido para el médico | El profesional puede revisar antecedentes mientras se prepara la sala. | Se accede a datos clínicos aunque la llamada falle o la reserva venza. Hay que auditar y revocar ese acceso si la consulta no se confirma. |
+| **Al confirmar la consulta (elegida)** | El acceso se limita a consultas que llegaron a establecer medios cifrados. | El médico empieza a revisar el historial cuando la llamada ya está en curso. |
+
+El permiso ordinario se revoca al cerrar la consulta o si el médico pierde
+su autorización. Los permisos para completar operaciones pendientes tienen
+un alcance propio.
+
 ### Farmacias adheridas
 
 El personal autorizado entra al portal de farmacias para verificar la firma.
@@ -114,9 +132,12 @@ aplica a ambos casos.
 
 ## Elección
 
-**Propuesta para revisión.** I5 para identidad, A4 con consentimiento por
-consulta para autorización, F3 para farmacias y U4 para auditoría. El
-acceso excepcional fuera de consulta (*break-glass*) queda por definir.
+**Elección del bloque de Seguridad.** I5 para identidad, A4 con
+consentimiento por consulta para autorización, F3 para farmacias y U4 para
+auditoría. El médico asignado puede leer la historia clínica del paciente
+**desde que el núcleo confirma la consulta**. Quedan por resolver los
+permisos posteriores al cierre y el acceso excepcional fuera de una
+consulta (*break-glass*).
 
 > - **Identidad:**
 >   - Keycloak propio en alta disponibilidad, en los dos colocation.
@@ -217,11 +238,10 @@ descartar OpenFGA y un PDP central. Las diferencias se resolvieron así:
     caída breve de REFEPS si el equipo confirma la política de verificación.
   - Ningún componente de autorización agrega un salto de red.
 - **Confidencialidad (PR-001, p. 2; Ley 26.529, a verificar):**
-  - El permiso normal de lectura de la HC y los estudios se limita al
-    médico asignado y al paciente de esa consulta activa. Cualquier permiso
-    posterior al cierre se limita a las operaciones expresamente habilitadas
-    y queda por definir. El acceso excepcional fuera de la consulta también
-    requiere una decisión del equipo.
+  - El médico asignado puede leer el historial del paciente entre la
+    confirmación y el cierre mientras conserve su autorización. Una sala
+    que falla durante la admisión no expone el historial al médico reservado.
+    Cada lectura requiere autorización y auditoría.
   - Esto cierra la IDOR que dejaría RBAC solo y responde a la crítica de
     PR-007 con un control de acceso concreto.
 - **Integridad de la auditoría:**
@@ -244,10 +264,10 @@ descartar OpenFGA y un PDP central. Las diferencias se resolvieron así:
 
 ## Flujo de punta a punta: ingreso a la consulta
 
-Complementa el paso 2 de la
-[asignación de servidores de medios](asignacion-de-servidores-de-medios.md),
-donde la API "valida el rol y emite un token": ese token es el token de
-consulta.
+Complementa la [admisión de consultas](admision-y-recuperacion-de-consultas.md)
+y la [asignación de servidores de medios](asignacion-de-servidores-de-medios.md).
+La autorización para establecer medios se vincula al intento de admisión.
+El acceso clínico se evalúa por separado según el estado de la consulta.
 
 1. **Autenticación.**
    - El paciente o el profesional inicia sesión en Keycloak con OIDC
@@ -260,32 +280,34 @@ consulta.
      pedido. Estar en la cola no otorga al médico acceso a su historia
      clínica ni a sus estudios.
    - Cuando varios médicos intentan tomar el mismo pedido, el servicio
-     confirma una sola asignación. Al emitir permisos para la consulta,
-     comprueba que el usuario corresponda al paciente o al médico asignado,
-     que la consulta esté activa y que la matrícula del médico cumpla la
-     política de verificación propuesta. El consentimiento por consulta se
-     registra por separado. El momento exacto para habilitar la lectura al
-     médico sigue pendiente de decisión.
-3. **Emisión del token de consulta.**
-   - El cliente presenta su clave pública DPoP. La plataforma firma un
-     token para el usuario y la consulta, acotado a las acciones de su rol
-     y ligado a esa clave. Según corresponda, las acciones incluyen leer
-     la HC, escribir observaciones, ver estudios o prescribir.
-   - El vencimiento del token y los plazos para retomar el pedido o la
-     consulta deben quedar alineados. Cuando la consulta se cierra, la
-     autorización ordinaria se revoca aunque el token siga vigente.
-   - El ingreso queda auditado en la misma transacción.
-4. **Señalización y medios.** La señalización valida el token y la prueba
-   del cliente. En la topología propuesta, el orquestador asigna un SFU.
-   Para establecer el cifrado de medios, los clientes deben poder verificar
-   por separado la asignación de ambos participantes emitida por el núcleo
-   clínico, según la [propuesta de cifrado](proteccion-del-trafico.md).
+     concede una sola reserva. Comprueba la identidad de ambos
+     participantes y que la matrícula del profesional cumpla la política
+     de verificación. Registra el consentimiento por consulta por separado.
+3. **Autorización de medios durante la reserva.** El núcleo clínico firma
+   una autorización para cada participante, ligada a su clave pública
+   DPoP y al intento de admisión. Es válida mientras dure la reserva y
+   permite preparar la llamada. Los permisos clínicos se evalúan por
+   separado.
+4. **Señalización y confirmación.** La señalización valida la autorización
+   de medios y la prueba del cliente. Los dispositivos comprueban de forma
+   independiente la asignación de ambos participantes, según la
+   [propuesta de cifrado](proteccion-del-trafico.md). El núcleo confirma la
+   consulta tras el primer intercambio cifrado en ambos sentidos mientras
+   la reserva siga vigente. Si vence la reserva, esa autorización deja de
+   servir para ingresar a la sala.
 5. **Acceso a datos clínicos.**
+   - Tras confirmar la consulta, el núcleo emite el token clínico ligado
+     al usuario, la consulta y la clave DPoP, con permisos acotados al rol.
+     La lectura del historial se habilita al médico asignado para el
+     paciente de esa consulta. El núcleo registra la emisión en auditoría.
    - Cada pedido a las APIs de HC, estudios o recetas lleva el token y una
      prueba DPoP.
    - El servicio valida la firma, el vencimiento, la prueba DPoP y que la
      consulta no esté en la lista local de revocadas.
-   - OPA evalúa la política (rol + consulta activa + recurso del paciente).
+   - OPA evalúa el rol, el estado confirmado de la consulta y el alcance
+     del recurso del paciente. La vigencia del token se alinea con el
+     plazo de reconexión. El cierre revoca el acceso aunque el token siga
+     vigente.
    - En operación normal se registra la auditoría en la misma transacción
      y se entrega el dato después de confirmarla.
    - Los estudios se sirven con URL firmadas de vida corta (minutos).
@@ -370,10 +392,9 @@ consulta.
 
 ### Preguntas abiertas
 
-- ¿En qué momento exacto se habilita la lectura de la HC al médico
-  asignado? ¿Qué operaciones, si alguna, requieren un permiso acotado
-  después del cierre? Separar completar una observación o una firma de
-  volver a consultar el historial.
+- ¿Qué permisos acotados hacen falta para completar operaciones después
+  del cierre? Separar completar una observación o una firma de volver a
+  consultar el historial.
 - ¿Se contempla acceso excepcional fuera de una consulta y quién puede
   autorizarlo? Si se habilitan antecedentes externos, acordar un
   consentimiento específico para consultarlos. El alcance acordado
@@ -387,10 +408,11 @@ consulta.
 | Qué se mide | Cómo | Umbral | Origen |
 | --- | --- | --- | --- |
 | Latencia agregada por la autorización (JWT + DPoP + OPA) en el acceso a la HC | Trazas por pedido | p99 < 2 ms | Supuesto |
-| Emisión del token desde que la asignación está habilitada | Trazas, con la espera en cola medida por separado | p95 < 3 s | Supuesto |
+| Emisión de la autorización de medios desde que la reserva está habilitada | Trazas, con la espera en cola medida por separado | p95 < 3 s | Supuesto |
 | Continuidad sin IdP | Apagar Keycloak en ambos sitios con 200 consultas activas y tokens vigentes | 0 consultas activas cortadas por la caída del IdP | PR-001, p. 2 y carga acordada |
 | Continuidad sin registros externos | Simular indisponibilidad de Mi Argentina y REFEPS | Las consultas en curso siguen. La emisión aplica la política de matrícula vigente o se bloquea si no puede verificarla | PR-001, p. 2 y política propuesta |
 | Asignación y alcance del acceso | Dos médicos intentan tomar el mismo pedido. Probar lectura con un médico no asignado y con un token de consulta cerrada | Una sola asignación. Se rechazan las lecturas no autorizadas por la vía ordinaria | Requisitos de producto y PR-007 |
+| Lectura del historial durante la admisión | Probar con el médico asignado durante una reserva, tras confirmarla y en un intento que vence sin confirmarse | Se pueden establecer medios durante la reserva. La lectura se rechaza hasta la confirmación y si vence la reserva. Tras confirmar, el médico asignado puede leer solo el historial del paciente de esa consulta y la lectura queda auditada | Elección y mínimo privilegio |
 | Permisos del portal | Probar la validación con cuentas de establecimientos activos y dados de baja. Intentar acceder a la historia clínica con una cuenta del portal | Solo valida el personal autorizado de una farmacia habilitada. La cuenta del portal no accede al historial clínico | Requisitos de producto y alcance de F3 |
 | Token robado | Prueba de reenvío del token sin la clave DPoP | 100 % rechazado | Supuesto |
 | Alerta de *break-glass*, si se adopta | Prueba de extremo a extremo | < 1 min al responsable de datos y al paciente | Supuesto |
