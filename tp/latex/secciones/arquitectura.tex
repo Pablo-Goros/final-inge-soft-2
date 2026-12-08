@@ -1,0 +1,256 @@
+\section{Arquitectura candidata}
+\label{sec:arquitectura}
+
+\encargo{Pablo (editor de toda la sección)}{%
+Es la sección más pesada y la que más mira la cátedra. La consigna pide,
+para cada capa o componente, \emph{la implementación elegida, las razones,
+las debilidades y las opciones analizadas}, con referencias, y explicar
+cómo la arquitectura resuelve cada atributo de calidad. También pide
+detalle de lenguaje, frameworks, librerías, metodologías y procesos.
+\begin{itemize}[nosep]
+  \item Cada responsable escribe su subsección con la plantilla de abajo.
+        Pablo unifica la voz, elimina repeticiones entre subsecciones y
+        verifica que los nombres coincidan con los diagramas C4 y 4+1.
+  \item Fuentes: \texttt{tp/informe/arquitectura.md} y las propuestas de
+        \texttt{tp/decisiones/propuesta/}. Las decisiones ya están tomadas:
+        se trata de pasarlas a prosa justificada, no de rediscutirlas.
+  \item Nada de servicios gestionados ni privativos: si aparece un
+        producto, aclarar que es autooperado y su licencia.
+\end{itemize}}
+
+% ---------------------------------------------------------------------------
+% PLANTILLA POR COMPONENTE (copiar en cada subsección):
+%
+% \subsubsection{Nombre del componente}
+% \paragraph{Responsabilidad.} Qué hace y qué no hace.
+% \paragraph{Implementación elegida.} Producto, lenguaje, framework,
+%   librerías, versión o licencia.
+% \paragraph{Opciones analizadas.} Tabla o lista de alternativas con el
+%   criterio que las descarta.
+% \paragraph{Razones de la elección.} Requisito, restricción o atributo que
+%   la motiva, con cifras cuando haga falta.
+% \paragraph{Debilidades.} Qué se paga y cómo se mitiga.
+% \paragraph{Atributos que resuelve.} Referencia a la sección de atributos.
+% \paragraph{Referencias.} Propuesta, fuentes de la materia, normas.
+% ---------------------------------------------------------------------------
+
+\subsection{Visión general y estilo arquitectónico}
+\label{sec:arq-vision}
+
+\encargo{Pablo}{%
+\begin{itemize}[nosep]
+  \item Presentar los dos planos: \textbf{plano de medios} (señalización,
+        orquestador y SFU) y \textbf{núcleo clínico} modular con unidades
+        de ejecución aisladas por función, red y credenciales.
+  \item Justificar el estilo frente a las alternativas de la propuesta de
+        descomposición: monolito con señalización adentro, microservicio
+        por módulo clínico y núcleo modular aislado (elegido, C').
+        Usar EXT-001, secciones «Estilos Arquitectónicos» y
+        «Microservicios», y la devolución de Clases Virtuales (PR-005).
+  \item Tabla de límites de ejecución y de datos de
+        \texttt{arquitectura.md}: un código base, \comp{api-clinica},
+        PostgreSQL con esquemas y roles por módulo, rol de validación
+        separado, acceso acotado al HSM, señalización separada del SFU,
+        canales independientes en el cliente.
+  \item Cerrar con cómo se verificaría: reinicio de la API clínica con
+        200 consultas activas sin cortar llamadas.
+\end{itemize}}
+
+\subsection{Vistas C4}
+\label{sec:arq-c4}
+
+\encargo{Mateo (diagramas) y Pablo (texto)}{%
+Mateo dibuja los tres niveles con la plantilla común. Cada figura lleva un
+párrafo que explique qué muestra y qué decisión refleja.
+\begin{itemize}[nosep]
+  \item \textbf{Contexto}: paciente, médico, farmacéutico, operador;
+        sistemas externos (certificadores de firma, Red Nacional de Salud
+        Digital, REFES, ReNaPDiS, proveedor de identidad si aplica).
+  \item \textbf{Contenedores}: clientes web, señalización, orquestador,
+        SFU y TURN, \comp{api-clinica}, portal de validación, PostgreSQL,
+        NATS/JetStream, MinIO, Orthanc, Keycloak, OpenBao, HSM. Protocolos
+        en cada flecha (HTTPS, WebRTC/DTLS-SRTP, FHIR, DICOMweb).
+  \item \textbf{Componentes}: al menos \comp{api-clinica} (atención,
+        historia clínica, recetas, estudios) y el plano de medios.
+  \item Fuentes: \texttt{tp/recursos/contexto-c4.md} y
+        \texttt{tp/recursos/contenedores-c4.md}.
+\end{itemize}}
+
+% \begin{figure}[H]
+%   \centering
+%   \includegraphics[width=\textwidth]{c4-contexto}
+%   \caption{Diagrama de contexto (C4, nivel 1).}
+%   \label{fig:c4-contexto}
+% \end{figure}
+
+\subsection{Vistas lógica y de desarrollo (4+1)}
+\label{sec:arq-4mas1}
+
+\encargo{Manuel}{%
+Las vistas de 4+1 se reparten en el informe: la lógica y la de desarrollo
+van acá, la física en la sección de vista física y las de procesos y
+escenarios en los puntos críticos. Este apartado arranca con una tabla que
+diga qué vista está dónde y qué responde cada una.
+\begin{itemize}[nosep]
+  \item \textbf{Vista lógica}: módulos del núcleo y del plano de medios con
+        sus responsabilidades y dependencias, coherente con los contenedores
+        de C4.
+  \item \textbf{Vista de desarrollo}: repositorio único, pipeline, imágenes
+        por rol, cómo se generan imágenes reducidas para los roles expuestos
+        (portal de farmacias) y privilegiados (HSM).
+  \item Cruzar los nombres con Mateo antes de las 13 h del 9/12.
+\end{itemize}}
+
+\subsection{Plano de medios}
+\label{sec:arq-medios}
+
+\encargo{Mateo}{%
+Una subsubsección por componente, con la plantilla.
+\begin{itemize}[nosep]
+  \item \textbf{Topología de transmisión}: SFU mediasoup en los dos
+        núcleos, coturn propio de respaldo; opciones malla, MCU, SFU en
+        cascada; LiveKit OSS como segunda opción. Cifrado de extremo a
+        extremo por cuadro.
+  \item \textbf{Asignación de servidores de medios}: orquestador propio
+        como único escritor; SFU de reserva preasignado en el otro núcleo;
+        qué pasa si se pierde la autoridad sobre la asignación.
+  \item \textbf{Balanceo de señalización}: HAProxy \texttt{leastconn},
+        NATS núcleo, registro de la sala en etcd, sitio ancla.
+  \item \textbf{Adaptación a conectividad limitada}: perfil 720p30,
+        adaptación por sentido, prioridad del audio, pausa ante pérdida de
+        IP, sin respaldo telefónico.
+  \item Lenguaje y librerías del lado servidor y del cliente (WebRTC,
+        insertable streams para el cifrado por cuadro).
+\end{itemize}}
+
+\subsection{Núcleo clínico}
+\label{sec:arq-nucleo}
+
+\encargo{Lucas}{%
+Una subsubsección por módulo, con la plantilla. El detalle completo está en
+las propuestas; acá va la versión justificada y sin historia de debate.}
+
+\subsubsection{Admisión y atención bajo demanda}
+\label{sec:arq-admision}
+\encargo{Lucas}{%
+Cola, asignación única de médico, confirmación de la consulta y
+recuperación. Fuente: \texttt{admision-y-recuperacion-de-consultas.md}.
+Lo de fallas y reconexión se desarrolla en el punto crítico; acá solo el
+componente y su elección.}
+
+\subsubsection{Historia clínica}
+\label{sec:arq-hc}
+\encargo{Lucas}{%
+\begin{itemize}[nosep]
+  \item Alcance: alternativas A0--A3 y elección híbrida A3 con modelo M1.
+        Aclarar el alcance pendiente de validar frente a los requisitos de
+        producto (datos propios) y la dependencia del bus de la Red Nacional
+        de Salud Digital.
+  \item Orden de carga de antecedentes mientras el paciente espera:
+        lo guardado, el bus (FHIR, Res.~680/2018) y lo que aporta el
+        paciente. Caché \texttt{hc\_externa} de 24~h.
+  \item Persistencia en PostgreSQL con esquema propio; aportes del paciente
+        con estados \emph{en tránsito}, \emph{aceptado} y \emph{rechazado};
+        perfil declarado versionado.
+  \item Firma de cierre digital (F1) en el mismo lote que las recetas.
+        Publicación al bus solo de lo que registró el médico.
+  \item Debilidades: cobertura del bus incierta (estimación de $f$),
+        dependencia de un acuerdo de acceso.
+\end{itemize}}
+
+\subsubsection{Registro y validación de recetas}
+\label{sec:arq-recetas}
+\encargo{Lucas}{%
+\begin{itemize}[nosep]
+  \item SPA propia para farmacias habilitadas en REFES, cuenta por
+        farmacéutico con WebAuthn. Lectura del QR (CUIR + hash) y búsqueda
+        de respaldo por CUIR + DNI.
+  \item Verificación de la firma PAdES con EU DSS (L1), sin llamada externa
+        en la validación.
+  \item Rol \comp{validacion} de solo lectura con las funciones
+        \texttt{consultar\_por\_hash}, \texttt{consultar\_por\_cuir\_y\_dni}
+        y \texttt{validar}; estados emitida, anulada, vencida y suspendida;
+        resultado «Firma digital verificada \textperiodcentered{} Vigencia sin confirmar» si la
+        réplica está atrasada.
+  \item La dispensa queda fuera: la registra la farmacia. Doble dispensa
+        como riesgo identificado (pasárselo a la sección de riesgos).
+  \item Opciones: subir el PDF frente al QR, portal externo, alcance de la
+        validación (V1 fuera de alcance).
+\end{itemize}}
+
+\subsubsection{Acceso y visualización de estudios}
+\label{sec:arq-estudios}
+\encargo{Lucas}{%
+\begin{itemize}[nosep]
+  \item Origen O4: primero el bus, después la subida del paciente (tus,
+        hasta 1~GB, con velocidad limitada durante la consulta). O3
+        (federación con PACS) como evolución.
+  \item Almacenamiento E1 en dos etapas: bucket de tránsito en MinIO y
+        copia definitiva confirmada en ambos sitios; retención de 10 años
+        con object lock; Orthanc para la ingesta.
+  \item Visualización T2: DICOMweb estático servido por nginx, URL firmada
+        por serie de 5 minutos como máximo.
+  \item Cifras: 31,5~TB por año, 630~TB en 10 años con réplica; egreso de
+        0,6~Gbps en el pico.
+  \item Debilidades: costo de almacenamiento, estudios que el paciente no
+        tiene, diferencias de DICOM (aviso al médico).
+\end{itemize}}
+
+\subsection{Seguridad}
+\label{sec:arq-seguridad}
+
+\encargo{Manuel}{%
+Una subsubsección por componente, con la plantilla.
+\begin{itemize}[nosep]
+  \item \textbf{Identidad y control de acceso}: Keycloak autooperado
+        (I5), autorización por consulta (A4) con lectura desde que el núcleo
+        confirma la consulta, farmacias (F3), auditoría (U4), sin
+        \emph{break-glass}, permisos posteriores al cierre y regla de
+        lectura degradada.
+  \item \textbf{Protección del tráfico}: cifrado de extremo a extremo de
+        medios, mTLS interno, gestión de claves, tratamiento de metadatos y
+        su retención.
+  \item \textbf{Custodia de claves y firma de recetas}: firma remota del
+        médico con certificador externo y uno de respaldo (M5), HSM para
+        claves de plataforma, OpenBao para secretos (P4, R3).
+\end{itemize}}
+
+\subsection{Comunicación, persistencia e infraestructura}
+\label{sec:arq-infra}
+
+\encargo{Pablo}{%
+\begin{itemize}[nosep]
+  \item \textbf{Comunicación entre componentes}: NATS para lo efímero,
+        JetStream para eventos durables, outbox transaccional en PostgreSQL;
+        RabbitMQ con colas quorum como alternativa evaluada.
+  \item \textbf{Persistencia}: PostgreSQL con Patroni, primario único y
+        acuse síncrono en el otro sitio; respaldo y recuperación.
+  \item \textbf{Plataforma}: colocation nacional en AMBA y Córdoba con
+        operadores distintos; desborde IaaS opcional en Argentina, sin
+        servicios gestionados.
+  \item \textbf{Orquestación y despliegue}: contenedores OCI con
+        systemd/Podman y Quadlet, VMs KVM, SO inmutable con \texttt{mkosi},
+        OpenTofu y Ansible; Kubernetes autooperado como alternativa.
+  \item \textbf{Monitoreo}: sondas externas a los dos sitios, observación
+        local por sitio, métricas de la llamada sin datos clínicos.
+\end{itemize}}
+
+\subsection{Tecnologías, metodología y proceso de desarrollo}
+\label{sec:arq-desarrollo}
+
+\encargo{Pablo, con aportes de todos}{%
+La consigna lo pide explícitamente: lenguajes, frameworks, librerías,
+metodologías y procesos. Tabla única con componente, lenguaje, framework y
+librerías principales, licencia y por qué. Después, el proceso: control de
+versiones, revisión, pruebas (unitarias, integración, carga, caos),
+integración continua, imágenes firmadas y estrategia de despliegue con
+consultas activas (referencia al punto crítico).}
+
+\subsection{Cómo la arquitectura resuelve cada atributo}
+\label{sec:arq-atributos}
+
+\encargo{Pablo}{%
+Tabla de cierre: una fila por atributo de calidad, en el mismo orden que la
+sección~\ref{sec:atributos}, con los mecanismos que lo resuelven y la
+sección o punto crítico donde se desarrolla. Es la trazabilidad que pide la
+consigna.}

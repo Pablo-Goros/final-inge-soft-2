@@ -19,7 +19,7 @@ partida para el reparto. Consultar el estado de cada decisión en
 | Videollamadas | Mateo |
 | Seguridad | Manuel |
 | Datos clínicos e integraciones | Lucas |
-| Integración y envío del informe | Por asignar |
+| Integración y envío del informe | Todo el equipo |
 
 ### Infraestructura y estructura
 
@@ -83,6 +83,45 @@ partida para el reparto. Consultar el estado de cada decisión en
   Definir de dónde vienen los estudios, qué se copia y por cuánto tiempo,
   qué visor y almacenamiento se usan y cómo se protege el ancho de banda
   de la videollamada al abrir un estudio.
+
+## Reparto del informe
+
+Cada sección del informe tiene un editor que unifica la redacción. Los
+responsables de bloque escriben su parte y el editor la integra con una
+sola voz. La carátula, el índice, la bibliografía, la revisión final y el
+PDF quedan a cargo de todo el equipo.
+
+| Persona | Contenido propio | Diagramas | Edita |
+|---|---|---|---|
+| Pablo | Estructura en [Arquitectura candidata](informe/arquitectura.md); punto crítico «Despliegue con consultas activas» | Secuencia de su punto crítico | [Arquitectura candidata](informe/arquitectura.md) y [Vista física](informe/vista-fisica.md) |
+| Mateo | Medios en Arquitectura candidata; punto crítico «Transporte de video y adaptación de la llamada» | C4 de contexto, contenedores y componentes; plantilla común de diagramas; secuencia de su punto crítico | [Requisitos funcionales](informe/requisitos-funcionales.md), ordenados por importancia |
+| Manuel | Identidad y auditoría en Arquitectura candidata; puntos críticos «Validación de firma en farmacias» y «Caída del prestador de firma digital» | Vistas lógica, de desarrollo y física de 4+1; aprobación de las secuencias de todos, que forman las vistas de procesos y escenarios; secuencias de sus puntos críticos | [Atributos de calidad](informe/atributos-de-calidad.md) |
+| Lucas | Historia clínica, recetas y estudios en Arquitectura candidata; puntos críticos «Atención bajo demanda y reconexión», «Falla del control de salas», «Escrituras clínicas durante la caída de un sitio» y «Estudios durante la consulta» | Secuencias y estados de sus puntos críticos | [Supuestos](informe/supuestos.md) y [Riesgos, no riesgos y trade-offs](informe/riesgos-no-riesgos-y-trade-offs.md) |
+
+### Formato común
+
+- Cada componente de Arquitectura candidata detalla la implementación
+  elegida, las opciones analizadas, las razones de la elección, las
+  debilidades, los atributos de calidad que resuelve y las referencias.
+- Cada punto crítico detalla el problema, la solución, el diagrama UML,
+  el comportamiento ante fallas y la justificación.
+- Los diagramas usan la plantilla de Mateo: misma herramienta, mismo estilo
+  y los nombres de componentes y estados definidos en las propuestas.
+- La vista física se dibuja una sola vez, en la vista física de 4+1.
+  Pablo le pasa a Manuel los servidores, protocolos y zonas.
+- Cada persona le pasa a Lucas de tres a cinco supuestos y riesgos de su
+  bloque.
+
+### Cronograma
+
+| Momento | Tarea |
+|---|---|
+| 8/12, primero | Mateo publica la plantilla de diagramas con los nombres de componentes |
+| 8/12, noche | Cada persona sube su contenido, sus secuencias y sus supuestos y riesgos |
+| 9/12, 13 h | Mateo y Manuel cruzan C4 con las vistas lógica y de desarrollo; Manuel aprueba las secuencias |
+| 9/12, 15 h | Los editores cierran sus secciones |
+| 9/12, 20 h | Revisión final de todo el equipo y armado del PDF |
+| 9/12, antes de las 24 h | Envío por correo |
 
 ## Coordinación y cierre del informe
 

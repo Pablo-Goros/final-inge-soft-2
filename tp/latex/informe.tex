@@ -1,0 +1,100 @@
+% Informe final de Ingeniería del Software II: Plataforma de Telemedicina.
+%
+% Compilar desde esta carpeta (o subir la carpeta tp/latex a Overleaf):
+%   latexmk -pdf informe.tex
+% El documento usa biber para la bibliografía.
+%
+% Cada sección vive en secciones/ y se edita por separado. Los recuadros
+% «Encargo» describen qué debe cubrir cada parte y quién la escribe.
+% Para ocultarlos en la versión que se entrega, cambiar \encargostrue
+% por \encargosfalse.
+
+\documentclass[11pt,a4paper]{article}
+
+% --- Idioma y tipografía ---
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-noquoting,es-tabla]{babel}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{csquotes}
+
+% --- Página ---
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{parskip}
+
+% --- Tablas, figuras y código ---
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{enumitem}
+
+% --- Recuadros de encargo ---
+\usepackage[most]{tcolorbox}
+
+% --- Referencias ---
+\usepackage[backend=biber,style=numeric,sorting=none]{biblatex}
+\addbibresource{bibliografia.bib}
+\usepackage[hidelinks]{hyperref}
+
+% Las figuras se guardan en tp/recursos, según las reglas del trabajo final.
+\graphicspath{{../recursos/}{figuras/}}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{Plataforma de Telemedicina en Tiempo Real}
+\fancyhead[R]{Ingeniería del Software II}
+\fancyfoot[C]{\thepage}
+
+\lstset{basicstyle=\ttfamily\small,breaklines=true,frame=single}
+
+% --- Macros del equipo ---
+\newif\ifencargos
+\encargostrue % \encargosfalse para la versión final
+
+% \encargo{Responsable}{Qué hay que escribir}
+\newcommand{\encargo}[2]{%
+  \ifencargos
+  \begin{tcolorbox}[colback=yellow!6,colframe=orange!70!black,
+      title={Encargo: #1},fonttitle=\bfseries\small,fontupper=\small,
+      breakable]
+    #2
+  \end{tcolorbox}
+  \fi}
+
+% \pendiente{texto}: marca en línea algo que falta completar.
+\newcommand{\pendiente}[1]{\ifencargos\textcolor{red}{[Pendiente: #1]}\fi}
+
+% Nombres de componentes: usar siempre estas macros para que texto,
+% diagramas y tablas digan lo mismo.
+\newcommand{\comp}[1]{\texttt{#1}}
+
+\begin{document}
+
+\input{secciones/caratula}
+
+\tableofcontents
+\clearpage
+
+\input{secciones/introduccion}
+\input{secciones/funcionalidad}
+\input{secciones/atributos-de-calidad}
+\input{secciones/arquitectura}
+\input{secciones/puntos-criticos}
+\input{secciones/vista-fisica}
+\input{secciones/supuestos}
+\input{secciones/riesgos-no-riesgos-y-trade-offs}
+\input{secciones/conclusion}
+
+\clearpage
+\printbibliography[heading=bibintoc,title={Bibliografía}]
+
+\end{document}

@@ -1,0 +1,118 @@
+\section{Puntos críticos}
+\label{sec:puntos-criticos}
+
+\encargo{cada responsable escribe sus puntos; Manuel aprueba los diagramas}{%
+La consigna pide detallar cómo se resuelven los puntos críticos, con
+justificación y, si hace falta, UML de la implementación. Acá viven las
+vistas de procesos y de escenarios de 4+1: cada punto lleva al menos un
+diagrama de secuencia o de estados hecho con la plantilla común de Mateo.
+Manuel revisa que todos los diagramas usen los mismos nombres.
+Fuente: \texttt{tp/informe/puntos-criticos.md}, que ya tiene los ocho
+puntos escritos en prosa.}
+
+% ---------------------------------------------------------------------------
+% PLANTILLA POR PUNTO CRÍTICO:
+%
+% \subsection{Nombre}
+% \paragraph{Problema.} Qué puede salir mal y por qué importa (atributo,
+%   requisito, carga).
+% \paragraph{Solución.} Mecanismo elegido, paso a paso.
+% \paragraph{Diagrama.} Secuencia o estados (figura).
+% \paragraph{Comportamiento ante fallas.} Tabla: falla, qué ve el usuario,
+%   qué hace el sistema, cómo se recupera.
+% \paragraph{Justificación.} Alternativas descartadas y por qué.
+% \paragraph{Verificación.} Cómo se probaría en una implementación futura.
+% ---------------------------------------------------------------------------
+
+\subsection{Atención bajo demanda y reconexión}
+\label{sec:pc-admision}
+\encargo{Lucas}{%
+\begin{itemize}[nosep]
+  \item Problema: asignar a cada paciente un único médico con 200 consultas
+        concurrentes, sin duplicar salas, y retomar la misma consulta tras
+        un corte.
+  \item Solución: cola en el núcleo, asignación única, confirmación de la
+        consulta (que es lo que habilita la lectura de la historia
+        clínica), ventanas de reconexión de 2 y 5 minutos.
+  \item Diagramas: secuencia de admisión y diagrama de estados de la
+        consulta (en cola, asignada, confirmada, en curso, pausada,
+        cerrada).
+  \item Fuente: \texttt{admision-y-recuperacion-de-consultas.md}.
+\end{itemize}}
+
+\subsection{Transporte de video y adaptación de la llamada}
+\label{sec:pc-video}
+\encargo{Mateo}{%
+Escalera de adaptación por sentido, prioridad del audio, cifrado por
+cuadro sobre DTLS-SRTP, uso de TURN, pausa ante pérdida de IP. Secuencia de
+establecimiento de la llamada y diagrama de estados de la adaptación.
+Fuentes: \texttt{topologia-de-transmision-de-video.md} y
+\texttt{adaptacion-a-conectividad-limitada.md}.}
+
+\subsection{Falla del control de salas}
+\label{sec:pc-control-salas}
+\encargo{Lucas}{%
+Qué pasa si cae la señalización, el orquestador o un SFU: los medios sanos
+siguen, el orquestador es el único escritor de la asignación, se usa el SFU
+de reserva preasignado, se suspenden admisiones nuevas si se pierde la
+autoridad y se priorizan las reconexiones. Secuencia de conmutación al SFU
+de reserva. Coordinar con Mateo los detalles de medios. Fuentes:
+\texttt{asignacion-de-servidores-de-medios.md} y
+\texttt{balanceo-de-senalizacion.md}.}
+
+\subsection{Escrituras clínicas durante la caída de un sitio}
+\label{sec:pc-escrituras}
+\encargo{Lucas}{%
+\begin{itemize}[nosep]
+  \item Problema: que una observación no se pierda ni se duplique si cae
+        un sitio o se pierde la respuesta.
+  \item Solución: identificador de reintento (idempotencia), confirmación
+        clínica solo con persistencia en ambos sitios, estado pendiente
+        visible para el médico, lectura degradada acotada al médico
+        asignado con permiso vigente.
+  \item Incluir el modelo de historia clínica (tablas principales) y la
+        recuperación ante corrupción o borrado.
+  \item Diagramas: secuencia de guardado con pérdida de respuesta antes y
+        después de confirmar.
+  \item Fuentes: \texttt{historia-clinica-alcance-y-persistencia.md} y
+        \texttt{tp/recursos/escritura-clinica-ante-falla.md}.
+\end{itemize}}
+
+\subsection{Validación de firma en farmacias}
+\label{sec:pc-validacion}
+\encargo{Manuel}{%
+Flujo de punta a punta: lectura del QR, autenticación WebAuthn, consulta al
+rol de validación, verificación PAdES, resultado y auditoría; incluye el
+estado «Vigencia sin confirmar». Secuencia del flujo y tabla de resultados
+posibles. Coordinar con Lucas, que escribe el componente de recetas.
+Fuente: \texttt{registro-y-validacion-de-recetas.md}.}
+
+\subsection{Caída del prestador de firma digital}
+\label{sec:pc-firma}
+\encargo{Manuel}{%
+Certificador principal y de respaldo, receta pendiente de firma, plazo de
+24~h después del cierre, estados «Firma en verificación» y «Vencida sin
+emitir». Diagrama de estados de la receta y secuencia de la contingencia.
+Fuente: \texttt{custodia-de-claves-y-firma-de-recetas.md}.}
+
+\subsection{Estudios durante la consulta}
+\label{sec:pc-estudios}
+\encargo{Lucas}{%
+\begin{itemize}[nosep]
+  \item Problema: abrir una serie de alta resolución sin degradar la
+        videollamada; 60 visores en el pico y 0,6~Gbps de egreso.
+  \item Solución: subida tus en dos etapas, prioridad de medios en el
+        cliente, URL firmada por serie, DICOMweb estático desde nginx.
+  \item Diagramas: secuencia de subida y confirmación en ambos sitios, y
+        secuencia de apertura en el visor.
+  \item Fallas: subida incompleta, diferencia de DICOM, sitio caído.
+  \item Fuente: \texttt{acceso-y-visualizacion-de-estudios.md}.
+\end{itemize}}
+
+\subsection{Despliegue con consultas activas}
+\label{sec:pc-despliegue}
+\encargo{Pablo}{%
+Cómo actualizar y revertir el núcleo clínico y el plano de medios sin
+cortar llamadas: convivencia de versiones, drenado de SFU, migraciones de
+esquema compatibles hacia atrás. Secuencia del despliegue. Fuente:
+\texttt{orquestacion-y-despliegue.md}.}
