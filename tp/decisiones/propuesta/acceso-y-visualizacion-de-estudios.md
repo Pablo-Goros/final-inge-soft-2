@@ -24,7 +24,7 @@ Depende de decisiones ya fijadas:
 `api-clinica` guarda los metadatos y el DICOM es entrada no confiable);
 [plataforma](plataforma-de-infraestructura.md) (datos solo en los dos
 colocation); [identidad](identidad-y-control-de-acceso.md) (DPoP, OPA,
-auditoría en la transacción, URL firmadas de vida corta, MinIO con *object
+auditoría en la transacción, URL firmadas de vida corta, Ceph RGW con *object
 lock*); [despliegue](despliegue-geografico-y-continuidad.md) (lectura ≤ 60 s,
 bordes sin datos);
 [protección del tráfico](proteccion-del-trafico.md) (mTLS interno);
@@ -56,10 +56,13 @@ protocolo tus.
     y el 60,9 % de la población tiene obra social, prepaga o PAMI (Censo
     2022, tomado de prensa). No hay cifra oficial actual de cobertura, por
     eso es un rango (inferencia).
-  - *p* ≈ 0 para imágenes: la guía AR Core 0.5.0 no tiene perfiles de
-    `ImagingStudy` ni de `DiagnosticReport` y no menciona DICOM
+  - *p* ≈ 0 para imágenes: el bus solo intercambia el resumen del
+    paciente (IPS), y la guía AR Core 0.5.0 (ci-build de 2021) no tiene
+    perfiles de `ImagingStudy` ni de `DiagnosticReport` y no menciona DICOM
     ([guía AR Core](https://guias.hl7.org.ar/site/index.html)). Para
-    informes, *p* entre 30 % y 70 %.
+    informes, *p* entre 30 % y 70 % (supuesto): un informe solo llega si el
+    dominio de origen lo incluye dentro del IPS. Queda por revisar la guía
+    IPS ar 0.1.0 (2026).
   - Resultado: ***f* ≈ 100 % para imágenes** y ≈ 88 % (72–95 %) para
     informes. **La subida del paciente es el caso normal para las
     imágenes.**
@@ -96,7 +99,9 @@ protocolo tus.
   "al agendar" para traer el estudio con tiempo.
 - **O4. Bus nacional primero y subida del paciente como respaldo.**
   *Ventajas:* una sola integración con un estándar nacional (la misma de la
-  [HC](historia-clinica-alcance-y-persistencia.md)); lo que el bus no tiene
+  [HC](historia-clinica-alcance-y-persistencia.md): federación del paciente
+  y consulta del IPS a los dominios que tienen documentos suyos); lo que el
+  bus no tiene
   lo aporta el paciente, que lo tiene en la mano (Wellbin, PDF del
   laboratorio, CD del hospital); no hace falta un convenio por institución.
   *Desventajas:* el bus casi nunca trae imágenes (*f* ≈ 100 %), así que la
@@ -123,7 +128,7 @@ protocolo tus.
 - **T1. Redis.** *Desventajas:* guarda en RAM (decenas de estudios de hasta
   1 GB al mismo tiempo); tope de 512 MB por valor (conocimiento general, a
   verificar); es un componente nuevo con datos de salud adentro.
-- **T2. *Bucket* de tránsito en MinIO, en el sitio que atiende, sin réplica
+- **T2. *Bucket* de tránsito en Ceph RGW, en el sitio que atiende, sin réplica
   y con borrado automático.** *Ventajas:* usa un componente que ya existe y
   guarda en disco. *Desventajas:* si cae el sitio, se pierde lo que está en
   tránsito (todavía no es HC; el paciente lo vuelve a subir).
@@ -142,15 +147,16 @@ evolución. Los veredictos del debate que siguen valiendo, y los ajustes:
 
 1. **Orden de carga** (igual que los antecedentes de la HC): lo que el
    paciente ya subió en consultas anteriores y no fue rechazado; luego el
-   bus, con el DNI, durante la cola; se le muestra al paciente lo
+   bus durante la cola (federación con el DNI y consulta del IPS, como en
+   la HC); se le muestra al paciente lo
    encontrado; sube solo lo que falta (o todo si el bus no responde); el
    médico revisa lo subido y puede rechazarlo.
 2. **Lecturas (gana R):** Orthanc solo ingesta; la lectura es DICOMweb
-   estático (HTJ2K progresivo sin pérdida, JSON y vistas previas) en MinIO,
-   servido por el frente nginx. Ingesta y frente en la DMZ; Orthanc y MinIO
+   estático (HTJ2K progresivo sin pérdida, JSON y vistas previas) en Ceph RGW,
+   servido por el frente nginx. Ingesta y frente en la DMZ; Orthanc y Ceph RGW
    en la zona de datos, sin ruta desde Internet.
 3. **URL firmadas (síntesis):** todo pasa por el frente, sin URL prefirmadas
-   de MinIO. Alcance de serie dentro de la consulta, con una autorización y
+   de Ceph RGW. Alcance de serie dentro de la consulta, con una autorización y
    una auditoría por serie (R). Vida ≤ 5 min renovable y revocación inmediata
    al cierre (S).
 4. **Subida del paciente:** hasta **1 GB por estudio**, **reanudable** (tus),
@@ -182,7 +188,8 @@ evolución. Los veredictos del debate que siguen valiendo, y los ajustes:
     abierto: se guarda lo que llegó a una consulta y el médico pudo revisar.
     Lo del bus no se copia: caché efímera, como en la HC.
 12. **Residencia (S):** sin estudios ni caché en el borde ni en la IaaS.
-13. **Licencia de MinIO (S):** se trata en Consecuencias.
+13. **Almacenamiento de objetos: Ceph RGW en lugar de MinIO** (9/12): se
+    trata en Consecuencias.
 
 ## Justificación
 
@@ -196,17 +203,21 @@ evolución. Los veredictos del debate que siguen valiendo, y los ajustes:
                       verifica HMAC y revocación, limita tasa, proxy por mTLS
  Zona de datos (colocation A y B), sin ruta desde Internet
    Orthanc (solo ingesta) ─ índice en PostgreSQL propio
-   MinIO: `transito` (sin réplica, borrado automático),
+   Ceph RGW: `transito` (sin réplica, borrado automático),
           `estudios-derivados` (DICOMweb estático, copia confirmada en los dos sitios)
  Núcleo: api-clinica = metadatos, estado de cada aporte, SHA-256 por instancia,
-         autorización y auditoría; conector FHIR hacia el bus
+         autorización y auditoría; conector FHIR con el bus (consulta de IPS
+         y servidor de dominio)
 ```
 
 ### Flujo de ingesta
 
-1. **Bus:** al entrar el paciente en la cola, el conector FHIR busca sus
-   documentos en la Red Nacional (si dio el consentimiento). Lo encontrado
-   queda en la caché efímera de la HC.
+1. **Bus:** al entrar el paciente en la cola, si dio el consentimiento, el
+   conector FHIR lo federa, consulta qué dominios tienen documentos suyos y
+   pide a cada uno el IPS. La red aplica además la denegación que el
+   paciente haya registrado en Mi Argentina. Lo encontrado queda en la
+   caché efímera de la HC; las imágenes, en la práctica, no llegan por esta
+   vía.
 2. **Subida:** el paciente sube por tus a `transito`. El estado del aporte
    (en tránsito, aceptado, rechazado) va en `api-clinica`.
 3. **Cuarentena:** un trabajador en *sandbox* sin red (seccomp, usuario sin
@@ -239,7 +250,7 @@ evolución. Los veredictos del debate que siguen valiendo, y los ajustes:
    ≤ 5 min (supuesto), se renueva con la consulta activa y lleva la tasa.
 3. El visor pide los cuadros al frente. nginx verifica el HMAC sin llamar a
    nadie, consulta su lista local de consultas cerradas (alimentada por el
-   evento de cierre en NATS), aplica `limit_rate` y hace de *proxy* a MinIO
+   evento de cierre en NATS), aplica `limit_rate` y hace de *proxy* a Ceph RGW
    por mTLS. Las respuestas salen con `no-store` y `no-referrer`, y los logs
    no guardan el *query string*.
 4. Al cierre, el frente rechaza esas URL y el visor purga la memoria. No hay
@@ -307,15 +318,19 @@ con el cambio de DNS del frente.
 - **Riesgo aceptado:** un paciente con mala conexión puede no llegar a subir
   una TC antes del cierre, y en ese caso no se guarda. Se acepta para
   proteger el video y porque solo se guarda lo que el médico pudo revisar.
-- **Riesgo transversal: licencia de MinIO** (conocimiento general, **a
-  verificar**). Durante 2025, MinIO habría pasado su edición comunitaria a
-  distribución solo como código fuente y a modo de mantenimiento. Si se
-  confirma, la alternativa es **Ceph RGW** (LGPL, API S3 y *object lock*).
-  El riesgo afecta también a los *buckets* WORM de auditoría
+- **Cambio transversal: Ceph RGW en lugar de MinIO.** El repositorio de la
+  edición comunitaria de MinIO fue archivado el 25 de abril de 2026, se
+  declara sin mantenimiento y se distribuye solo como código fuente
+  ([minio/minio](https://github.com/minio/minio)). Se adopta **Ceph RGW**
+  (LGPL, API S3 y *object lock*). Su replicación entre sitios es
+  asíncrona, así que la copia confirmada en los dos sitios la hace el
+  trabajador de cierre de la ingesta, que escribe en el clúster de cada
+  sitio. El cambio afecta también a los *buckets* WORM de auditoría
   ([identidad](identidad-y-control-de-acceso.md)) y de respaldo
-  ([despliegue](despliegue-geografico-y-continuidad.md)). El equipo debe
-  revisarlo en conjunto. También hay que verificar la licencia del *plugin*
-  de objetos de Orthanc y de KES (cifrado con claves en OpenBao).
+  ([despliegue](despliegue-geografico-y-continuidad.md)), que deben
+  actualizarse. Orthanc guarda en su disco local durante la ingesta, así
+  que no se usa su *plugin* de almacenamiento de objetos; el cifrado del
+  lado del servidor con claves en OpenBao queda por definir con RGW.
 - **Evolución:** la federación con los PACS de cada institución (O3) queda
   documentada para cuando haya convenios.
 - **Conflictos:** la URL con alcance de serie, emitida por `api-clinica` y
@@ -336,7 +351,7 @@ con el cambio de DNS del frente.
 | Egreso sostenido del frente por sitio | ≥ 1 Gbps con TTFB p99 ≤ 200 ms | cálculo de carga con margen |
 | Aporte rechazado o sin terminar al cierre | No llega al almacenamiento definitivo | elección |
 | Aporte guardado tras la caída de un sitio | Presente y con el mismo SHA-256 | RPO 0 de la HC |
-| Puertos de Orthanc o MinIO alcanzables desde Internet | 0 | elección |
+| Puertos de Orthanc o Ceph RGW alcanzables desde Internet | 0 | elección |
 | Corpus de DICOM malformados y políglotas (*fuzzing*) | 0 llegan a Orthanc; 0 caídas fuera del *sandbox* | elección |
 | DICOM con otro `PatientID` | Se muestra con el aviso en el 100 % de los casos | elección |
 | Estudio de otro paciente pedido con un token válido (IDOR) | 403 siempre | elección |

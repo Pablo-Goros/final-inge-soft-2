@@ -36,7 +36,7 @@ pendientes y la capacidad del canal de espera.
 
 | Cuestión | Qué condiciona y qué falta |
 |---|---|
-| Integración con la Red Nacional de Salud Digital | Confirmar la habilitación del nodo, la cobertura y los perfiles FHIR aplicables. Probar cómo el bus confirma y deduplica publicaciones antes de habilitar el intercambio. Dimensionar los estudios que ingresan por la carga propia. |
+| Integración con la Red Nacional de Salud Digital | Completar la inscripción como dominio (Dto. 393/2023), confirmar la cobertura y los perfiles FHIR aplicables y si un dominio puede leer IPS de otros sin aportar los suyos. Probar la federación y la entrega del IPS en el entorno de pruebas del Ministerio. Dimensionar los estudios que ingresan por la carga propia. |
 | Firma remota y verificación en farmacias | Confirmar integración, plazos y evidencia del prestador. Validar la carga y el p95 propuesto del portal. |
 | Clientes y compatibilidad criptográfica | Ensayar SFrame y MLS por dispositivo, navegador, códec y transición. La matriz de clientes condiciona el alcance del objetivo de medios. |
 | JDK y frameworks | Comparar Java 21 y 25 con la imagen OCI, Spring Boot/Modulith y las librerías de firma fijadas. La elección sigue pendiente. |

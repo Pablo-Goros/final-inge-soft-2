@@ -25,18 +25,28 @@ ventana es la que hay para reunir los antecedentes.
     inalterabilidad, perdurabilidad y recuperabilidad".
   - Art. 18: el depositario la conserva 10 años como mínimo.
   - Arts. 2 y 19: confidencialidad y acceso del paciente.
-- **Ley 27.706:** crea el programa federal de HC interoperable.
-- **Red Nacional de Salud Digital:** el Ministerio de Salud opera un bus de
-  interoperabilidad con HL7 FHIR (Res. 680/2018), un federador de pacientes
-  que vincula los identificadores de cada institución con uno nacional, y un
-  índice de documentos clínicos
+- **Ley 27.706:** crea el programa federal de HC interoperable. Su
+  reglamentación, el Dto. 393/2023, obliga a inscribir los sistemas de HC
+  electrónica en el Registro de Dominios de Interoperabilidad en Salud
+  ([Dto. 393/2023](https://www.argentina.gob.ar/normativa/nacional/decreto-393-2023-387475/texto)).
+- **Red Nacional de Salud Digital:** la Res. SGS 115/2019 crea la red, el
+  bus de interoperabilidad, la federación de pacientes y el Registro de
+  Dominios ([Res. 115/2019](https://www.argentina.gob.ar/normativa/nacional/319286/texto)).
+  La Res. 680/2018 aprueba los estándares (HL7 FHIR, SNOMED CT). El
+  federador vincula el identificador local de cada dominio con el
+  paciente, usando el DNI de RENAPER. El bus indexa y localiza documentos,
+  pero no los almacena: cada dominio los conserva y los entrega a pedido
   ([etapas de la red](https://www.argentina.gob.ar/salud/digital/red/etapas)).
-  La guía nacional AR Core (0.5.0) perfila el resumen del paciente (IPS),
-  pero no informes de estudios ni imágenes
-  ([guía AR Core](https://guias.hl7.org.ar/site/index.html)).
-- **Ley 25.326:** los datos de salud son sensibles, su tratamiento requiere
-  consentimiento expreso y rige la minimización (art. 4). No salen del país
-  ([plataforma](plataforma-de-infraestructura.md)).
+  La guía nacional AR Core (0.5.0, una versión de integración continua de
+  2021) perfila el resumen del paciente (IPS), pero no informes de estudios
+  ni imágenes ([guía AR Core](https://guias.hl7.org.ar/site/index.html)).
+  Existe un entorno de pruebas del Ministerio
+  ([sandbox](https://guias.hl7.org.ar/site/sandbox.html)).
+- **Ley 25.326:** los datos de salud son sensibles y rige la minimización
+  (art. 4). Los establecimientos y profesionales de salud pueden tratar los
+  datos de sus pacientes (arts. 5.2.d y 8), así que el consentimiento para
+  consultar el bus es una decisión de diseño, no una exigencia legal. Los
+  datos no salen del país ([plataforma](plataforma-de-infraestructura.md)).
 - **Solo IaaS (PR-001, p. 1):** todo es open source sobre VMs propias.
 - **PR-005:** la cátedra criticó: "El informe no describe el por qué debe
   usar una base de datos de documentos como MongoDb". Por eso el motor se
@@ -78,8 +88,9 @@ media y un pico de 200 salas
 | Resumen de la HC al admitir | 200 / 600 s ≈ 0,3/s | Lectura por `paciente_id`: últimas N entradas, perfil declarado y aportes aceptados |
 | Relectura durante la consulta (~20 por consulta, supuesto) | ≈ 7/s, cada una con su `INSERT` de auditoría | Lectura por índice |
 | Observación confirmada (5 por consulta en promedio, supuesto; ≤ 1/min) | ≈ 2/s en promedio, ≤ ~3,5/s en el peor caso | Solo `INSERT` |
-| Consulta al bus y exportación FHIR | ≈ 0,3/s cada una, asíncronas | Una consulta al admitir y un documento por consulta |
-| Volumen de la base | 700.000 × 5 entradas × ~1 KB ≈ 3,5 GB/año; ~35 GB en 10 años (supuesto) | Los archivos van fuera de la base (MinIO) |
+| Consulta al bus y federación del paciente | ≈ 0,3/s, asíncronas | Una consulta al admitir |
+| Pedidos de IPS del bus a la plataforma | Sin estimar | El IPS se genera a pedido |
+| Volumen de la base | 700.000 × 5 entradas × ~1 KB ≈ 3,5 GB/año; ~35 GB en 10 años (supuesto) | Los archivos van fuera de la base (Ceph RGW) |
 
 Son unas 10 transacciones cortas por segundo, tres órdenes de magnitud por
 debajo de lo que sostiene un primario PostgreSQL (conocimiento general). La
@@ -137,9 +148,12 @@ del paciente y la firma.
    cola:**
    1. **Lo guardado:** las entradas de consultas anteriores, el perfil
       declarado y lo que el paciente subió y no fue rechazado.
-   2. **El bus:** se consulta la Red Nacional con el DNI del paciente, a
-      través del federador. Es asíncrono y nunca hay una llamada síncrona a
-      terceros durante la consulta.
+   2. **El bus:** la plataforma federa al paciente con su DNI y su
+      identificador local, consulta en qué dominios tiene documentos y pide
+      a cada uno su resumen (IPS: alergias, medicación, problemas e
+      inmunizaciones). Es asíncrono y nunca hay una llamada síncrona a
+      terceros durante la consulta
+      ([consulta de IPS](https://guias.hl7.org.ar/site/consultaips.html)).
    3. **La carga del paciente, como respaldo:** se le muestra lo encontrado
       y sube solo lo que falta (o todo, si el bus no respondió).
 2. **Antecedentes del bus (ganó S, con la precarga de R).** Se guardan en una
@@ -166,19 +180,22 @@ del paciente y la firma.
    - **Se guarda lo que llegó a la consulta y el médico pudo revisar,** 10
      años. Lo que no terminó de subir al cierre no se guarda. Si la consulta
      no ocurrió (abandono de la cola), lo subido se borra a las 24 h.
-4. **Consentimiento.** El paciente autoriza expresamente la consulta al bus
-   (dato sensible, Ley 25.326). Sin autorización no se consulta: se usa solo
-   lo guardado y lo que suba a mano.
+4. **Consentimiento.** El paciente autoriza expresamente la consulta al bus.
+   La Ley 25.326 no lo exige a un efector de salud, pero se pide por
+   minimización y transparencia. Sin autorización no se consulta: se usa
+   solo lo guardado y lo que suba a mano. Además, la red aplica la
+   denegación que el paciente haya registrado en Mi Argentina
+   ([consentimiento](https://guias.hl7.org.ar/site/consent.html)).
 5. **Firma digital de cierre en el lote de las recetas.** El médico firma
    por `signDigest` el *digest* de las entradas de la consulta. El *digest*
    entra en el mismo lote visible que las recetas, así que en el ~60 % de las
    consultas con receta no hay aprobación extra; sin receta, es una sola
    aprobación al cerrar. La firma es asíncrona y no bloquea: si el
    certificador falla, la consulta queda "pendiente de firma".
-6. **Exportación.** Se publica de forma asíncrona el documento FHIR de
-   cierre firmado con el contenido registrado por el médico que esté
-   autorizado para el intercambio. El conector aislado publica mediante
-   el [outbox de documentos clínicos](#publicación-al-bus-y-reintentos).
+6. **Aporte a la red.** El bus no recibe documentos: los pide. La
+   plataforma, inscrita como dominio, genera a pedido el IPS del paciente
+   con el contenido registrado por el médico y autorizado para el
+   intercambio, según el [aporte como dominio](#aporte-a-la-red-como-dominio).
 7. **Lecturas sin quórum (ganó R).** Se lee de la réplica local. La
    auditoría se escribe en JetStream R=3 del sitio sobreviviente y se
    confirma por quórum local **antes** de devolver el dato. Al recuperar
@@ -213,42 +230,38 @@ el contexto en el mismo episodio y exigiría un permiso de escritura fuera
 del plazo. Se elige el seguimiento mediante una nueva consulta para
 mantener la autorización clínica en el flujo habitual.
 
-### Publicación al bus y reintentos
+### Aporte a la red como dominio
 
-El documento de cierre firmado se conserva en el repositorio clínico
-propio. El Bus de Interoperabilidad permite indexar y localizar los
-documentos de los repositorios de origen. El conector usa las operaciones
-FHIR que habilite la Red Nacional de Salud Digital para este nodo.
-La exportación inicial se limita al contenido autorizado del documento de
-cierre. Las observaciones diferidas que queden fuera de su versión
-firmada se conservan en la historia clínica propia.
-[Etapas de la Red](https://www.argentina.gob.ar/salud/digital/red/etapas) ·
-[Estándares de interoperabilidad](https://www.argentina.gob.ar/salud/digital/estandares).
+La red no almacena documentos clínicos. Cada dominio conserva los suyos y
+los entrega cuando el bus los pide; el bus solo indexa y localiza
+([etapas de la red](https://www.argentina.gob.ar/salud/digital/red/etapas) ·
+[operaciones del dominio](https://guias.hl7.org.ar/site/consultaipsdom.html)).
 
-1. En la misma transacción que confirma el documento firmado, el núcleo
-   guarda el trabajo pendiente en el outbox de PostgreSQL con un
-   identificador estable por documento y versión. El envío se habilita
-   tras confirmar la persistencia en ambos sitios.
-2. El publicador envía una referencia opaca a JetStream. El conector
-   obtiene solo el documento autorizado mediante la vista de exportación
-   y comunica el resultado para el mismo identificador. El acuse del
-   publicador confirma que JetStream guardó la referencia. El núcleo da
-   por publicado el trabajo cuando registra el resultado confirmado en
-   la Red Nacional.
-3. Ante una falla transitoria se reintenta con el mismo identificador y
-   espera creciente. Si se pierde la respuesta, el conector consulta el
-   resultado o usa una operación idempotente del destino, según el
-   contrato habilitado. Si ninguna permite resolver la incertidumbre, el
-   trabajo queda en verificación y genera una alerta para revisión. Un
-   rechazo definitivo queda registrado para corrección operativa.
+1. **Inscripción.** La plataforma se inscribe en el Registro de Dominios
+   (Res. 115/2019, Dto. 393/2023) y designa responsables de seguridad y
+   privacidad. Los administradores del federador registran la aplicación,
+   que se autentica con OAuth2 *client credentials* y un JWT firmado con su
+   clave, con *scopes* de lectura y tokens de corta duración.
+2. **Federación.** Al confirmarse una consulta, el conector federa al
+   paciente con su identificador local y el DNI. Es una operación
+   idempotente: si el paciente ya estaba federado, se conserva el vínculo.
+   El trabajo pendiente se guarda en el outbox de PostgreSQL para
+   reintentarlo si el bus no responde.
+3. **Entrega a pedido.** El conector expone un servidor FHIR en la DMZ.
+   Cuando el bus lo consulta con un token válido, genera el IPS del
+   paciente a partir de la vista de exportación y lo devuelve como
+   `DocumentReference` y `Binary`. Solo incluye lo que registró el médico y
+   está autorizado para el intercambio, nunca los aportes del paciente.
+4. **Pruebas.** Antes de habilitar el intercambio se prueba contra el
+   [entorno de pruebas](https://guias.hl7.org.ar/site/sandbox.html) del
+   Ministerio.
 
-La publicación directa acoplaría el cierre a la disponibilidad del bus.
-El outbox conserva el trabajo durante el corte y exige verificar cómo
-identifica y confirma publicaciones el destino. Se prueba esa operación
-antes de habilitar el intercambio y se monitorean los pendientes por
-antigüedad. El rechazo o la demora del bus dejan disponible la historia
-clínica propia.
-[Mensajería y outbox](descomposicion-del-sistema.md#elección).
+Como el bus pide los datos, el cierre de la consulta no depende de su
+disponibilidad y no hay publicaciones que reintentar. Lo que sí se exige
+es un servidor accesible desde la red con autenticación del bus, que suma
+una entrada a la DMZ. Falta confirmar si un dominio puede leer IPS de
+otros sin aportar los suyos y si existe una guía nacional más reciente
+(IPS ar 0.1.0, 2026).
 
 ### Modelo
 
@@ -262,7 +275,7 @@ clínica propia.
     `reemplaza_a`.
 - **`hc.aporte_paciente`:** `id`, `paciente_id`, `consulta_id`, tipo
   (documento o estudio), estado (`en_transito`, `aceptado`, `rechazado`),
-  clave del objeto en MinIO, SHA-256, y para el rechazo, `rechazado_por`,
+  clave del objeto en Ceph RGW, SHA-256, y para el rechazo, `rechazado_por`,
   motivo y hora. El archivo rechazado se borra; la fila queda como
   auditoría.
 - **`hc.perfil_declarado`:** una versión por cambio, con fecha. La vigente
@@ -277,7 +290,7 @@ clínica propia.
 - **Retención:** particionado temporal (supuesto: mensual). No se purga nada
   antes de 10 años. La purga es un procedimiento con doble control y queda
   auditada; ningún rol de la aplicación puede hacerla.
-- **Archivos:** van a MinIO por *claim-check*; la fila guarda la clave y el
+- **Archivos:** van a Ceph RGW por *claim-check*; la fila guarda la clave y el
   SHA-256.
 - **Defensa ante el DBA:** `pgaudit` de las sesiones humanas hacia WORM,
   LUKS en los volúmenes y pgBackRest con el repositorio cifrado.
@@ -285,10 +298,12 @@ clínica propia.
   - rol con `SELECT` sobre la vista de exportación y escritura sobre
     `hc_externa`;
   - cuenta NATS propia y credenciales en OpenBao;
-  - su única salida es el *egress* con lista de permitidos;
+  - salida restringida a los destinos de la red (lista de permitidos);
+  - entrada propia en la DMZ, que acepta solo pedidos con token válido del
+    bus;
   - no tiene acceso a la HC completa ni al HSM.
-- **Registro en la red:** la plataforma tiene que registrarse como nodo o
-  dominio de la Red Nacional (a verificar en openrsd.msal.gov.ar).
+- **Registro en la red:** la plataforma se inscribe como dominio en el
+  Registro de Dominios de Interoperabilidad en Salud (Dto. 393/2023).
 
 ## Justificación
 
@@ -315,8 +330,8 @@ clínica propia.
 - **Minimización:** la plataforma es depositaria de lo que produce en la
   teleconsulta y de lo que el paciente aporta voluntariamente con finalidad
   asistencial, con consentimiento al subir. Lo del bus no se copia.
-- **Interoperabilidad (Ley 27.706):** se lee del bus y se publica lo que
-  produce el médico, con reciprocidad.
+- **Interoperabilidad (Ley 27.706):** se lee del bus y, cuando el bus lo pide, se
+  entrega el IPS con lo que registró el médico, con reciprocidad.
 
 ## Consecuencias
 
@@ -337,9 +352,9 @@ clínica propia.
     verificado y el médico puede rechazarlo.
   - Se guarda todo lo que aporta el paciente por sobre la minimización; se
     justifica por la finalidad asistencial y el consentimiento al subir.
-- **Habilitación de la integración.** Falta confirmar el acceso del nodo,
-  la cobertura, los perfiles FHIR autorizados y el contrato para confirmar
-  y deduplicar publicaciones. La plataforma conserva la historia de sus
+- **Habilitación de la integración.** Falta completar la inscripción como
+  dominio y confirmar la cobertura, los perfiles FHIR autorizados y si un
+  dominio puede leer IPS de otros sin aportar los suyos. La plataforma conserva la historia de sus
   teleconsultas y consulta antecedentes externos con autorización del
   paciente para esa consulta.
   [Requisitos de producto](../../requisitos-de-producto.md#alcance-acordado).
@@ -353,7 +368,7 @@ clínica propia.
 | JetStream tampoco puede confirmar la auditoría | Se niega la lectura (fallo cerrado) |
 | Lectura propia tras escribir | Va al primario, porque `synchronous_commit=on` no garantiza el *replay* en la réplica. La UI muestra fusionado lo pendiente de la bandeja |
 | No se encuentra un antecedente en la Red Nacional | Se indica qué antecedentes están disponibles y se ofrece la carga manual para completar lo faltante |
-| Red Nacional caída | Se muestra el aviso "antecedentes externos no disponibles" y se ofrece la carga manual. El trabajo de publicación permanece en el outbox y el conector lo retoma según la [regla de reintentos](#publicación-al-bus-y-reintentos) |
+| Red Nacional caída | Se muestra el aviso "antecedentes externos no disponibles" y se ofrece la carga manual. La federación pendiente permanece en el outbox y se reintenta. Mientras tanto, el bus no puede pedir el IPS y no se pierde nada |
 | Sitio caído con un aporte del paciente en tránsito | Se pierde (no era HC todavía) y se le pide volver a subirlo |
 | Certificador caído al cerrar | La consulta queda "pendiente de firma" y se reintenta |
 | Conector FHIR comprometido | Solo ve la vista de exportación y la caché |
@@ -372,10 +387,12 @@ clínica propia.
 | Token válido de otra consulta pidiendo otro `paciente_id` | 0 filas, tanto por OPA como por RLS, probados por separado | identidad |
 | Alterar una entrada ya sellada | Detectada en la verificación diaria, con 0 falsos negativos | art. 13 |
 | Llamadas síncronas a FHIR externo durante la consulta | 0 | diseño |
-| Red Nacional caída 24 h | 0 consultas afectadas, 0 publicaciones perdidas | supuesto |
-| El bus recibe un documento y se pierde la respuesta | El conector recupera el resultado del mismo identificador o lo deja en verificación con alerta. Se comprueba que el reintento produce una sola publicación | Elección |
+| Red Nacional caída 24 h | 0 consultas afectadas, 0 federaciones perdidas | supuesto |
+| Se pierde la respuesta al federar un paciente | El reintento conserva un solo vínculo del paciente en el federador | Elección |
+| El bus pide un IPS con un token inválido o vencido | Rechazo sin acceder a la vista de exportación | Elección |
+| El IPS entregado al bus | Contiene solo lo registrado por el médico y autorizado; 0 aportes del paciente | Elección |
 | El médico intenta enviar un borrador vencido o retomar el seguimiento | El borrador queda fuera de la consulta cerrada. El seguimiento autorizado se registra en una nueva consulta confirmada | Elección |
-| Consulta al bus sin consentimiento del paciente | 0 | Ley 25.326 |
+| Consulta al bus sin consentimiento del paciente | 0 | Decisión de diseño (minimización) |
 | Aportes del paciente publicados en el bus | 0 | elección |
 | Aporte rechazado | Archivo borrado, no se vuelve a cargar y queda la auditoría con el motivo | elección |
 | Aporte sin terminar al cierre o de una consulta que no ocurrió | No queda en la HC; borrado en ≤ 24 h | elección |

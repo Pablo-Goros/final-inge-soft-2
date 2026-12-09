@@ -110,9 +110,25 @@ de producto) y cambió la subida por el QR.
 > - **SPA propia para farmacias adheridas.** Solo farmacias habilitadas en
 >   REFES. Cada farmacéutico tiene una cuenta propia con WebAuthn,
 >   vinculada a su establecimiento. A la farmacia le alcanza un navegador y
->   una cámara.
-> - **QR** con la CUIR y el SHA-256 del PDF firmado. **Respaldo:** CUIR y
->   DNI del paciente tipeados.
+>   el lector de códigos del mostrador; si no lo tiene, una cámara.
+> - **Svelte 5 con TypeScript (MIT).** Compila a JavaScript plano sin un
+>   framework que corra en el navegador: paquete más chico y menos
+>   dependencias en el componente más expuesto. Escapa por defecto el
+>   contenido y se sirve como archivos estáticos con una CSP estricta, sin
+>   scripts en línea.
+> - **QR** con la CUIR y el SHA-256 del PDF firmado. Se lee con un **lector
+>   2D USB**, que casi todas las farmacias ya tienen para los códigos de los
+>   productos, o con la cámara mediante `@zxing/browser` (Apache-2.0;
+>   `BarcodeDetector` no está en Firefox ni en Safari de escritorio).
+>   **Respaldo:** CUIR y DNI del paciente tipeados.
+> - **Lector 2D USB.** Funciona como teclado: escribe el contenido del QR en
+>   el campo con foco, así que la SPA solo necesita un campo de texto, sin
+>   JavaScript de cámara ni permisos. Requiere un lector 2D (los láser 1D no
+>   leen QR), modo teclado USB HID con Enter al final y la misma
+>   distribución de teclado que la computadora. Por eso el QR usa solo
+>   letras sin acento, dígitos y separadores neutros, y la SPA rechaza un
+>   texto con formato inesperado con el aviso «revisar la configuración del
+>   lector».
 > - **Solo verificar:** `validacion` busca la receta, **verifica la firma del
 >   PDF guardado** con EU DSS sin red y muestra el resultado. No registra la
 >   entrega.
@@ -176,7 +192,7 @@ una firma inválida con hash registrado (S).
    5 min y está ligado con DPoP. HAProxy de la DMZ aplica TLS 1.3, un cuerpo
    de pocos KB como máximo, un límite de tasa por farmacéutico y por
    farmacia, y *timeouts*.
-1. **Escaneo.** La SPA lee el QR con la cámara y envía la CUIR y el hash
+1. **Escaneo.** La SPA lee el QR con el lector 2D o la cámara y envía la CUIR y el hash
    (`POST /recetas/validar`). `validacion` llama a `consultar_por_hash` en la
    réplica local. Si no aparece, reintenta una vez contra el primario. Si
    el primario confirma que la receta no está registrada, responde
@@ -214,7 +230,7 @@ una firma inválida con hash registrado (S).
 |---|---|
 | QR falsificado o hash que el primario confirma como no registrado | `NO_EMITIDA` sin abrir ningún PDF. Hay una métrica por farmacia |
 | CUIR con un DNI que no corresponde | Misma respuesta que una receta inexistente; alerta por volumen |
-| Hash registrado con firma inválida | La receta pasa a `suspendida` y se emite una alerta crítica (registro alterado o defecto de `firma`) |
+| Hash registrado con firma inválida | «Validación rechazada» y alerta de seguridad: el registro fue alterado o la firma tiene un defecto. El estado de la receta no cambia |
 | Base sin primario o sin quórum | La consulta sigue en la réplica local. La comprobación de firma y la certeza sobre la vigencia se informan por separado. Se confirma la auditoría en JetStream antes de responder y se vuelca al recuperar el quórum. Si falla la auditoría, se niega la validación (regla de identidad) |
 | La verificación excede la memoria o el tiempo | Se corta y se responde 422 con alerta: un PDF propio nunca debería excederlos |
 | Pico por encima del *bulkhead* | 503 con `Retry-After`. La API del médico tiene otro *pool* y otra VM |

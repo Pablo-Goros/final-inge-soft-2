@@ -252,18 +252,18 @@ sobreviviente antes de entregar los datos. La pantalla avisa que pueden
 faltar cambios e indica hasta cuándo está actualizada la copia.
 [Propuesta de historia clínica](../decisiones/propuesta/historia-clinica-alcance-y-persistencia.md) · [Lectura degradada](../decisiones/propuesta/identidad-y-control-de-acceso.md#lectura-degradada-del-historial) · EXT-001, secciones «Bases de Datos» y «Bases No Relacionales» · PR-005, devolución de Clases Virtuales.
 
-### Publicación en la Red Nacional de Salud Digital
+### Aporte a la Red Nacional de Salud Digital
 
-Al confirmar en ambos sitios el documento de cierre firmado, el núcleo
-clínico confirma también su tarea de publicación en el outbox. El
-conector recibe por JetStream una referencia a la versión y publica
-fuera del flujo de la consulta. Si el bus está caído, se conserva el
-trabajo pendiente y se reintenta con el mismo identificador. Si se
-pierde la respuesta, se comprueba el resultado en el destino o se usa una
-operación idempotente habilitada. Si el resultado sigue incierto, el
-trabajo queda en verificación y se alerta a operaciones. Se ensaya una
-caída del bus y la pérdida de la respuesta tras una publicación exitosa.
-[Publicación al bus](../decisiones/propuesta/historia-clinica-alcance-y-persistencia.md#publicación-al-bus-y-reintentos).
+El bus no recibe documentos: los pide a cada dominio. Al confirmarse una
+consulta, el núcleo guarda en el outbox la federación del paciente y el
+conector la envía fuera del flujo de la consulta. La operación es
+idempotente, así que un reintento tras una respuesta perdida conserva un
+solo vínculo. Cuando el bus pide el resumen del paciente, el conector
+valida el token del bus y genera el IPS con lo registrado por el médico.
+Si el bus está caído, la consulta no se ve afectada y la federación se
+reintenta. Se ensaya una caída del bus, la pérdida de la respuesta al
+federar y un pedido con token inválido.
+[Aporte como dominio](../decisiones/propuesta/historia-clinica-alcance-y-persistencia.md#aporte-a-la-red-como-dominio).
 
 ### Recuperación ante corrupción o borrado
 

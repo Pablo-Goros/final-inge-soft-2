@@ -210,22 +210,22 @@ y facilita la continuidad con otros prestadores. La historia clínica
 propia mantiene disponible lo producido por la plataforma.
 
 \escenariocalidad
-  {Con autorización del paciente, se cierra una consulta y se publica
-   su documento clínico firmado en el Bus de Interoperabilidad. El bus
-   puede demorar o perder la confirmación del envío.}
-  {El conector usa el perfil FHIR habilitado para el nodo y conserva
-   el trabajo pendiente hasta obtener confirmación externa. Un
-   reintento mantiene el identificador del documento y su versión.
-   Si el resultado es incierto, se consulta el mismo trámite o se lo
-   deja en verificación para evitar duplicar la publicación.}
-  {Una sola publicación confirmada por documento y versión. La caída
-   del bus deja el trabajo pendiente y permite que la consulta
-   continúe con la historia clínica propia.}
+  {El bus de la Red Nacional pide a la plataforma el resumen de un
+   paciente atendido. Antes, al confirmarse la consulta, la plataforma
+   tuvo que federar al paciente y el bus pudo demorar o perder la
+   respuesta.}
+  {La federación se guarda en el outbox y se reintenta; es idempotente.
+   El conector valida el token del bus y genera el IPS con lo registrado
+   por el médico y autorizado para el intercambio.}
+  {Un solo vínculo del paciente en el federador. Un pedido con token
+   inválido se rechaza sin acceder a los datos. La caída del bus no
+   afecta la consulta, que continúa con la historia clínica propia.}
 
-\textbf{Diseño.} Repositorio clínico propio, registro transaccional de
-publicaciones pendientes y conector FHIR aislado. La firma de recetas
-por un tercero usa un PDF con evidencia verificable por el portal
-(secciones~\ref{sec:arq-hc} y~\ref{sec:arq-custodia}).
+\textbf{Diseño.} Repositorio clínico propio, federación pendiente en el
+outbox y conector FHIR aislado, que expone un servidor de dominio con
+autenticación del bus. La firma de recetas por un tercero usa un PDF con
+evidencia verificable por el portal (secciones~\ref{sec:arq-hc}
+y~\ref{sec:arq-custodia}).
 
 \subsection{Usabilidad}
 \label{sec:qa-usabilidad}

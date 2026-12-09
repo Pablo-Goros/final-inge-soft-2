@@ -19,14 +19,74 @@ supuestos de su bloque; Lucas los redacta con una voz.
 
 \subsection{Carga y demanda}
 \label{sec:sup-carga}
-\pendiente{carga de espera, pico, volumen anual}
+
+\paragraph{Carga de espera.}
+La referencia de carga usa 5.000 consultas diarias durante un pico
+epidémico y supone que el 20\,\% comienza en la hora de mayor demanda. Como
+escenario ilustrativo se ensaya un flujo estable de 1.000 pedidos por hora
+que ingresan a la cola. Con esperas medias supuestas de 5, 10 y 15 minutos,
+la ley de Little ($L = \lambda W$, conocimiento general) da unas 83, 167 y
+250 personas en espera simultánea. Si los pedidos siguen entrando a esa tasa
+durante cinco minutos sin que se inicien consultas, se acumulan unos 83
+pedidos más antes de considerar abandonos. Quedan por estimar las llegadas
+por franja, los médicos disponibles, la duración, los abandonos y los
+reintentos; de ellos dependen el máximo de espera, el límite de pedidos
+pendientes y la capacidad del canal de espera.
+
+\paragraph{Consultas con receta.}
+Se supone que el 60\,\% de las consultas termina con receta. Sale de dos
+muestras de telemedicina: el 56\,\% de 389 videoconsultas de una guardia
+virtual \cite{khairat2024} y el 58,9\,\% de la muestra de un prestador
+argentino \cite{busso2022}, redondeado hacia arriba. El mismo estudio de
+Busso da 11,5\,\% en otra tabla, por lo que se ensaya también un escenario
+de 12\,\%. De este supuesto dependen la carga de firma y de emisión de
+recetas (unas 12 por minuto en el pico). Si resulta menor, el diseño sobra;
+si resulta mayor, la carga sigue lejos de la capacidad de un primario
+PostgreSQL y lo que cambia es el dimensionamiento de la firma remota.
 
 \subsection{Integraciones externas}
 \label{sec:sup-integraciones}
-\pendiente{bus de salud, cobertura, estimación de $f$, certificadores}
+
+\paragraph{Antecedentes que el bus no tiene ($f$).}
+Se estima la fracción de consultas en que el bus de la Red Nacional no tiene
+el antecedente como $f = 1 - c \cdot p$:
+\begin{itemize}[nosep]
+  \item $c$ es la cobertura efectiva de la red, entre 15 y 40\,\% (25\,\%
+        como valor medio). La red nació en 2019 con nodos en seis
+        jurisdicciones, sobre todo del sector público, y el 60,9\,\% de la
+        población tiene obra social, prepaga o PAMI (Censo 2022, tomado de
+        prensa). No hay una cifra oficial actual de cobertura, por eso es un
+        rango (inferencia propia).
+  \item $p$ es la probabilidad de que ese tipo de dato viaje por el bus.
+        Para imágenes es casi 0, porque la guía AR Core no perfila estudios
+        por imágenes \cite{guia-arcore}; para informes y resúmenes se toma
+        entre 30 y 70\,\%.
+\end{itemize}
+El resultado es $f \approx 100$\,\% para imágenes y $f \approx 88$\,\%
+(entre 72 y 95\,\%) para informes. La historia clínica extiende ese valor al
+resto de los antecedentes, incluido el resumen del paciente (IPS). De este
+supuesto depende que la carga del paciente se diseñe como el caso normal y
+no como una excepción, y el dimensionamiento del almacenamiento de estudios.
+Si la cobertura resulta mucho mayor, la carga del paciente se usa menos pero
+el diseño no cambia, porque el bus nunca está en el camino de la consulta.
+
+\paragraph{Acceso a la red.}
+Se supone que la plataforma puede inscribirse como dominio
+(Dto.~393/2023 \cite{dto393-2023}) y leer el IPS de otros dominios. Falta
+confirmar si un dominio puede leer IPS ajenos sin aportar los suyos; si no
+puede, la HC queda limitada a lo propio y a lo que aporta el paciente, que
+es el modo con el que el diseño ya opera ante la caída del bus.
 
 \subsection{Operación e infraestructura}
 \label{sec:sup-operacion}
+
+\paragraph{Particionado de la historia clínica.}
+Se supone un particionado mensual de \texttt{hc.entrada}: con unos 3,5~GB
+por año, cada partición es chica y la purga después de 10 años se hace por
+partición completa. Si el volumen real fuera muy distinto, cambia solo el
+tamaño de la partición.
+
+
 \pendiente{supuestos de Pablo}
 
 % Videollamadas (Mateo). Lucas: unificar formato y voz con el resto.
@@ -72,3 +132,38 @@ De la videollamada quedan por medir en una implementación futura:
   \item los plazos de 2 y 5~minutos para conservar el pedido y la
         consulta, que requieren validación asistencial.
 \end{itemize}
+
+{\small
+\begin{xltabular}{\textwidth}{>{\raggedright\arraybackslash}p{5cm}X}
+\caption{Parámetros y preguntas abiertas.}\label{tab:sup-pendientes}\\
+\toprule
+Dato o pregunta & Qué condiciona y qué falta \\
+\midrule
+\endfirsthead
+\toprule
+Dato o pregunta & Qué condiciona y qué falta \\
+\midrule
+\endhead
+Bitrate para 720p30, fracción de relay TURN y rutas desde las redes cubiertas & Capacidad de medios, reserva por sitio y ubicación de bordes \\
+Condiciones de red del ensayo de recuperación y validación asistencial de los plazos de reconexión (2 y 5 minutos) & Detección, readmisión y reintentos de reconexión \\
+Independencia de energía, tránsito y control de los sitios candidatos & Recuperación entre sitios y ubicación del testigo \\
+Tipo de VM, cuotas y tiempo de alta de una IaaS nacional & Viabilidad del desborde opcional \\
+Capacidad útil por servidor y RPO recuperable de los respaldos & Número de hosts y capacidad de red y almacenamiento \\
+Inscripción en la Red Nacional y lectura de IPS & Completar la inscripción como dominio, confirmar cobertura, perfiles FHIR y si un dominio puede leer IPS de otros sin aportar los suyos; probar la federación y la entrega del IPS en el entorno de pruebas del Ministerio \\
+Plazo de 30~s de la reserva & Condiciona la disponibilidad medida y cuánto tiempo quedan retenidos el médico y la capacidad. Falta medir el tiempo de establecimiento con relay TURN en redes móviles para confirmar el valor \\
+Autenticación del bus ante el dominio & Condiciona el adaptador de la entrada del conector FHIR. No está documentada; se adopta JWT con las claves publicadas por la red (JWKS), introspección o mTLS según lo que defina la inscripción \\
+Latencias objetivo de la historia clínica & Resumen al admitir con p95 $< 150$~ms a 3 veces el pico y confirmación de una entrada con p95 $< 100$~ms en el servidor: objetivos propuestos, a medir \\
+Costo de la verificación PAdES & Se supone unos 300~ms por validación con EU DSS; a medir con PDF reales. Condiciona el presupuesto del portal \\
+Perfil de carga del portal de farmacias & Cuándo y cuántas veces se presenta cada receta, ráfagas y reintentos. Hoy se dimensionan dos VM chicas por sitio por redundancia, no por carga \\
+Objetivo «al instante» & p95 $< 2$~s desde el escaneo hasta el resultado en la farmacia, a 10 veces el pico con un solo sitio: objetivo propuesto, a acordar y medir \\
+Lectura del QR con lectores 2D USB & Confirmar qué proporción de las farmacias ya tiene un lector 2D y no solo uno láser 1D; probar lectores comunes en farmacias con distintas distribuciones de teclado y confirmar que el formato del QR use solo caracteres que no cambian entre distribuciones \\
+Firma remota & Confirmar integración, plazos y evidencia del prestador \\
+Apertura de estudios & Primera imagen útil de una serie precargada con p95 $\le 2$~s, radiografía sin precarga con p95 $\le 5$~s y serie de 150~MB con 20~Mbps con p95 $\le 60$~s: objetivos propuestos, a medir. Supone además un 30\,\% de consultas con estudios, sin fuente \\
+Transcodificación de estudios & Se supone que una tomografía de 500 cortes se recodifica a HTJ2K en 1 a 2 minutos con 8 núcleos; a medir. Condiciona la CPU de la zona de datos \\
+Cifrado en Ceph RGW & Definir el cifrado del lado del servidor con claves en OpenBao para los \emph{buckets} de estudios, auditoría y respaldos \\
+Leyes 26.529, 25.326 y 19.303 & Verificar la lectura de los artículos citados (integridad, conservación por 10 años, minimización, psicotrópicos) \\
+Recetas: preguntas legales & Qué jurisdicción rige una receta interprovincial, la vigencia en cada provincia y si ReNaPDiS exige que alguien informe la dispensa \\
+Clientes y compatibilidad criptográfica & Ensayar SFrame y MLS por dispositivo, navegador, códec y transición \\
+JDK y frameworks & Comparar Java 21 y 25 con la imagen OCI, Spring Boot/Modulith y las librerías de firma fijadas \\
+\bottomrule
+\end{xltabular}}

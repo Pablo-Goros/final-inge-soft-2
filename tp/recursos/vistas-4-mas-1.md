@@ -96,7 +96,7 @@ flowchart TB
     app["Aplicaciones · VMs KVM<br/>api-clinica y relay-outbox<br/>Keycloak, conector FHIR y estudios"]
     control["Control de salas · VMs KVM<br/>Señalización y orquestador"]
     sfus["Hosts de medios<br/>SFU mediasoup y coturn"]
-    datos["Datos · hosts o VMs KVM<br/>PostgreSQL/Patroni, MinIO<br/>NATS/JetStream, etcd, OpenBao"]
+    datos["Datos · hosts o VMs KVM<br/>PostgreSQL/Patroni, Ceph RGW<br/>NATS/JetStream, etcd, OpenBao"]
     hsm["Firma · hosts propios<br/>VMs de firma y dos HSM físicos"]
 
     publico -->|"Consulta<br/>HTTPS/WSS 443/TCP"| ingreso

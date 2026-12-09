@@ -844,17 +844,327 @@ Códecs & VP8 y Opus & BSD-3-Clause & Codificación liviana por software; VP8 se
 \subsection{Núcleo clínico}
 \label{sec:arq-nucleo}
 
-\encargo{Lucas}{%
-Una subsubsección por módulo, con la plantilla. El detalle completo está en
-las propuestas; acá va la versión justificada y sin historia de debate.}
+El núcleo clínico reúne en \comp{api-clinica} cuatro módulos: atención
+(admisión y cola), historia clínica, recetas y estudios. Comparten el clúster PostgreSQL, la
+autorización por consulta y la auditoría en la misma transacción que cada
+operación, y se separan de los medios: ninguna operación clínica viaja por
+la conexión de video. Cada módulo se presenta con su responsabilidad, las
+requisitos y la carga, las opciones analizadas, la implementación elegida,
+sus razones y debilidades, cómo se verificaría, los atributos que resuelve
+y sus referencias. Los roles \comp{validacion} y \comp{firma}
+comparten el código del núcleo, pero se despliegan con imágenes propias
+(sección~\ref{sec:vista-desarrollo}).
 
 \subsubsection{Admisión y atención bajo demanda}
 \label{sec:arq-admision}
-\encargo{Lucas}{%
-Cola, asignación única de médico, confirmación de la consulta y
-recuperación. Fuente: \texttt{admision-y-recuperacion-de-consultas.md}.
-Lo de fallas y reconexión se desarrolla en el punto crítico; acá solo el
-componente y su elección.}
+\paragraph{Responsabilidad.}
+El módulo de atención mantiene la cola de pedidos de atención por orden de
+llegada, asigna cada pedido a un solo médico, coordina con el orquestador
+de medios la preparación de la sala y confirma la consulta. Esa
+confirmación es la que habilita al médico a leer la historia clínica del
+paciente. Además, conserva la antigüedad del pedido o la asignación de la
+consulta durante los cortes de conexión. No transporta medios ni elige el
+servidor de medios: eso corresponde al control de salas
+(sección~\ref{sec:arq-medios}).
+
+\paragraph{Requisitos y carga.}
+Los pedidos se atienden por orden de llegada y, si varios médicos intentan
+tomar el mismo, el sistema confirma una sola asignación. Si el paciente
+pierde la conexión mientras espera, conserva la antigüedad durante
+2~minutos y el sistema sigue atendiendo a quienes están conectados; si se
+corta una consulta en curso, la consulta y la asignación se conservan
+durante 5~minutos desde la interrupción. Ambos plazos requieren validación
+asistencial (sección~\ref{sec:sup-pendientes}). La consigna pide además
+continuidad ante fallas \cite{PR-001}, p.~2.
+
+La carga es baja: con 200 salas de 10 minutos hay unas 20 admisiones por
+minuto, alrededor de 0,3 por segundo. Con el escenario de 1.000 pedidos
+por hora y esperas medias de 5 a 15 minutos, en la cola esperan entre 83 y
+250 personas (sección~\ref{sec:sup-carga}). Lo
+que domina el diseño no es el volumen sino la concurrencia, porque varios
+médicos pueden tomar el mismo pedido a la vez, y las fallas a mitad del
+proceso.
+
+\paragraph{Opciones analizadas: modelo de admisión.}
+La opción más directa es confirmar al médico y crear la sala después. Se
+descarta porque, si falla la preparación de los medios, el médico queda
+asignado a una consulta que no puede empezar y el paciente pierde su lugar.
+Se elige reservar, preparar y confirmar. El núcleo toma el pedido con una
+reserva temporal para un solo médico; la señalización le pide la
+asignación al orquestador, que reserva capacidad en el sitio principal y
+en el alternativo; la consulta se confirma recién
+cuando hubo intercambio cifrado en los dos sentidos, con un plazo inicial
+de 30~segundos desde la reserva, con ambos clientes disponibles. Una
+reserva sin vencimiento retendría al médico y la capacidad si un cliente no
+responde; una ventana más corta haría vencer las conexiones que tienen que
+pasar por un relay TURN, que tardan más en establecerse
+(sección~\ref{sec:sup-pendientes}). Si la preparación falla o la reserva
+vence, se libera la capacidad y el pedido vuelve a la cola con su
+antigüedad original. El costo es coordinar el vencimiento y los reintentos
+entre el núcleo y el control de medios: cada intento lleva identificadores
+de consulta, de intento y de sala; antes de reintentar se consulta el
+estado del intento anterior, y una respuesta tardía queda asociada al
+intento vencido y no confirma nada.
+
+El paciente espera en un canal propio, conectado al núcleo y sin servidor
+de medios asignado; mientras espera, la señalización solo mide la latencia
+hacia los servidores de medios candidatos. Asignar medios por pedido consumiría capacidad de video antes de
+tener médico, y la cola puede crecer con independencia del pico de
+consultas activas. Los medios se asignan recién al admitir.
+
+\paragraph{Opciones analizadas: dónde vive la cola.}
+
+{\small
+\begin{xltabular}{\textwidth}{>{\raggedright\arraybackslash}p{3.4cm}XX}
+\caption{Alternativas para la cola de pedidos.}\label{tab:adm-cola}\\
+\toprule
+Alternativa & Ventajas & Desventajas \\
+\midrule
+\endfirsthead
+\toprule
+Alternativa & Ventajas & Desventajas \\
+\midrule
+\endhead
+\textbf{PostgreSQL: tabla de pedidos con \texttt{FOR UPDATE SKIP LOCKED} y \texttt{UPDATE} condicional (elegida)} & Usa el clúster existente, sin pérdida de datos confirmados entre sitios; la toma, la reserva y la auditoría se confirman en una misma transacción; cada médico toma el pedido libre más antiguo sin esperar a los demás: el bloqueo de fila y el \texttt{UPDATE} condicional impiden que dos lo tomen, y el orden es por antigüedad salvo las filas que otro está tomando & Sin quórum se suspenden el alta y la toma de pedidos; requiere un índice parcial por antigüedad \\
+Redis, con listas o conjuntos ordenados & Muy rápido y con primitivas de cola & Un componente más, fuera de la transacción clínica: la reserva y la consulta pueden divergir ante una falla; su replicación asíncrona puede perder una toma al cambiar de primario \\
+NATS JetStream como cola de trabajo & Ya existe en la plataforma y, con retención de cola de trabajo, cada mensaje se consume una vez, aunque puede reentregarse si no se confirma a tiempo & No representa la posición de cada pedido ni permite reincorporar a un paciente con su antigüedad original después de un corte; la toma queda fuera de la transacción de la consulta \\
+\bottomrule
+\end{xltabular}}
+
+Se elige PostgreSQL porque la asignación única y la antigüedad original son
+estado que tiene que ser consistente, no mensajes que haya que entregar:
+lo que importa es que la toma del pedido, la reserva y la auditoría se
+confirmen juntas. Con unas 0,3 admisiones por segundo, la velocidad de Redis
+no compensa sumar un componente que puede divergir de la base. La
+contracara es que, si la base pierde el quórum, se suspenden las
+admisiones; es el comportamiento que se busca, porque sin autoridad para
+confirmar no se puede garantizar la asignación única, y las llamadas en
+curso siguen.
+
+\paragraph{Opciones analizadas: avisos al paciente y al médico.}
+El servidor tiene que avisar al paciente en espera que cambió su posición
+o que lo van a atender, y al médico que hay pedidos o que venció su
+reserva. Consultar periódicamente el estado (\emph{polling}) se descarta
+porque, con cientos de pacientes en espera, multiplica los pedidos a la
+base sin dar avisos inmediatos. Otra opción era reutilizar el WebSocket de
+la señalización, al que el paciente ya se conecta durante la espera para
+que se mida la latencia hacia los servidores de medios. Se descarta porque
+la señalización pertenece al plano de medios y no conoce el estado de la
+cola: cada cambio de posición o de reserva tendría que cruzar del núcleo
+clínico a la señalización, y un despliegue o una falla de la señalización
+cortaría también los avisos de la cola. Se elige, en cambio, SSE (\emph{Server-Sent
+Events}) desde \comp{api-clinica}: una conexión HTTP larga por la que el
+servidor envía eventos, mientras las acciones del cliente, como pedir
+atención o tomar un pedido, siguen por HTTPS común. El aviso sale del
+mismo componente que guarda el estado y se emite después de confirmar la
+transacción, nunca antes. Como puede haber varias instancias de
+\comp{api-clinica}, la que confirma publica el evento en NATS y la que
+mantiene la conexión del cliente lo reenvía.
+
+El navegador abre el canal con \texttt{EventSource}, que se reconecta solo
+e informa el último evento recibido. Como esa interfaz no permite agregar
+encabezados, no puede presentar la prueba DPoP que exigen las API clínicas
+(sección~\ref{sec:arq-identidad}). Por eso el cliente envía cada unos
+20~segundos un latido por HTTPS, con su token y su prueba DPoP, y la
+respuesta renueva una \emph{cookie} de vida corta (\texttt{HttpOnly},
+\texttt{Secure}, \texttt{SameSite=Strict}), limitada a la ruta de avisos y
+ligada al usuario y a su pedido o consulta. El canal solo transporta
+posición, estado y avisos; los datos clínicos siguen detrás de la API con
+DPoP. Ese latido es también el que usa el núcleo para detectar que el
+paciente se desconectó. Al reconectarse, el cliente recibe el estado
+actual leído de la base, así que un aviso perdido no deja información
+desactualizada. Perder la conexión no equivale a perder el lugar: el plazo
+de 2~minutos lo controla el servidor. La carga es chica, unos cientos de
+conexiones largas entre pacientes en espera y médicos. El costo es que
+esas conexiones ocupan recursos en HAProxy y en \comp{api-clinica}, y que
+un \emph{proxy} de la red del usuario puede cortarlas; se mitiga con
+comentarios periódicos del servidor y con la reconexión automática.
+
+\paragraph{Opciones analizadas: vencimientos.}
+Hay tres plazos que hacer cumplir: la reserva, de 30~segundos desde que se
+toma el pedido; la antigüedad en la cola, de 2~minutos desde que el
+paciente se desconecta, y la consulta en curso, de 5~minutos desde la
+interrupción. Los temporizadores en la memoria de cada instancia se
+descartan porque se pierden si la instancia cae y, con varias instancias,
+dos podrían ejecutar el mismo vencimiento. Un vencimiento automático en un
+almacén aparte, como Redis o el almacén clave-valor de JetStream, se
+descarta por la misma razón que la cola: quedaría fuera de la transacción
+y podría vencer algo que la base ya confirmó.
+
+Se elige guardar el plazo en la base, en una columna \texttt{vence\_en} de
+cada reserva, pedido desconectado o consulta en pausa, con dos
+mecanismos. La confirmación es un \texttt{UPDATE} condicional que exige que
+el plazo no haya vencido, así que confirmar y vencer compiten sobre la
+misma fila y gana uno solo. Un barrido periódico, cada pocos segundos,
+toma con \texttt{SKIP LOCKED} lo que venció y lo procesa: devuelve el
+pedido a la cola con su antigüedad o cierra la consulta por falta de
+conexión y, en ambos casos, pide al orquestador por el outbox que libere la
+sala y la capacidad. Si
+dos instancias barren a la vez no se pisan, y volver a procesar algo ya
+cerrado no tiene efecto. Hay un solo reloj, el del primario vigente de la
+base, sincronizado por NTP con las réplicas, y no el de cada servidor. El plazo de la cola lo inicia el núcleo cuando deja de recibir
+el latido del paciente; el de la consulta se calcula desde la hora de
+interrupción que informa el evento de medios, no desde que el núcleo lo
+recibe, y si el participante vuelve a tiempo, se anula.
+El costo es que el barrido agrega unos segundos sobre el plazo nominal; no
+afecta la regla, porque la confirmación siempre verifica el plazo exacto.
+
+\paragraph{Implementación elegida.}
+\begin{enumerate}[nosep]
+  \item \textbf{Tecnologías}, todas autooperadas en la IaaS. Base común
+        del núcleo clínico: Java sobre OpenJDK (GPLv2 con
+        \emph{Classpath Exception}; la versión, 21 o 25, figura en la
+        sección~\ref{sec:sup-pendientes}), Spring Boot y Spring Modulith
+        (Apache-2.0), PostgreSQL (licencia PostgreSQL) con Patroni (MIT) y
+        el cliente NATS \texttt{jnats} (Apache-2.0). Propias de admisión:
+        \texttt{SseEmitter} de Spring MVC para los avisos y
+        \texttt{EventSource}, la interfaz estándar del navegador.
+  \item \textbf{Modelo}: una tabla de pedidos con paciente, marca de
+        llegada (la antigüedad, que nunca cambia), estado (\emph{en cola},
+        \emph{desconectado}, \emph{reservado}, \emph{asignado} o
+        \emph{cerrado}, este último por abandono o vencimiento), médico que
+        lo reservó, identificador de intento y \texttt{vence\_en}; una
+        tabla de consultas con estado (\emph{en curso}, \emph{en pausa} o
+        \emph{cerrada}), sala y \texttt{vence\_en}; la consulta se crea en
+        curso al confirmarse, y los eventos de medios la mueven entre esos
+        estados. Un
+        índice parcial por antigüedad cubre los pedidos en cola.
+  \item \textbf{Toma del pedido}: \texttt{SELECT \ldots{} FOR UPDATE SKIP
+        LOCKED} ordenado por antigüedad y \texttt{UPDATE} a
+        \emph{reservado}, con \texttt{vence\_en} a 30~segundos y un intento
+        nuevo, en la misma transacción que la auditoría. Un índice único
+        parcial admite una sola reserva activa por médico, así que, si el
+        médico repite la toma, recibe la reserva que ya tiene en lugar de
+        tomar otro pedido.
+  \item \textbf{Asignación de medios}: la toma devuelve al médico la
+        consulta y el intento. Su cliente admite por la señalización, cuyo
+        nodo pide \texttt{orq.asignar} (\emph{request/reply} de NATS) con
+        consulta, intento y sala (sección~\ref{sec:arq-medios}).
+  \item \textbf{Eventos de medios}: la señalización publica los eventos de
+        la consulta (\emph{establecida}, \emph{interrumpida} y
+        \emph{reconectada}, con su hora) en un \emph{stream} de JetStream
+        de la cuenta de medios, exportado a la cuenta clínica.
+        \comp{api-clinica} lo lee con un consumidor durable. Con
+        \emph{establecida}, confirma mediante un \texttt{UPDATE} condicional
+        sobre la reserva vigente; si la reserva venció, no confirma nada.
+  \item \textbf{Liberación}: si vence una reserva o se cierra una
+        consulta, el núcleo pide al orquestador liberar la sala y la
+        capacidad por el outbox.
+  \item \textbf{Reconexión}: el participante vuelve a la misma consulta y
+        el evento \emph{reconectada} anula su \texttt{vence\_en}; las
+        reconexiones se atienden antes que las admisiones nuevas. El
+        destino y la verificación de la asignación vigente se desarrollan
+        en la sección~\ref{sec:pc-admision}.
+    \item \textbf{Avisos}: SSE desde \comp{api-clinica}, con reenvío por
+        NATS entre instancias. El cliente envía un latido con token y
+        DPoP cada unos 20~segundos, que renueva la \emph{cookie} de avisos,
+        marca la presencia del paciente y devuelve el estado actual del
+        pedido o la consulta; así, un aviso perdido se corrige en el
+        latido siguiente.
+  \item \textbf{Vencimientos}: columna \texttt{vence\_en} y barrido
+        periódico.
+  \item \textbf{Sin quórum de la base}: el alta de un pedido nuevo recibe
+        503 con \texttt{Retry-After}; el cliente reintenta solo y le
+        muestra al paciente que las admisiones están suspendidas
+        momentáneamente y que sigue en espera. Los pedidos ya encolados
+        conservan su lugar pero no se pueden tomar, y sus plazos no corren:
+        al recuperar el quórum, los \texttt{vence\_en} pendientes se corren
+        por la duración del corte. Las llamadas en curso siguen y los
+        eventos de medios esperan en el \emph{stream} durable.
+  \item \textbf{Sin autoridad de medios} (sin quórum de su etcd o sin
+        orquestador): el orquestador rechaza la asignación y el núcleo lo
+        trata como margen agotado: libera la reserva, el pedido sigue en la
+        cola con su antigüedad y no se ofrecen tomas hasta que el
+        orquestador vuelva a aceptar. Las reconexiones tienen prioridad.
+\end{enumerate}
+
+\paragraph{Razones de la elección.}
+\begin{itemize}[nosep]
+  \item \textbf{Asignación única y antigüedad en una transacción}: la toma,
+        la reserva, la confirmación y la auditoría se resuelven en la base
+        clínica.
+  \item \textbf{Ningún componente nuevo}: la cola, los vencimientos y los
+        avisos usan PostgreSQL, NATS y \comp{api-clinica}, que ya existen.
+    \item \textbf{Un solo reloj}: todos los plazos se miden con el del
+        primario vigente de la base.
+  \item \textbf{Las llamadas no dependen de la admisión}: una falla de
+        admisión suspende los ingresos nuevos, pero nunca corta una
+        llamada en curso.
+\end{itemize}
+
+\paragraph{Debilidades.}
+\begin{itemize}[nosep]
+  \item Sin quórum de la base no se registran pedidos nuevos ni se toman
+        los encolados. Se acepta porque sin autoridad no se puede
+        garantizar la asignación única.
+  \item La coordinación con el orquestador (intentos, respuestas perdidas
+        y respuestas tardías) es código propio que hay que probar ante
+        fallas.
+  \item La exportación del \emph{stream} de eventos entre las cuentas de
+        medios y clínica es una dependencia más que hay que configurar y
+        probar; si se detiene, las reservas vencen y los pedidos vuelven a
+        la cola, sin confirmaciones falsas.
+  \item Las conexiones SSE son largas y pueden cortarse en redes con
+        \emph{proxies}; se mitiga con comentarios periódicos y reconexión
+        automática.
+  \item La \emph{cookie} de avisos es una credencial más; se limita a la
+        ruta de avisos, dura un minuto y no da acceso a datos clínicos.
+    \item El barrido agrega unos segundos sobre cada plazo, y un aviso
+        perdido entre la confirmación y su publicación demora hasta un
+        latido.
+  \item Si cae un sitio, sus instancias de \comp{api-clinica} pierden las
+        conexiones SSE y los clientes se reconectan al otro sitio, donde
+        leen el estado de la base replicada. Las reservas en vuelo del
+        sitio caído vencen o se confirman según los eventos que lleguen;
+        el barrido sigue en el sitio sobreviviente.
+  \item Los plazos de 2 y 5~minutos requieren validación asistencial
+        (sección~\ref{sec:sup-pendientes}).
+\end{itemize}
+
+\paragraph{Verificación.}
+\begin{itemize}[nosep]
+  \item Dos médicos toman el mismo pedido: queda como máximo una consulta
+        confirmada.
+  \item Cae el orquestador entre la reserva y la confirmación: el pedido
+        vuelve a la cola con su antigüedad original y no queda capacidad
+        sin liberar.
+  \item Se pierde la respuesta después de preparar los medios: se consulta
+        el estado del intento y no se duplica la sala.
+  \item Llega una respuesta tardía con la reserva vencida: no confirma
+        nada.
+  \item Reconexión justo antes y justo después de cada plazo: se retoma, o
+        se cierra y se libera el lugar o la asignación, según corresponda.
+  \item Mientras un paciente está desconectado, los pedidos conectados
+        siguen avanzando.
+  \item Con la base sin quórum: 0 admisiones nuevas y 0 llamadas cortadas.
+  \item Un paciente desconectado durante la suspensión conserva su lugar
+        al recuperar el quórum.
+  \item Sin autoridad de medios: 0 pedidos perdidos y 0 tomas en bucle.
+  \item Al cerrar una consulta por vencimiento, la sala y la reserva de
+        capacidad quedan liberadas en el orquestador.
+  \item La \emph{cookie} de avisos no es aceptada por ninguna API clínica.
+\end{itemize}
+
+\paragraph{Atributos que resuelve.}
+\textbf{Disponibilidad} (sección~\ref{sec:qa-disponibilidad}): la reserva
+de 30~segundos y la confirmación con intercambio cifrado en los dos
+sentidos son la medida del escenario; una reserva que no llega a ese punto
+vence y devuelve el pedido sin dejar retenidos al médico ni la capacidad.
+\textbf{Tolerancia a fallas} (sección~\ref{sec:qa-tolerancia}): el pedido
+conserva su antigüedad durante 2~minutos y la consulta su asignación
+durante 5~minutos, con plazos guardados en la base replicada, así que
+sobreviven a la caída de la instancia o del sitio que los atendía.
+\textbf{Escalabilidad} (sección~\ref{sec:qa-escalabilidad}): si el
+orquestador responde que se agotó el margen de admisión, la reserva se
+libera y el pedido sigue en la cola con su antigüedad, sin volver a
+ofrecerse hasta que haya margen; como admitir nunca toca una sala activa,
+las llamadas en curso no se interrumpen. La secuencia de admisión, los
+estados de la consulta y la reconexión se desarrollan en la
+sección~\ref{sec:pc-admision}.
+
+\paragraph{Referencias.}
+Propuesta \texttt{admision-y-recuperacion-de-consultas.md};
+\cite{PR-001}, p.~2.
 
 \subsubsection{Historia clínica}
 \label{sec:arq-hc}
@@ -869,30 +1179,47 @@ el resto en la Red Nacional de Salud Digital.
 
 La atención es bajo demanda: el paciente espera en una cola y lo atiende el
 primer médico disponible, que no lo conoce. Todo lo que haya que revisar se
-revisa en esa misma consulta. La espera típica, de 2 a 15 minutos, es la
-ventana disponible para reunir los antecedentes.
+revisa en esa misma consulta. La espera en la cola, de 5 a 15 minutos según
+el escenario de la sección~\ref{sec:sup-carga}, es la ventana disponible
+para reunir los antecedentes.
 
 \paragraph{Requisitos y restricciones.}
 \begin{itemize}[nosep]
   \item Acceder a la HC y registrar observaciones durante la videollamada, con
-        operación continua ante cualquier eventualidad \cite{PR-001}.
-  \item Ley 26.529: la HC informatizada debe asegurar integridad,
-        autenticidad, inalterabilidad, perdurabilidad y recuperabilidad
-        (art.~13) y conservarse al menos 10 años (art.~18).
-  \item Ley 25.326: los datos de salud son sensibles, requieren
-        consentimiento expreso y rige la minimización (art.~4).
-  \item Ley 27.706 y Res.~680/2018: HC federal interoperable sobre un bus
-        HL7 FHIR con federador de pacientes \cite{res680-2018}.
+                operación continua ante cualquier eventualidad \cite{PR-001}, p.~2.
+  \item Ley 26.529 \cite{ley26529-2009}: la HC informatizada debe asegurar
+        integridad, autenticidad, inalterabilidad, perdurabilidad y
+        recuperabilidad (art.~13) y conservarse al menos 10 años
+        (art.~18). La lectura de estos artículos queda por verificar
+        (sección~\ref{sec:sup-pendientes}).
+  \item Ley 25.326 \cite{ley25326-2000}: los datos de salud son sensibles y
+        rige la minimización (art.~4). Los establecimientos y profesionales
+        de salud pueden tratar los datos de sus pacientes (arts.~5.2.d
+        y~8); el consentimiento para consultar el bus es una decisión de
+        diseño, no una exigencia de la ley.
+  \item Ley 27.706 \cite{ley27706-2023} y Dto.~393/2023
+        \cite{dto393-2023}: HC federal interoperable; los sistemas de HC
+        electrónica se inscriben en el Registro de Dominios de
+        Interoperabilidad en Salud.
+  \item Res.~SGS 115/2019 \cite{res115-2019}: crea la Red Nacional de Salud
+        Digital, su bus de interoperabilidad, la federación de pacientes y
+        el Registro de Dominios. La Res.~680/2018 \cite{res680-2018} aprueba
+        los estándares (HL7 FHIR, SNOMED CT).
   \item Solo IaaS: todo el software es libre y se opera sobre VMs propias.
 \end{itemize}
 
 \paragraph{Carga.}
 Con 700.000 consultas por año, 10 minutos de duración media y un pico de 200
 salas, el módulo recibe unas 10 transacciones cortas por segundo
-(tabla~\ref{tab:hc-carga}). La base crece unos 3,5~GB por año; los archivos
-van a MinIO. La carga no justifica otro motor ni escalar escrituras
-\cite{EXT-001}: lo que domina el diseño es la integridad, la auditoría en la
-misma transacción y no perder ninguna observación confirmada (RPO~0).
+(tabla~\ref{tab:hc-carga}). La base crece unos 3,5~GB por año (700.000
+consultas por 5 entradas de alrededor de 1~KB, supuesto); los archivos
+van al almacenamiento de objetos (Ceph RGW, sección~\ref{sec:arq-estudios}). Es una carga tres órdenes de magnitud por debajo de lo que
+sostiene un primario PostgreSQL (conocimiento general), así que no justifica
+otro motor ni escalar escrituras (\cite{EXT-001}, «Escalamiento de Bases
+Relacionales»). Lo que domina el diseño es
+la integridad, la auditoría en la misma transacción y no perder ninguna
+observación confirmada: un punto de recuperación objetivo (RPO, la cantidad
+de datos confirmados que se acepta perder ante una falla) igual a cero.
 
 {\small
 \begin{xltabular}{\textwidth}{>{\raggedright\arraybackslash}p{4.6cm}lX}
@@ -908,7 +1235,8 @@ Operación & Tasa en el pico & Forma \\
 Resumen de la HC al admitir & $\approx 0{,}3$/s & Lectura por paciente: últimas entradas, perfil y aportes aceptados \\
 Relecturas durante la consulta (20 por consulta, supuesto) & $\approx 7$/s & Lectura por índice, cada una con su auditoría \\
 Observaciones confirmadas (5 por consulta, supuesto) & $\approx 2$/s, $\le 3{,}5$/s & Solo inserción \\
-Consulta al bus y exportación FHIR & $\approx 0{,}3$/s & Asíncronas \\
+Consulta al bus y federación del paciente & $\approx 0{,}3$/s & Asíncronas \\
+Pedidos de IPS del bus a la plataforma & Sin estimar & Generación del resumen a pedido \\
 \bottomrule
 \end{xltabular}}
 
@@ -947,18 +1275,19 @@ Alternativa & Ventajas & Desventajas \\
 \endhead
 \textbf{M1. PostgreSQL, solo inserción, cuerpo FHIR en \texttt{jsonb} (elegida)} & Entrada, auditoría e idempotencia en una transacción; hereda replicación, respaldo y roles del clúster existente; \texttt{jsonb} da la flexibilidad de un documento & El mapeo a FHIR es propio; la inmutabilidad depende de roles y \emph{triggers} \\
 M2. HAPI FHIR JPA Server & FHIR nativo con historial y búsqueda estándar & Otro proceso con sus propias transacciones: la auditoría deja de ir en la misma transacción; expone borrados que hay que deshabilitar \\
-M3. MongoDB & Esquema flexible & Segundo motor replicado entre sitios, sin transacción compartida con la auditoría; la edición Community usa SSPL, que no es una licencia OSI \\
+M3. MongoDB & Esquema flexible & Segundo motor replicado entre sitios, sin transacción compartida con la auditoría; la edición Community usa SSPL, que no es una licencia aprobada por la OSI (conocimiento general) \\
 M4. \emph{Event sourcing} & Inmutabilidad inherente & Proyecciones eventualmente consistentes: el médico podría no ver lo que acaba de escribir \\
 \bottomrule
 \end{xltabular}}
 
 Ninguna operación del caso necesita una base de documentos: son lecturas por
 paciente e inserciones, y la flexibilidad del cuerpo ya la da \texttt{jsonb}.
-Esto responde a la crítica de la cátedra a un antecedente que no justificó el
+Se evita así el defecto que la cátedra señaló en un antecedente que no justificó el
 uso de MongoDB \cite{PR-005}.
 
 \paragraph{Opciones analizadas: firma de cierre.}
-La firma digital (Ley 25.506) da presunción de autoría e integridad, y el
+La firma digital da presunción de autoría e integridad (Ley 25.506, arts.~7
+y~8 \cite{ley25506-2001}), y el
 médico ya tiene certificado para las recetas. La firma electrónica no depende
 de un certificador, pero ante un conflicto hay que probar su validez, algo
 que pesa en un registro que se conserva 10 años. Se elige la firma digital.
@@ -970,11 +1299,23 @@ que pesa en un registro que se conserva 10 años. Se elige la firma digital.
         \begin{enumerate}[nosep]
           \item lo guardado: consultas anteriores, perfil declarado y aportes
                 aceptados;
-          \item el bus de la Red Nacional, consultado de forma asíncrona con el
-                DNI a través del federador;
+                    \item el bus de la Red Nacional, consultado de forma asíncrona: la
+                plataforma busca al paciente en el federador con su DNI, pide al bus qué
+                dominios tienen documentos suyos y obtiene de cada uno el
+                resumen del paciente (IPS: alergias, medicación, problemas e
+                inmunizaciones) \cite{guia-arcore};
           \item lo que aporta el paciente: se le muestra lo encontrado y sube
-                solo lo que falta, o todo si el bus no respondió.
+                                solo lo que falta, o todo si el bus no respondió.
         \end{enumerate}
+        Cada antecedente muestra su procedencia (registrado en la
+        plataforma, Red Nacional o aportado por el paciente), y el perfil
+        declarado se confirma con el paciente en cada consulta.
+  \item \textbf{Consentimiento}: el paciente autoriza expresamente la
+        consulta al bus en esa consulta. La ley no lo exige a un efector de
+        salud, pero se pide por minimización y transparencia. Sin
+        autorización no se consulta: se usan solo lo guardado y lo que suba
+        el paciente. Además, la red aplica la denegación que el paciente
+        haya registrado en Mi Argentina.
   \item \textbf{Antecedentes del bus} en una caché efímera
         \texttt{hc\_externa}, que se borra al vencer el pedido o a las 24~h
         del cierre. La auditoría guarda URL, versión y SHA-256 de lo visto,
@@ -983,31 +1324,90 @@ que pesa en un registro que se conserva 10 años. Se elige la firma digital.
         etapas que los estudios, y un perfil declarado (alergias,
         medicación, enfermedades crónicas) versionado. Todo se marca
         «aportado por el paciente, no verificado» y el médico puede
-        rechazarlo con motivo; lo rechazado se borra y queda solo la
-        auditoría.
+                rechazarlo con motivo; lo rechazado se borra y queda solo la
+        auditoría. Borrarlo no contradice la solo inserción, porque nunca
+        integró la HC; lo aceptado se conserva 10 años como el resto.
+  \item \textbf{Tecnologías}, autooperadas en la IaaS: la base común del
+        núcleo (sección~\ref{sec:arq-admision}); HAPI FHIR (Apache-2.0)
+        como servidor FHIR del dominio dentro del conector, con el
+        validador \texttt{hapi-fhir-\allowbreak validation} y AR Core 0.5.0
+        fijado; pgaudit
+        (licencia PostgreSQL), pgBackRest (MIT), LUKS con cryptsetup
+        (GPLv2) y Ceph RGW (LGPL) para los adjuntos
+        (sección~\ref{sec:arq-estudios}).
   \item \textbf{Modelo}: \texttt{hc.entrada} con identificador UUIDv7,
         tipo de recurso FHIR R4, cuerpo \texttt{jsonb} validado con
-        \texttt{hapi-fhir-validation}, hash del contenido, clave de
-        idempotencia y referencia a la entrada que corrige;
+                \texttt{hapi-fhir-validation}, hash del contenido, clave de
+        idempotencia, referencia a la entrada que corrige, marca
+        \emph{diferida} y horas de autoría y de recepción;
         \texttt{hc.aporte\_paciente} con estados \emph{en tránsito},
         \emph{aceptado} y \emph{rechazado}; \texttt{hc.perfil\_declarado}
         con una versión por cambio.
+    \item \textbf{Confirmación}: una entrada se da por guardada cuando el
+        \texttt{COMMIT} quedó persistido en el primario y en una réplica
+        síncrona del otro sitio (\texttt{synchronous\_commit = on}, con
+        quórum de una réplica remota), con un objetivo propuesto de
+        p95 $< 20$~ms adicionales por el viaje entre sitios. Las lecturas
+        del médico van al primario: cada una inserta su auditoría, y una
+        réplica podría no haber aplicado todavía lo recién escrito.
   \item \textbf{Inmutabilidad}: el rol del módulo solo tiene
         \texttt{INSERT} y \texttt{SELECT}; un \emph{trigger} rechaza
         \texttt{UPDATE} y \texttt{DELETE}. Una corrección es una fila nueva
         con motivo obligatorio.
+  \item \textbf{Retención}: particionado temporal (mensual, como supuesto).
+        No se purga nada antes de los 10 años. La purga es un procedimiento
+        con doble control y queda auditada; ningún rol de la aplicación
+        puede ejecutarla.
+  \item \textbf{Defensa ante el administrador de la base}: \texttt{pgaudit}
+        registra las sesiones humanas en almacenamiento WORM, los volúmenes
+        se cifran con LUKS y los respaldos se hacen con pgBackRest sobre un
+                repositorio cifrado. Cifrar cada columna con claves de OpenBao se
+        descarta: pondría a OpenBao en el camino de cada lectura y no
+        protege de la aplicación, que igual descifra.
+  \item \textbf{Borrador}: vive cifrado en el cliente, sin autoguardado en
+        el servidor, igual que la bandeja de salida. El autoguardado
+        multiplicaría las escrituras sin valor clínico.
   \item \textbf{Acceso}: índice por paciente y fecha, y RLS por paciente
         como segunda barrera detrás de la autorización por consulta.
   \item \textbf{Firma de cierre}: el médico firma el \emph{digest} de las
         entradas en el mismo lote que las recetas, así que en las consultas
         con receta no hay una aprobación extra. Si el certificador falla, la
-        consulta queda «pendiente de firma» y se reintenta.
-  \item \textbf{Exportación}: el documento de cierre firmado se publica de
-        forma asíncrona al bus mediante un outbox en PostgreSQL. Solo se
-        publica lo que registró el médico, nunca los aportes del paciente.
+                consulta queda «pendiente de firma» y se reintenta.
+  \item \textbf{Observación diferida}: durante las 24~h siguientes al
+        cierre, el médico tratante puede registrar una observación de esa
+        consulta con un permiso limitado a esa tarea
+        (sección~\ref{sec:arq-identidad}); queda marcada como diferida, con
+        su hora de autoría y de recepción. Pasado ese plazo, el seguimiento
+        se registra como una entrada nueva en una consulta posterior
+        confirmada. Permitir entradas tardías en la consulta original sin
+        plazo se descarta: reabriría el acceso al historial fuera de una
+        consulta y dejaría registros sin contexto asistencial.
+  \item \textbf{Aporte a la red como dominio}: el bus no recibe documentos;
+                los pide. La plataforma se inscribe como dominio y, al confirmarse
+        la consulta, federa al paciente: busca en el federador el vínculo
+        entre su DNI y el identificador local y, si no existe, lo crea. La
+        operación se guarda en el outbox, y buscar antes de crear evita
+        duplicar el vínculo en los reintentos. Los pacientes sin DNI no se
+        federan. Expone un servidor
+        FHIR que, cuando el bus lo consulta, genera el IPS del paciente a
+        partir de la vista de exportación y lo devuelve como
+                \texttt{DocumentReference} y \texttt{Binary}. Solo entra lo
+        registrado por el médico y autorizado para el intercambio: nunca
+        los aportes del paciente, y nada si el paciente denegó el
+        intercambio en Mi Argentina. Cada entrega queda auditada con quién
+        la pidió, el paciente, el documento y su SHA-256, y la base legal;
+        el conector solo puede insertar en la auditoría.
   \item \textbf{Conector FHIR aislado}: rol que solo lee la vista de
-        exportación y escribe la caché, credenciales propias y salida a la
-        red restringida a una lista de destinos permitidos.
+        exportación y escribe la caché. Tiene credenciales propias,
+        guardadas en OpenBao, y una salida restringida a los destinos de
+        la red. Su entrada propia en la DMZ valida cada pedido del bus con
+        un adaptador, con fallo cerrado. Cómo se autentica el bus ante un
+        dominio no está documentado: el adaptador admite validar un JWT
+        contra las claves publicadas por la red (JWKS), consultar el token
+        al emisor (introspección) o exigir mTLS, según lo que defina la
+        inscripción (sección~\ref{sec:sup-pendientes}). Para consultar el
+        bus, el conector usa OAuth2 con \emph{client credentials} y JWT
+        firmado. No tiene acceso a la HC completa ni al HSM.
 \end{enumerate}
 
 \paragraph{Razones de la elección.}
@@ -1017,44 +1417,125 @@ que pesa en un registro que se conserva 10 años. Se elige la firma digital.
         integración estándar, y la carga del paciente cubre lo que falta.
   \item \textbf{La carga del paciente es el caso normal}: la red cubre
         sobre todo al sector público, y se estima que el bus no tiene el
-        antecedente en cerca del 88\,\% de las consultas
-        (sección~\ref{sec:sup-integraciones}).
+        antecedente en cerca del 88\,\% de las consultas. La estimación se
+        hizo para los informes de estudios y se extiende al resto de los
+        antecedentes (sección~\ref{sec:sup-integraciones}).
   \item \textbf{Sin interrumpir la transmisión}: la HC viaja por HTTPS,
         separada de los medios, con una bandeja de salida en el cliente.
         Ninguna llamada a terceros es síncrona durante la consulta.
-  \item \textbf{Integridad y autenticidad}: solo inserción, hash sellado en
-        la auditoría, autor identificado por el token y firma digital de
-        cierre.
-  \item \textbf{Simplicidad operativa}: ningún motor nuevo, un solo régimen
-        de respaldo, conmutación y simulacro.
+  \item \textbf{Integridad y autenticidad}: solo inserción, hash del
+                contenido en la auditoría, sellado por lotes con un árbol de Merkle
+        (sección~\ref{sec:arq-identidad}), cada 60~s como parámetro
+        propuesto, autor identificado por
+        el token y firma digital de cierre.
+  \item \textbf{Simplicidad operativa}: ningún motor nuevo y un solo
+        régimen de respaldo (pgBackRest), conmutación y simulacro.
   \item \textbf{Minimización}: lo que trae el bus no se copia.
 \end{itemize}
 
 \paragraph{Debilidades.}
 \begin{itemize}[nosep]
   \item El mapeo FHIR y sus perfiles son código propio que hay que mantener.
-  \item La cobertura del bus es incierta y el acceso del nodo depende de un
-        acuerdo con la Red Nacional que falta confirmar. Los requisitos de
-        producto todavía limitan la HC a los datos propios, así que la
-        ampliación está pendiente de validar.
+  \item La cobertura del bus es incierta y lo que trae es un resumen (IPS),
+        no la HC completa; los informes de estudios llegan solo si el
+        dominio de origen los incluyó. La inscripción como
+        dominio está pendiente; antes de habilitarla se prueba contra el
+        entorno de pruebas del Ministerio. La guía nacional disponible
+        (AR Core 0.5.0) es una versión de integración continua de 2021.
+        Tampoco está documentado si un dominio puede leer IPS de otros sin
+        aportar los suyos (sección~\ref{sec:sup-integraciones}).
   \item Lo aportado por el paciente puede estar adulterado; se mitiga
         marcándolo como no verificado y permitiendo el rechazo.
   \item Un superusuario de la base podría alterar una entrada en la ventana
-        previa al sello de auditoría; se mitiga con \texttt{pgaudit} y la
-        verificación contra el sello.
+        de unos 60~s previa al sello de auditoría; se mitiga con
+        \texttt{pgaudit} y la verificación contra el sello.
+\end{itemize}
+
+\paragraph{Comportamiento ante fallas.}
+
+{\small
+\begin{xltabular}{\textwidth}{>{\raggedright\arraybackslash}p{4.4cm}X}
+\caption{Fallas de la historia clínica y respuesta.}\label{tab:hc-fallas}\\
+\toprule
+Falla & Respuesta \\
+\midrule
+\endfirsthead
+\toprule
+Falla & Respuesta \\
+\midrule
+\endhead
+Primario caído o copia remota indisponible & Las escrituras quedan pendientes en la bandeja del cliente y se reenvían con la misma clave de idempotencia. Las lecturas siguen como en solo lectura. El video no se ve afectado \\
+Base en solo lectura (sin quórum) & 503 con \texttt{Retry-After}; las escrituras esperan en la bandeja. El médico asignado, con permiso vigente, lee el historial del paciente en la plataforma desde la réplica, con la auditoría confirmada en JetStream antes de entregar los datos y aviso de hasta cuándo está actualizada la copia \\
+JetStream tampoco confirma la auditoría & Se niega la lectura (fallo cerrado) \\
+Lectura propia tras escribir & Va al primario; una réplica podría no haber aplicado todavía la entrada recién confirmada \\
+Antecedente ausente en la Red Nacional & Se indica qué antecedentes hay disponibles y se ofrece la carga del paciente \\
+Red Nacional caída & Aviso «antecedentes externos no disponibles» y carga manual. La federación pendiente espera en el outbox y se reintenta; mientras tanto el bus no puede pedir el IPS y no se pierde nada \\
+Pedido de IPS con token inválido o vencido & Se rechaza sin acceder a la vista de exportación \\
+Sitio caído con un aporte del paciente en tránsito & Se pierde, porque todavía no era HC, y se le pide volver a subirlo \\
+Certificador caído al cerrar & La consulta queda «pendiente de firma» y se reintenta; alerta si supera 24~h \\
+Conector FHIR comprometido & Solo ve la vista de exportación y la caché \\
+Alteración por un superusuario & La detecta la verificación contra la raíz Merkle en WORM; \texttt{pgaudit} registra la sesión \\
+\bottomrule
+\end{xltabular}}
+
+Las dos primeras filas se desarrollan con su secuencia en la
+sección~\ref{sec:pc-escrituras}, con los mismos estados.
+
+\paragraph{Verificación.}
+\begin{itemize}[nosep]
+  \item Caída de un sitio con todas las observaciones en vuelo del pico:
+        0 perdidas, 0 duplicadas y marca «diferida» exacta. El reintento de
+        una observación ya confirmada la deja registrada una sola vez.
+  \item \texttt{UPDATE} o \texttt{DELETE} sobre \texttt{hc.entrada} con el
+        rol de la aplicación: 0 éxitos.
+  \item Token válido de otra consulta pidiendo otro paciente: 0 filas,
+        probando por separado la autorización y RLS.
+  \item Alteración de una entrada ya sellada: detectada en la verificación
+        diaria.
+  \item Solo lectura: el 100\,\% de las lecturas con auditoría diferida se
+        vuelca y se sella al recuperar el quórum; 0 lecturas sin auditoría.
+  \item 0 llamadas síncronas a FHIR externo durante la consulta. Con la Red
+        Nacional caída 24~h, 0 consultas afectadas y 0 federaciones
+        perdidas.
+    \item 0 consultas al bus sin consentimiento, 0 aportes del paciente en
+        los IPS entregados al bus y \texttt{hc\_externa} vacía a las 24~h
+        del cierre.
+  \item Federación reintentada varias veces: un solo vínculo del paciente
+        en el federador; el 100\,\% de las entregas de IPS, auditadas.
+  \item Aporte rechazado: no vuelve a ofrecerse en consultas siguientes;
+        aporte sin terminar: borrado en 24~h o menos.
+  \item 0 consultas en «pendiente de firma» por más de 24~h sin alerta, y 0
+        observaciones diferidas aceptadas después de las 24~h.
+  \item Objetivos propuestos, registrados como supuestos: resumen al admitir
+        con p95 $< 150$~ms a 3 veces el pico, y confirmación de una entrada
+        con p95 $< 100$~ms en el servidor (sección~\ref{sec:sup-pendientes}).
 \end{itemize}
 
 \paragraph{Atributos que resuelve.}
-Disponibilidad y tolerancia a fallas (sección~\ref{sec:qa-disponibilidad}),
-seguridad (sección~\ref{sec:qa-seguridad}), auditabilidad
-(sección~\ref{sec:qa-auditabilidad}) e interoperabilidad
-(sección~\ref{sec:qa-interoperabilidad}). El comportamiento ante la caída de
+\textbf{Confiabilidad} (sección~\ref{sec:qa-confiabilidad}): la
+observación se da por guardada solo cuando la base confirmó en los dos
+sitios, y la clave de idempotencia hace que un reintento devuelva el
+resultado existente. \textbf{Seguridad} (sección~\ref{sec:qa-seguridad}):
+la API solo entrega el historial con la consulta confirmada y abierta, y la
+solo inserción, pgaudit y LUKS cubren también al administrador.
+\textbf{Auditabilidad} (sección~\ref{sec:qa-auditabilidad}): cada lectura y
+escritura inserta su evento en la misma transacción, sellado por lotes con
+una raíz firmada. \textbf{Interoperabilidad}
+(sección~\ref{sec:qa-interoperabilidad}): el conector genera el IPS a
+pedido y valida el token del bus antes de acceder a los datos; si el bus
+cae, la consulta sigue con la HC propia. \textbf{Rendimiento}
+(sección~\ref{sec:qa-rendimiento}): guardar una observación usa la
+conexión clínica, separada de los medios. El comportamiento ante la caída de
 un sitio se desarrolla en la sección~\ref{sec:pc-escrituras}.
 
 \paragraph{Referencias.}
 Propuesta \texttt{historia-clinica-alcance-y-persistencia.md};
-\cite{PR-001}, p.~2; \cite{EXT-001}, secciones «Bases de Datos» y «Bases No
-Relacionales»; \cite{PR-005}; \cite{res680-2018}.
+\cite{PR-001}, p.~2; \cite{EXT-001}, secciones «Escalamiento de Bases
+Relacionales» y «Bases No Relacionales»; \cite{PR-005}; \cite{res680-2018};
+leyes 26.529, 25.326, 25.506 y 27.706
+\cite{ley26529-2009,ley25326-2000,ley25506-2001,ley27706-2023};
+Res.~SGS 115/2019 \cite{res115-2019}; Dto.~393/2023 \cite{dto393-2023};
+guía AR Core \cite{guia-arcore}.
 
 \subsubsection{Registro y validación de recetas}
 \label{sec:arq-recetas}
@@ -1064,13 +1545,15 @@ El módulo de recetas guarda cada receta emitida y su PDF firmado, y ofrece
 el portal con el que el personal autorizado de una farmacia adherida
 verifica la firma digital. La plataforma verifica y audita; la farmacia
 realiza y registra la dispensa en su propio sistema. La emisión y la firma
-del médico se desarrollan en la sección~\ref{sec:arq-seguridad}.
+del médico se desarrollan en la sección~\ref{sec:arq-custodia}.
 
 \paragraph{Requisitos y carga.}
 La consigna pide recetas con firma digital validada al instante por
-farmacias adheridas y operación continua \cite{PR-001}. Con 200 salas de 10
-minutos cierran unas 20 consultas por minuto y el 60\,\% termina con receta,
-según dos muestras de telemedicina (56\,\% y 58,9\,\%): se emiten unas 12
+farmacias adheridas y operación continua \cite{PR-001}, p.~2. Con 200 salas de 10
+minutos cierran unas 20 consultas por minuto y se supone que el 60\,\%
+termina con receta, a partir de dos muestras de telemedicina (56\,\%
+\cite{khairat2024} y 58,9\,\% \cite{busso2022}), con un escenario
+alternativo de 12\,\% (sección~\ref{sec:sup-carga}): se emiten unas 12
 recetas por minuto, $\approx 0{,}2$ por segundo. La carga del portal depende
 de cuándo y cuántas veces se presenta cada receta; ese perfil y el costo de
 la verificación PAdES quedan por medir (sección~\ref{sec:sup-pendientes}).
@@ -1094,41 +1577,20 @@ Q3. Integración por API con el software de cada farmacia & La validación queda
 \bottomrule
 \end{xltabular}}
 
-\paragraph{Opciones analizadas: qué hace la plataforma al validar.}
+\paragraph{Opciones analizadas: alcance de la validación.}
+Registrar la dispensa en la plataforma controlaría la doble dispensa solo
+si todas las farmacias usaran ese registro, pero la dispensa y su registro
+son responsabilidad de cada farmacia, y el componente expuesto tendría que
+escribir en la base. Se elige, en cambio, solo verificar: el componente es
+de solo lectura, salvo la auditoría, y sigue validando con la base en solo
+lectura. El costo es que la misma receta podría presentarse en dos
+farmacias.
 
-{\small
-\begin{xltabular}{\textwidth}{>{\raggedright\arraybackslash}p{3.4cm}XX}
-\caption{Alcance de la validación.}\label{tab:rec-alcance}\\
-\toprule
-Alternativa & Ventajas & Desventajas \\
-\midrule
-\endfirsthead
-\toprule
-Alternativa & Ventajas & Desventajas \\
-\midrule
-\endhead
-V1. Registrar la dispensa (fuera de alcance) & Controlaría la dispensa si todas las farmacias usaran el registro & La dispensa y su registro son responsabilidad de cada farmacia; el componente expuesto tendría que escribir en la base \\
-\textbf{V2. Solo verificar (elegida)} & El componente es de solo lectura, salvo la auditoría, y sigue validando con la base en solo lectura & La misma receta podría presentarse en dos farmacias \\
-\bottomrule
-\end{xltabular}}
-
-\paragraph{Opciones analizadas: qué se verifica.}
-
-{\small
-\begin{xltabular}{\textwidth}{>{\raggedright\arraybackslash}p{3.4cm}XX}
-\caption{Alcance de la verificación.}\label{tab:rec-verificacion}\\
-\toprule
-Alternativa & Ventajas & Desventajas \\
-\midrule
-\endfirsthead
-\toprule
-Alternativa & Ventajas & Desventajas \\
-\midrule
-\endhead
-Solo el estado en el registro & Cuesta milisegundos & Una alteración del registro pasa inadvertida \\
-\textbf{Firma del PDF guardado y estado (elegida)} & Una alteración del registro se detecta, porque la firma del médico no se puede rehacer & Cuesta la verificación PAdES, unos 300~ms \\
-\bottomrule
-\end{xltabular}}
+En cuanto a qué se verifica, consultar solo el estado en el registro cuesta
+milisegundos, pero una alteración del registro pasaría inadvertida. Se
+elige verificar también la firma del PDF guardado: una alteración del
+registro se detecta, porque la firma del médico no se puede rehacer. Cuesta
+una verificación PAdES por validación (supuesto: unos 300~ms, a medir).
 
 \paragraph{Otras decisiones de implementación.}
 
@@ -1144,34 +1606,44 @@ Decisión & Elegida & Alternativas descartadas y motivo \\
 \midrule
 \endhead
 Respaldo si el QR no se lee & CUIR y DNI del paciente tipeados & CUIR sola: una CUIR adivinada o filtrada mostraría la receta de otra persona. Subir el PDF: vuelve a meter archivos externos en la DMZ \\
-Librería PAdES & EU DSS (Java, LGPL-2.1) & pyHanko: suma un segundo \emph{runtime}. PDFBox y BouncyCastle a mano: los ataques de guardado incremental y \emph{shadow attacks} rompieron a la mayoría de los validadores propios. iText: licencia AGPL o comercial \\
-Reglas por jurisdicción & Datos versionados en un paquete firmado & En código: cada cambio normativo exige una versión nueva. Motor de reglas: una pieza más para unos 8 atributos tabulares \\
-Aislamiento de la verificación & En el proceso, con \emph{bulkhead} y límites & Proceso por pedido: arrancar la JVM suma cientos de ms. Pool de trabajadores aislados: solo se justifica si vuelve a entrar un PDF externo \\
+Librería PAdES & EU DSS (Java, LGPL-2.1) & pyHanko: suma un segundo \emph{runtime} y depende de un mantenedor principal. PDFBox y BouncyCastle a mano: los ataques de guardado incremental \cite{mladenov2019} y \emph{shadow attacks} \cite{mainka2021} rompieron a la mayoría de los visores y servicios de validación evaluados, incluso productos maduros; implementar la validación a mano repetiría esos errores. iText: licencia AGPL o comercial \\
+Reglas por jurisdicción & Datos versionados en un paquete firmado & En código: cada cambio normativo exige una versión nueva y no queda auditable qué regla se aplicó. En OPA: mezcla la autorización con la normativa. Motor de reglas: una pieza más para unos 8 atributos tabulares (estimación propia) \\
+Aislamiento de la verificación & En el proceso, con \emph{bulkhead} y límites & Proceso por pedido: arrancar la JVM suma cientos de ms (conocimiento general). Pool de trabajadores aislados: solo se justifica si vuelve a entrar un PDF externo \\
 \bottomrule
 \end{xltabular}}
 
-EU DSS valida según ETSI EN 319 102-1, funciona sin red con anclajes
+EU DSS valida según ETSI EN 319 102-1 \cite{etsi-en-319-102-1}, funciona sin red con anclajes
 propios, admite una política de validación por jurisdicción y genera un
-reporte que queda como evidencia. Además es la misma librería que usa la
-firma, con lo que hay una sola implementación PAdES en el sistema. Las
-reglas como datos siguen el criterio de un antecedente de la materia: una
-jurisdicción nueva es una fila de política, no código \cite{PR-003}.
+reporte que queda como evidencia. Se propone usarla también al generar la
+firma (sección~\ref{sec:arq-custodia}), para tener una sola implementación
+PAdES en el sistema. Las reglas como datos siguen el criterio del informe
+de final de Liquidación de Haberes: una jurisdicción nueva es una fila de
+política, no código \cite{PR-003}.
 
 \paragraph{Implementación elegida.}
 \begin{enumerate}[nosep]
-  \item \textbf{SPA propia} para farmacias habilitadas en REFES. Cada
-        farmacéutico tiene una cuenta propia con WebAuthn, vinculada a su
-        establecimiento. A la farmacia le alcanzan un navegador y una
-        cámara.
-  \item \textbf{QR} con la CUIR y el SHA-256 del PDF firmado. Respaldo:
-        CUIR y DNI del paciente tipeados.
+  \item \textbf{Tecnologías}, autooperadas en la IaaS: el módulo de
+        recetas y \comp{validacion} usan la base común del núcleo
+        (sección~\ref{sec:arq-admision}), con EU DSS (LGPL-2.1) y PDFBox
+        (Apache-2.0); pyHanko (MIT) se usa solo en la integración
+        continua.
+  \item \textbf{SPA propia en Svelte~5 con TypeScript (licencia MIT)} para
+        farmacias habilitadas en REFES. Cada farmacéutico tiene una cuenta
+        propia con WebAuthn, vinculada a su establecimiento. A la farmacia
+        le alcanzan un navegador y un lector 2D de códigos en el
+        mostrador o, si no lo tiene, una cámara.
+  \item \textbf{QR} con la CUIR y el SHA-256 del PDF firmado. Se lee con un
+        lector 2D USB o, como alternativa, con la cámara mediante
+        \texttt{@zxing/browser} (Apache-2.0). Respaldo: CUIR y DNI del
+        paciente tipeados.
   \item \textbf{Registro} en el clúster PostgreSQL existente:
         \texttt{recetas} (CUIR única, estado, CUIL del prescriptor, hash del
         DNI del paciente, jurisdicción, versión de la política, tipo de
         firma, emisión y vencimiento) y \texttt{receta\_documentos} (hash
         como clave, receta y perfil de firma), con varios hashes por receta
-        porque la firma puede ampliarse de PAdES B-T a B-LT. Estados:
-        \emph{emitida}, \emph{anulada}, \emph{vencida} y \emph{suspendida}.
+        porque la firma puede ampliarse de PAdES B-T a B-LT. El registro empieza
+        en la emisión, con los estados \emph{emitida}, \emph{anulada} y
+        \emph{vencida}.
         No hay tabla de dispensas.
   \item \textbf{Rol \comp{validacion} sin privilegios sobre tablas}. Solo
         puede ejecutar tres funciones \texttt{SECURITY DEFINER} con
@@ -1179,22 +1651,69 @@ jurisdicción nueva es una fila de política, no código \cite{PR-003}.
         \begin{itemize}[nosep]
           \item \texttt{consultar\_por\_hash};
           \item \texttt{consultar\_por\_cuir\_y\_dni};
-          \item \texttt{validar}, que escribe la auditoría y el aviso al
+                    \item \texttt{validar}, que escribe la auditoría y el aviso al
                 paciente en el outbox.
         \end{itemize}
+        Si una vulnerabilidad en DSS o PDFBox permite ejecutar código en el
+        proceso, el atacante solo puede invocar esas tres funciones: no
+        puede leer las tablas ni recorrer las recetas del país.
   \item \textbf{Hash primero}: si el hash del QR no está registrado, se
         rechaza sin abrir ningún PDF. El único PDF que se abre es el
         guardado, que generó la propia plataforma.
   \item \textbf{Verificación sin red} con EU DSS, con límites de 1~MB, 4
-        páginas, 4 revisiones y 2~s, sin JavaScript, formularios XFA ni
-        adjuntos.
-  \item \textbf{Política de validación} por jurisdicción en un paquete
-        firmado con una clave del HSM; cada validación registra la versión
-        aplicada y una regla desconocida produce un rechazo. pyHanko se usa
-        solo en integración continua, para comparar resultados.
+        páginas, 4 revisiones y 3 firmas o sellos como máximo; sin
+        JavaScript, formularios XFA, adjuntos ni referencias externas;
+        memoria de PDFBox acotada, sin \emph{rendering}, y 2~s como máximo.
+        Son una defensa por si \comp{firma} produjera un PDF defectuoso.
+  \item \textbf{Política de validación} por jurisdicción. La edita
+        \emph{compliance} en \comp{api-clinica} con dos aprobaciones, se
+        firma con una clave en un \emph{slot} propio del HSM y llega por
+        despliegue. Cada validación registra la versión aplicada y una regla
+        desconocida produce un rechazo. pyHanko se usa solo en integración
+        continua, para comparar resultados.
   \item \textbf{Aviso al paciente} en cada validación: «tu receta fue
         validada en la farmacia X».
 \end{enumerate}
+
+\paragraph{Por qué Svelte.}
+La SPA tiene tres pantallas (ingreso, lectura y resultado), está expuesta en
+la DMZ a todas las farmacias y corre en computadoras de mostrador que pueden
+ser viejas o tener mala conexión. Generar el HTML en el servidor se
+descarta porque suma lógica de presentación a la pieza que valida firmas.
+JavaScript sin framework se descarta porque obliga a armar y escapar el
+HTML a mano, que es donde suelen aparecer los XSS. Entre los frameworks,
+React y Vue llevan al navegador un \emph{runtime} y un árbol de
+dependencias más grandes (conocimiento general). Svelte compila las
+pantallas a JavaScript y solo incluye un \emph{runtime} mínimo, y cada
+dependencia es superficie de ataque y mantenimiento en el componente más
+expuesto. Además, escapa por defecto el contenido que muestra. El resultado son archivos
+estáticos que se sirven con una CSP estricta, sin scripts en línea.
+
+\paragraph{Lectura del QR en el mostrador.}
+El diseño agrega el lector 2D USB porque se supone que muchas farmacias ya
+tienen uno en el mostrador para los códigos de los productos
+(sección~\ref{sec:sup-pendientes}), y los lectores 2D leen QR. En cambio, escanear con la cámara exige una cámara apuntable en el
+puesto y permisos del navegador. El lector funciona como un teclado:
+«escribe» el contenido del QR en el campo que tiene el foco. Para la SPA es
+un campo de texto, sin JavaScript de cámara ni permisos. Para que funcione
+hace falta:
+\begin{itemize}[nosep]
+  \item un lector 2D (de imagen): los lectores láser de una dimensión no
+        leen QR;
+  \item que el lector esté en modo teclado USB (HID), el modo de fábrica
+        habitual (conocimiento general), y que agregue un Enter al final, que envía el formulario;
+  \item que la distribución de teclado del lector coincida con la de la
+        computadora. Si no coincide, los símbolos se cambian. Por eso el QR
+        se limita a letras sin acento, dígitos y separadores que no
+        dependen de la distribución, y la SPA rechaza el texto que no tiene
+        el formato esperado con el aviso «revisar la configuración del
+        lector»;
+  \item que la pantalla de lectura mantenga el foco en ese campo.
+\end{itemize}
+Se conservan las otras dos vías. La cámara usa la librería
+\texttt{@zxing/\allowbreak browser} porque la API nativa \texttt{BarcodeDetector} no está en Firefox ni en
+Safari de escritorio (conocimiento general). El tipeo de CUIR y DNI queda como respaldo si el QR
+no se lee.
 
 \paragraph{Flujo de validación.}
 \begin{enumerate}[nosep]
@@ -1203,25 +1722,30 @@ jurisdicción nueva es una fila de política, no código \cite{PR-003}.
         token de 5 minutos ligado con DPoP. HAProxy en la DMZ aplica TLS~1.3,
         un cuerpo de pocos KB como máximo, límites de tasa por farmacéutico
         y por farmacia, y tiempos de espera.
-  \item \textbf{Escaneo.} La SPA lee el QR y envía la CUIR y el hash.
+  \item \textbf{Escaneo.} La SPA lee el QR con el lector o la cámara y
+        envía la CUIR y el hash.
         \comp{validacion} consulta la réplica local; si no aparece,
         reintenta una vez contra el primario. Solo si el primario confirma
         que no está registrada responde «No emitida», sin abrir ningún
         PDF. Si la receta falta en una réplica atrasada y el primario está
         inaccesible, la ausencia sola no alcanza: el resultado es «Vigencia
-        sin confirmar». La CUIR del QR debe coincidir con la del registro. En el
+        sin confirmar». La CUIR del QR debe coincidir con la del registro; si no
+        coincide, se responde como receta no emitida y se alerta. En el
         respaldo, se compara el hash del DNI tipeado; si no coincide, la
         respuesta es la misma que para una receta inexistente.
   \item \textbf{Verificación criptográfica} del PDF guardado: rango de bytes
         firmado y revisiones según el perfil registrado, cadena hasta la AC
         Raíz con anclajes locales, vigencia del certificado al momento del
-        sello y revocación embebida. Además, vinculación cruzada: el CUIL del
+        sello y revocación embebida (perfil B-LT), o perfil B-T si la
+        política de la jurisdicción lo admite. Además, vinculación cruzada: el CUIL del
         certificado, la CUIR del PDF y el tipo de firma deben coincidir con el
         registro.
   \item \textbf{Reglas.} La política de la jurisdicción controla el tipo de
         firma admitido y la vigencia. \texttt{validar} registra la auditoría
-        (quién, qué farmacia, qué receta, cuándo, versión de la política y
-        reporte DSS) y deja el aviso al paciente en el outbox.
+                (quién, qué farmacia, qué receta, cuándo, versión de la política,
+        resultado y reporte DSS) y deja el aviso al paciente en el outbox.
+        Con la base sin quórum, el aviso viaja en el mismo evento de
+        JetStream que la auditoría y se publica al recuperarla.
   \item \textbf{Resultado.} La SPA muestra por separado la verificación de
         la firma y el estado de la receta. «Vigente» exige un estado
         confirmado con datos actualizados; si la réplica está atrasada y no
@@ -1248,12 +1772,13 @@ Falla & Respuesta \\
 \endhead
 QR falsificado o hash que el primario confirma como no registrado & «No emitida» sin abrir ningún PDF; métrica por farmacia \\
 CUIR con un DNI que no corresponde & Misma respuesta que una receta inexistente; alerta por volumen \\
-Hash registrado con firma inválida & «Validación rechazada» y alerta de seguridad: el registro fue alterado o la firma tiene un defecto \\
-Base sin primario o sin quórum & Sigue consultando la réplica local e informa por separado la firma y la certeza sobre la vigencia. La auditoría se confirma en JetStream antes de responder; si falla, el resultado es «Validación rechazada» \\
+QR con una CUIR que no corresponde al hash & Se responde como receta no emitida y se alerta: el QR fue armado o alterado \\
+Hash registrado con firma inválida & «Validación rechazada» y alerta de seguridad: el registro fue alterado o la firma tiene un defecto. El estado de la receta no cambia \\
+Base sin primario o sin quórum & Sigue consultando la réplica local e informa por separado la firma y la certeza sobre la vigencia. La auditoría y el aviso al paciente se confirman en dos de las tres réplicas locales de JetStream antes de responder; si falla, el resultado es «Validación rechazada» \\
 La verificación excede memoria o tiempo & Se corta, responde 422 y alerta: un PDF propio nunca debería excederlos \\
 Pico por encima del \emph{bulkhead} & 503 con \texttt{Retry-After}; la API del médico usa otro pool y otra VM \\
 Paquete de políticas o anclajes vencidos o sin firma & \comp{validacion} no arranca y el despliegue azul-verde conserva la versión anterior \\
-Certificado del médico comprometido & Se anulan sus recetas y el resultado es «Anulada» \\
+Certificado del médico comprometido & La custodia anula sus recetas (sección~\ref{sec:arq-custodia}) y el resultado es «Anulada» \\
 Vulnerabilidad en DSS o PDFBox & Despliegue azul-verde de \comp{validacion} sin tocar el resto \\
 Cuenta de farmacéutico comprometida & Límite de tasa, alerta por volumen y baja en Keycloak; el token dura 5 minutos \\
 \bottomrule
@@ -1265,25 +1790,32 @@ Cuenta de farmacéutico comprometida & Límite de tasa, alerta por volumen y baj
         recibe ningún archivo, solo una CUIR y un hash. Por eso alcanza con
         aislar la verificación dentro del proceso; si se volviera a la
         subida del PDF, haría falta un pool de trabajadores aislados.
-  \item \textbf{Privacidad}: el hash no se puede adivinar y el respaldo exige
-        el DNI, así que una cuenta de farmacia no puede recorrer recetas
-        ajenas. Las funciones devuelven lo justo y los registros de
-        operación nunca llevan el contenido de la receta.
-  \item \textbf{Continuidad}: el componente es de solo lectura, salvo la
-        auditoría, y sigue validando aunque la base pierda el quórum.
+    \item \textbf{Privacidad} (sección~\ref{sec:qa-seguridad}): el hash no se
+        puede adivinar y el respaldo exige el DNI, así que una cuenta de
+        farmacia no puede recorrer recetas ajenas. Por minimización y
+        seguridad de los datos (Ley 25.326, arts.~4 y~9
+        \cite{ley25326-2000}; a verificar) las funciones devuelven lo justo
+        y los registros de operación nunca llevan el contenido de la receta.
+  \item \textbf{Continuidad} (sección~\ref{sec:qa-auditabilidad}): el
+        componente es de solo lectura, salvo la auditoría, y sigue
+        validando con auditoría confirmada aunque la base pierda el quórum.
   \item \textbf{Integridad}: se verifica la firma del médico y no solo el
         estado, así que una alteración del registro no pasa inadvertida.
   \item \textbf{«Al instante»}: la validación es local. El presupuesto p95
-        en el servidor es de unos 350~ms (consulta $\le 20$~ms, DSS $\le
-        300$~ms, reglas $< 5$~ms). Se propone como objetivo p95 $< 2$~s desde
-        el escaneo hasta el resultado en pantalla; es un valor a validar
-        (sección~\ref{sec:sup-pendientes}).
+        propuesto en el servidor es de unos 350~ms (consulta $\le 20$~ms,
+        DSS $\le 300$~ms, reglas $< 5$~ms), y el objetivo propuesto es p95
+        $< 2$~s desde el escaneo hasta el resultado en pantalla. Todas estas
+        cifras son supuestos a medir (sección~\ref{sec:sup-pendientes}).
   \item \textbf{Una sola implementación PAdES}: EU DSS evita la criptografía
         propia y un segundo \emph{runtime}.
 \end{itemize}
 
 \paragraph{Debilidades.}
 \begin{itemize}[nosep]
+  \item \textbf{Código de terceros en el proceso}: una vulnerabilidad en
+        DSS o PDFBox hereda las credenciales del proceso. Se acota con el
+        rol sin privilegios sobre tablas, la VM aislada y el despliegue
+        azul-verde.
   \item \textbf{Doble dispensa}: la misma receta podría presentarse en dos
         farmacias. Se mitiga con el aviso al paciente y la verificación del
         DNI del portador en los controlados; se analiza en la
@@ -1296,39 +1828,485 @@ Cuenta de farmacéutico comprometida & Límite de tasa, alerta por volumen y baj
         vulnerabilidades.
   \item El perfil de carga del portal no está medido. Se dimensionan dos VM
         chicas por sitio en la DMZ, por redundancia y no por carga.
+  \item La custodia debe agregar al HSM un \emph{slot} nuevo para la clave
+        que firma la política (sección~\ref{sec:arq-custodia}).
+  \item Si la distribución de teclado del lector no coincide con la de la
+        computadora, la lectura falla hasta que se configure el lector. Se
+        mitiga con un QR de caracteres neutros, el aviso de la SPA y las
+        otras dos vías de lectura.
   \item Quedan preguntas legales por verificar: jurisdicción de una receta
-        interprovincial, vigencia por provincia y requisitos de
-        psicotrópicos (Ley 19.303).
+        interprovincial, vigencia por provincia, requisitos de
+        psicotrópicos (Ley 19.303 \cite{ley19303-1971}) y si ReNaPDiS exige
+        que alguien informe la dispensa (sección~\ref{sec:sup-pendientes}).
+\end{itemize}
+
+\paragraph{Verificación.}
+\begin{itemize}[nosep]
+  \item Hash primero: $10^4$ QR con hashes no registrados abren 0 PDF y se
+        rechazan todos.
+  \item Enumeración: recorrer CUIR con DNI incorrectos desde una cuenta de
+        farmacia muestra 0 recetas y dispara la alerta por volumen.
+  \item Solo lectura: \texttt{SELECT}, \texttt{INSERT} o \texttt{UPDATE}
+        sobre tablas desde el rol de \comp{validacion} dan 0 éxitos.
+  \item Continuidad: con la base sin quórum sigue validando con auditoría
+        diferida, con 0 validaciones sin auditoría.
+  \item Vigencia incierta: con una réplica atrasada se muestra «Firma
+        digital verificada \textperiodcentered{} Vigencia sin confirmar», y
+        la ausencia en la réplica sola no se informa como «No emitida».
+  \item Sin egreso: la inspección de red de la DMZ registra 0 llamadas
+        externas.
+  \item Trazabilidad y aviso: el 100\,\% de las validaciones tiene versión
+        de política, reporte DSS, auditoría y aviso al paciente.
+  \item Equivalencia: 0 discrepancias entre DSS y pyHanko en integración
+        continua.
+  \item Lector 2D: QR de prueba leídos con lectores configurados con
+        distribuciones de teclado distintas llegan iguales al campo o
+        producen el aviso, nunca una consulta con datos alterados.
+  \item Manipulación: un hash registrado con firma inválida genera la
+        alerta en 5~min o menos (supuesto).
+    \item «Al instante»: p95 $< 2$~s del escaneo al resultado con 10 veces la
+        tasa de emisión del pico (unas 120 validaciones por minuto) y un
+        solo sitio, sin degradar la API del médico (supuesto).
 \end{itemize}
 
 \paragraph{Atributos que resuelve.}
-Seguridad (sección~\ref{sec:qa-seguridad}), disponibilidad
-(sección~\ref{sec:qa-disponibilidad}), rendimiento
-(sección~\ref{sec:qa-rendimiento}) y auditabilidad
-(sección~\ref{sec:qa-auditabilidad}). El flujo con su diagrama de secuencia
+\textbf{Seguridad} (sección~\ref{sec:qa-seguridad}): el portal compara el
+hash del PDF con el registrado y verifica la firma, así que un PDF alterado
+no se acepta. \textbf{Rendimiento} (sección~\ref{sec:qa-rendimiento}): la
+verificación es local, sin consultas a la AC durante la validación, con el
+objetivo propuesto de \(p_{95}<2\)~s. \textbf{Auditabilidad}
+(sección~\ref{sec:qa-auditabilidad}): cada validación guarda el actor, la
+farmacia, la receta, la versión de la política y el resultado; en modo
+degradado, JetStream confirma el evento antes de responder. El flujo con su diagrama de secuencia
 se desarrolla en la sección~\ref{sec:pc-validacion}.
 
 \paragraph{Referencias.}
 Propuesta \texttt{registro-y-validacion-de-recetas.md}; \cite{PR-001},
-p.~2; \cite{PR-003}, §7.2.2; ETSI EN 319 102-1; Ley 25.506.
+p.~2; \cite{PR-003}, §7.2.2; ETSI EN 319 102-1 \cite{etsi-en-319-102-1};
+Ley 25.506 \cite{ley25506-2001}; Ley 25.326 \cite{ley25326-2000};
+Ley 19.303 \cite{ley19303-1971}; \cite{mladenov2019,mainka2021};
+\cite{busso2022,khairat2024}.
 
 \subsubsection{Acceso y visualización de estudios}
 \label{sec:arq-estudios}
-\encargo{Lucas}{%
+
+\paragraph{Responsabilidad.}
+El módulo de estudios permite que el médico vea durante la consulta
+estudios por imágenes de alta resolución (radiografías, tomografías,
+resonancias) y sus informes, sin interrumpir la videollamada. Los estudios
+usan DICOM, el formato estándar de imágenes médicas, que lleva dentro los
+datos del paciente y organiza cada estudio en series y cada serie en cortes.
+
+No es un PACS, el sistema con el que un hospital archiva y sirve sus
+imágenes: la plataforma no reúne los estudios de las instituciones ni se
+conecta con sus archivos. Custodia durante 10 años lo que el paciente aportó
+y el médico no rechazó en la consulta, como parte de la historia clínica
+(Ley 26.529, art.~18 \cite{ley26529-2009}).
+Lo que trae el bus no se copia, y los aportes del paciente, imágenes
+incluidas, no se comparten por el bus de la Red Nacional: cuando el bus
+pide el resumen del paciente, solo incluye lo que registró el médico
+(sección~\ref{sec:arq-hc}).
+
+\paragraph{Requisitos y carga.}
+La consigna pide ver estudios de alta resolución sin interrumpir la
+transmisión, con protección del tráfico y operación continua
+\cite{PR-001}, p.~2, y admite de la nube pública solo IaaS: nada de
+servicios de imágenes médicas gestionados ni de almacenamiento de objetos
+de un proveedor \cite{PR-001}, p.~1. Un estudio es un dato de salud
+(Ley 25.326 \cite{ley25326-2000}). La atención es bajo demanda: no hay un
+turno previo para traer el estudio con tiempo, así que lo que haga falta
+se reúne durante la espera en la cola, de 5 a 15 minutos según el
+escenario de la sección~\ref{sec:sup-carga}, o durante la consulta.
+
+{\small
+\begin{xltabular}{\textwidth}{>{\raggedright\arraybackslash}p{3.8cm}>{\raggedright\arraybackslash}p{3.4cm}X}
+\caption{Carga del módulo de estudios con 200 salas simultáneas.}\label{tab:est-carga}\\
+\toprule
+Magnitud & Valor & Origen \\
+\midrule
+\endfirsthead
+\toprule
+Magnitud & Valor & Origen \\
+\midrule
+\endhead
+Visores abiertos en el pico & $\approx 60$ & 30\,\% de las consultas con estudios (supuesto sin fuente; con atención mayormente aguda, probablemente menos) \\
+Tamaño de un estudio & 150~MB de promedio & Radiografía 10--30~MB, tomografía 100--500~MB, resonancia 50--300~MB (conocimiento general) \\
+Egreso sin precarga & $\approx 0{,}6$~Gbps en total & 60 visores que descargan 150~MB en 2 minutos (ventana supuesta); un sitio lo absorbe solo si cae el otro, y un enlace de 10~GbE por sitio sobra \\
+Almacenamiento & 31,5~TB/año; 630~TB en 10 años con la copia en los dos sitios & 700.000 consultas, 30\,\% con estudios, 150~MB y $f \approx 100$\,\%. Con 15\,\% y 50~MB serían unos 100~TB en 10 años, también con la copia; se usa la cifra conservadora. Es capacidad útil: la redundancia interna de Ceph y los derivados la aumentan \\
+Estudios que el bus no trae ($f$) & $\approx 100$\,\% de las imágenes; $\approx 88$\,\% de los informes & Sección~\ref{sec:sup-integraciones} \\
+\bottomrule
+\end{xltabular}}
+
+El riesgo propio del caso es de red, no de volumen: la descarga de una
+tomografía es una ráfaga TCP que satura el enlace del médico, y el control
+de congestión del video, basado en el retardo, le cede ancho de banda
+(conocimiento general). Sin gobierno, abrir un estudio baja el nivel del
+video. Lo mismo pasa con la subida del paciente, que comparte el enlace con
+su video.
+
+\paragraph{Opciones analizadas: origen de los estudios.}
+
+{\small
+\begin{xltabular}{\textwidth}{>{\raggedright\arraybackslash}p{3.4cm}XX}
+\caption{Alternativas de origen de los estudios.}\label{tab:est-origen}\\
+\toprule
+Alternativa & Ventajas & Desventajas \\
+\midrule
+\endfirsthead
+\toprule
+Alternativa & Ventajas & Desventajas \\
+\midrule
+\endhead
+O1. PACS propio total: las instituciones envían sus estudios & La lectura depende solo de los sitios propios y el control de acceso es único & Copia estudios que ninguna consulta va a usar; el almacenamiento y la retención pasan a escala nacional, y la plataforma responde por datos que ya custodia otra institución \\
+O2. Federación DICOMweb en vivo con el PACS de cada institución & No hay copia & Cada lectura depende del enlace y del PACS de un tercero, sin acuerdo de servicio y detrás de NAT o VPN; cada PACS externo entra en la frontera de confianza; no se puede garantizar la lectura tras la caída de un sitio \\
+O3. Federación con el PACS de cada institución y copia para la consulta & La consulta no depende del tercero en vivo y solo se copia lo que se usa & Un convenio, certificados y mTLS por institución; cada PACS externo sigue dentro de la frontera de confianza; sin turnos no hay un momento previo para traer el estudio \\
+\textbf{O4. Bus primero y subida del paciente (elegida)} & Una sola integración, la misma que usa la historia clínica; ningún convenio por institución; el paciente suele tener el estudio en la mano (CD del hospital, aplicación del prestador, PDF del laboratorio) & El bus casi nunca trae imágenes, así que la subida del paciente carga con casi todo; lo aportado no está verificado \\
+\bottomrule
+\end{xltabular}}
+
+Se elige O4 porque es la única opción que encaja con la atención bajo
+demanda. O1 traslada a la plataforma el archivo de imágenes del país, a
+escala nacional, para usar solo los estudios de los pacientes que llegan a
+una consulta, y la plataforma pasaría a responder por datos de los que no
+es depositaria. O2 pone en el camino de la consulta un sistema
+ajeno sin garantías de servicio, lo que contradice la operación continua.
+O3 resuelve la dependencia en vivo copiando con anticipación, pero esa
+anticipación no existe sin turnos, y exige un convenio y una conexión
+segura con cada institución antes de atender a sus pacientes. O4 reúne lo
+disponible durante la cola: el bus aporta el resumen del paciente y, si el
+dominio de origen lo incluye, el informe; las imágenes las sube el
+paciente, que en la atención bajo demanda es el caso normal y no la
+excepción. Lo aportado se marca como no verificado y el médico puede
+rechazarlo. O3 queda como evolución para cuando existan convenios con
+instituciones que concentren muchos pacientes.
+
+\paragraph{Opciones analizadas: entrega al médico.}
+
+{\small
+\begin{xltabular}{\textwidth}{>{\raggedright\arraybackslash}p{3.4cm}XX}
+\caption{Alternativas de entrega de los estudios al médico.}\label{tab:est-entrega}\\
+\toprule
+Alternativa & Ventajas & Desventajas \\
+\midrule
+\endfirsthead
+\toprule
+Alternativa & Ventajas & Desventajas \\
+\midrule
+\endhead
+\textbf{E1. Visor OHIF en el navegador, con DICOMweb progresivo y precarga (elegida)} & Calidad diagnóstica; el ventaneo, la medición y el desplazamiento se resuelven en el equipo del médico, sin esperar a la red; el servidor solo entrega archivos & Las imágenes quedan en la memoria del dispositivo; la descarga compite con el video si no se gobierna; el visor es una superficie de XSS grande \\
+E2. Render en el servidor, que envía cuadros JPEG o un flujo & Las imágenes originales no llegan al dispositivo & Cada interacción espera un viaje de ida y vuelta, de 150 a 300~ms en redes móviles (conocimiento general); requiere CPU o GPU dedicada; lo renderizado sigue siendo dato de salud \\
+E3. Compartir el visor como una pista de video por el SFU & No agrega componentes & La compresión con pérdida no sirve para diagnóstico y consume el ancho de banda que la escalera de adaptación reserva para la cara y el audio \\
+\bottomrule
+\end{xltabular}}
+
+DICOMweb es la versión HTTP de DICOM: permite buscar y descargar estudios,
+series y cortes con URL, como cualquier API web, y es lo que usa un visor en
+el navegador (DICOM PS3.18; conocimiento general). Se elige E1 con DICOMweb estático: al ingresar un estudio, la
+plataforma genera de antemano los archivos que esas URL devuelven
+(metadatos en JSON y cortes recodificados en HTJ2K sin pérdida, que se
+descargan primero en baja resolución y después con todo el detalle, según
+el conocimiento general del formato) y nginx
+los sirve como archivos comunes. Ningún servidor de imágenes responde en
+vivo, así que la lectura escala como un sitio estático.
+
+Cada desventaja de E1 tiene su mitigación. Las imágenes viven solo en la
+memoria del visor, con \texttt{no-store}, y se borran al cerrar la
+consulta. La descarga respeta un presupuesto atado al nivel de la
+escalera del video, de modo que abrir un estudio no le quita ancho de
+banda a la llamada (sección~\ref{sec:pc-estudios}). El visor corre con una
+CSP estricta y solo recibe lo que produjo el codificador propio, nunca el
+archivo que subió el paciente. E2 se descarta porque la espera en cada
+interacción vuelve inusable el ventaneo y suma hardware; se usa solo para
+generar las vistas previas durante la ingesta. E3 se descarta porque no es
+diagnóstica y le quita al video justo el ancho de banda que hay que
+proteger.
+
+\paragraph{Opciones analizadas: almacenamiento de objetos.}
+Los estudios, los archivos de la historia clínica, la auditoría WORM y los
+respaldos necesitan un almacenamiento de objetos propio, con API S3 y
+\emph{object lock}, porque la consigna excluye los servicios de
+almacenamiento de un proveedor. Se evaluaron MinIO y Ceph RGW, la pasarela
+S3 de Ceph. MinIO es más simple de operar, pero el repositorio de su
+edición comunitaria fue archivado el 25 de abril de 2026, se declara sin
+mantenimiento y se distribuye solo como código fuente \cite{minio-repo}:
+guardar datos clínicos durante 10 años en un producto sin correcciones de
+seguridad no es aceptable. Otras opciones libres, como SeaweedFS o Garage,
+se descartan porque su soporte de \emph{object lock} con retención es
+parcial o inexistente (conocimiento general, a verificar). Se elige Ceph
+RGW (LGPL), con comunidad y
+versiones activas (conocimiento general), API S3 y \emph{object lock} con retención. Su
+replicación entre sitios es asíncrona, así que no alcanza para dar por
+guardado un estudio: la copia en los dos sitios la hace la plataforma, que
+escribe en el clúster de cada sitio y confirma ambos antes de marcar el
+aporte como guardado.
+
+\paragraph{Opciones analizadas: espera de lo que sube el paciente.}
+Lo que sube el paciente no es historia clínica hasta que el médico lo
+revisa en la consulta: puede rechazarlo, y si la subida no termina antes del
+cierre, no se guarda. Hace falta entonces un lugar de espera para archivos
+de hasta 1~GB, con decenas de subidas al mismo tiempo en el pico: con el
+30\,\% de 1.000 pedidos por hora y subidas de varios minutos, unas 10 a 75. Se
+evaluaron dos opciones. Redis es rápido, pero guarda en memoria objetos que
+por tamaño corresponden a disco, tiene un tope de 512~MB por valor
+(conocimiento general, a verificar) y sumaría un componente nuevo con datos
+de salud adentro. Se elige, en cambio, un \emph{bucket} de tránsito en
+Ceph RGW, el almacenamiento de objetos que la plataforma ya opera: guarda en
+disco, en el sitio que atiende la consulta, sin réplica y con borrado
+automático.
+
+La subida va en dos etapas. Primero, el paciente sube con tus, un protocolo
+de subida reanudable que retoma desde donde quedó si se corta la conexión, y
+el archivo llega al \emph{bucket} de tránsito. Allí la cuarentena y la
+conversión generan los derivados que ve el médico, nunca el archivo que
+subió el paciente. Después del cierre, en segundo plano, lo aceptado (el
+original saneado y sus derivados) se copia al \emph{bucket}
+\texttt{estudios} y se confirma en los dos sitios antes de darlo por
+guardado, con el mismo RPO cero que el resto de la historia clínica, y se
+conserva 10 años con \emph{object lock} en modo \emph{compliance}, que
+ningún usuario, ni siquiera un administrador, puede acortar. Los objetos
+se cifran en reposo con claves guardadas en OpenBao
+(sección~\ref{sec:sup-pendientes}). Hasta esa confirmación, lo
+aceptado no vence en el tránsito. Lo rechazado se descarta y solo
+queda la auditoría; lo que no terminó de subir al cierre se cancela; lo de
+una consulta que no llegó a ocurrir se borra a las 24~h.
+
+El precio de no replicar el tránsito es que, si cae el sitio, se pierde lo
+que estaba subiéndose y hay que pedirle al paciente que lo vuelva a subir.
+Se acepta porque todavía no es historia clínica, y replicarlo duplicaría la
+escritura de archivos grandes que pueden terminar rechazados.
+
+\paragraph{Opciones analizadas: producto de ingesta.}
+Hace falta un servidor DICOM que reciba el estudio ya revisado por la
+cuarentena y lo deje disponible para convertirlo. No está en el camino de
+la lectura, porque el médico lee el DICOMweb estático que sirve nginx. Se
+compararon dos productos libres. dcm4chee-arc es un PACS completo, con
+perfiles IHE y auditoría ATNA, pero corre sobre el servidor de aplicaciones
+WildFly y requiere un directorio LDAP: suma dos piezas que operar para una
+carga de unas decenas de estudios simultáneos, y su auditoría duplicaría la
+del núcleo clínico, que ya audita en la misma transacción que cada
+operación. Se elige Orthanc, un servidor DICOM liviano escrito en C++ (GPLv3
+o posterior), con el índice en una base PostgreSQL propia, separada de la
+clínica, mediante su \emph{plugin} oficial (AGPLv3 o posterior)
+\cite{orthanc-licencias}. Aporta el índice de estudios, series e
+instancias, una API REST para que el trabajador lea cada estudio y la base
+para recibir estudios por DICOM si se habilita O3. Se usa solo como puerta de
+entrada: guarda en su disco local mientras dura la ingesta, y un trabajador
+propio lee el estudio, lo recodifica y escribe el resultado en Ceph RGW. Por
+eso no hacen falta sus \emph{plugins} de DICOMweb ni de almacenamiento de
+objetos, y se evita sumar dependencias a la pieza que recibe archivos
+externos. Orthanc queda en la zona de datos,
+sin ruta desde Internet, y si se cae no afecta la lectura de lo ya
+guardado.
+
+\paragraph{Opciones analizadas: autorización de cada lectura.}
+El visor descarga cientos de archivos por serie, así que no puede pedir
+permiso al núcleo por cada uno, pero tampoco debe poder pedir un estudio
+ajeno ni reusar un enlace filtrado. Se analizó entregar URL
+prefirmadas de Ceph RGW para que el navegador descargue directamente del
+almacenamiento. Se descarta porque obliga a exponer el almacenamiento hacia
+Internet,
+porque una URL emitida no se puede revocar antes de que venza y porque no
+permite limitar la tasa por consulta. Se elige, en cambio, que todo pase
+por el frente de estudios, un nginx sin estado en la DMZ. Al abrir una
+serie, \comp{api-clinica} comprueba con OPA que el estudio sea del paciente
+de la consulta, lo que impide pedir uno ajeno cambiando el identificador
+(IDOR), registra una fila de auditoría y firma con HMAC la consulta y el
+prefijo de la serie. nginx verifica esa firma sin llamar a nadie, consulta
+una lista local de consultas cerradas que un proceso del frente
+actualiza con el evento de cierre que publica \comp{api-clinica} por
+NATS, limita la tasa y lee de Ceph RGW por mTLS. El almacenamiento queda
+sin ruta desde Internet.
+
+La firma tiene alcance de serie, y no de estudio ni de consulta: cada
+serie abierta deja una autorización y una auditoría, así que se sabe qué
+vio el médico sin registrar cada corte. Vale 5~minutos como máximo, se
+renueva mientras la consulta sigue activa y deja de valer al cerrarla. Una
+URL filtrada sirve, entonces, para una sola serie, por pocos minutos y solo
+mientras dure la consulta. Las respuestas salen con \texttt{no-store} y
+\texttt{no-referrer}, y los registros del frente no guardan la URL con la
+firma. La autorización por consulta y la auditoría siguen las reglas de la
+sección~\ref{sec:arq-identidad}.
+
+\paragraph{Implementación elegida.}
+\begin{enumerate}[nosep]
+  \item \textbf{Tecnologías}, autooperadas en la IaaS. Los trabajadores de
+        cuarentena, conversión, cierre y generación de DICOMweb usan la
+        base común del núcleo (sección~\ref{sec:arq-admision}) e invocan
+        DCMTK y OpenJPH como herramientas de línea de comandos dentro del
+        \emph{sandbox}, armado con bubblewrap (LGPL-2.0 o posterior) y
+        seccomp. La subida reanudable la recibe tusd (MIT), que escribe
+        directo en \texttt{transito} por S3. El frente es nginx (BSD-2)
+        con njs (BSD-2) para la firma HMAC; la autorización, OPA
+        (Apache-2.0); el antivirus, ClamAV (GPLv2), y el acceso a Ceph,
+        AWS SDK for Java v2 (Apache-2.0). El visor OHIF (MIT) decodifica
+        con Cornerstone3D (MIT).
+  \item \textbf{Componentes y zonas.} En la DMZ de cada sitio,
+        \comp{ingesta-estudios} recibe las subidas por tus con el token de
+        la consulta, límite de tasa y 1~GB por estudio como máximo, y
+        \comp{frente-estudios} es un nginx sin estado en al menos dos VM
+        con 10~GbE por sitio. En la zona de datos, sin ruta desde Internet,
+        están Orthanc, con su índice en PostgreSQL, y Ceph RGW con dos
+        \emph{buckets}: \texttt{transito}, en el sitio de la consulta, y
+        \texttt{estudios}, en los dos sitios.
+        \comp{api-clinica} guarda los metadatos, el estado de cada aporte
+        (en tránsito, aceptado o rechazado), los SHA-256 del manifiesto,
+        la autorización y la auditoría.
+  \item \textbf{Orden de carga durante la cola}: primero lo que el paciente
+        aportó en consultas anteriores y no fue rechazado; después el bus,
+        si el paciente dio su consentimiento; por último se le muestra al
+        paciente lo encontrado y sube solo lo que falta, o todo si el bus
+        no responde. El médico puede rechazar un aporte con motivo
+        obligatorio, y queda auditado quién, cuándo, el motivo y el hash.
+  \item \textbf{Cuarentena}: un trabajador en un \emph{sandbox} sin red
+        (seccomp, usuario sin privilegios, tiempo y memoria acotados)
+                procesa el archivo con DCMTK (licencia BSD de OFFIS), elegido sobre
+        pydicom porque es una implementación de referencia de DICOM con
+        herramientas de línea de comandos que corren sin un intérprete
+        dentro del \emph{sandbox}. Pone en cero
+        el preámbulo de 128~bytes, que permite archivos que son a la vez
+        DICOM y ejecutables de Windows (CVE-2019-11687); aplica listas
+        blancas de sintaxis de transferencia y de tipos de objeto, y
+                límites de tamaño; convierte a imagen el PDF que venga dentro del
+        DICOM o lo rechaza, y analiza malware. Se aceptan DICOM, PDF e
+        imágenes JPEG o PNG: los PDF y las imágenes sueltas se rasterizan
+        dentro del \emph{sandbox} a una imagen nueva, sin conservar el
+        archivo original, y cualquier otro formato se rechaza. Si el DNI o el
+        identificador de paciente del archivo no coinciden con el paciente
+        de la consulta, el estudio se le muestra al médico con el aviso
+        «los datos del estudio no coinciden con el paciente», y él decide
+        si lo usa o lo rechaza.
+  \item \textbf{Registro y conversión}: el SHA-256 de cada instancia del
+        original saneado se registra en \comp{api-clinica} en la misma
+        transacción que la auditoría. Orthanc recibe el estudio por la red
+        interna y un trabajador lo recodifica a HTJ2K sin pérdida con
+        OpenJPH (BSD-2-Clause), genera el DICOMweb estático y las vistas
+        previas en \texttt{transito} y registra un manifiesto con el SHA-256
+        de cada objeto derivado.
+  \item \textbf{Lectura}: visor OHIF (MIT) en el navegador, con la firma
+        por serie descrita antes y caché solo en memoria, que se borra al
+                cierre. No hay botón de exportar, como control de interfaz y no de
+        seguridad.
+  \item \textbf{Prioridad del video}: cada 2~s la señalización le envía al
+        visor un presupuesto de descarga calculado con el ancho de banda que
+        mide el SFU, y el visor lo respeta con un \emph{token bucket}; el
+        límite de tasa de nginx queda como respaldo. Al paciente solo se le
+                envía una imagen clave fija. La subida del paciente se limita con el
+        ancho de banda que estima WebRTC y se pausa si baja el nivel de su
+        video. El presupuesto por nivel se detalla en la
+        sección~\ref{sec:pc-estudios}.
+  \item \textbf{Integridad}: el trabajador de cierre verifica el original
+        y los derivados contra el registro en los dos sitios antes de
+        marcarlos como guardados, y una verificación periódica recorre lo
+        guardado. El visor comprueba que recibió todas las instancias del
+        manifiesto de la serie; si falta alguna, muestra el estudio como
+        incompleto.
+\end{enumerate}
+
+\paragraph{Razones de la elección.}
 \begin{itemize}[nosep]
-  \item Origen O4: primero el bus, después la subida del paciente (tus,
-        hasta 1~GB, con velocidad limitada durante la consulta). O3
-        (federación con PACS) como evolución.
-  \item Almacenamiento E1 en dos etapas: bucket de tránsito en MinIO y
-        copia definitiva confirmada en ambos sitios; retención de 10 años
-        con object lock; Orthanc para la ingesta.
-  \item Visualización T2: DICOMweb estático servido por nginx, URL firmada
-        por serie de 5 minutos como máximo.
-  \item Cifras: 31,5~TB por año, 630~TB en 10 años con réplica; egreso de
-        0,6~Gbps en el pico.
-  \item Debilidades: costo de almacenamiento, estudios que el paciente no
-        tiene, diferencias de DICOM (aviso al médico).
-\end{itemize}}
+  \item \textbf{Una sola integración y ningún convenio}: el bus es la misma
+        vía que usa la historia clínica, y lo que falta lo aporta el
+        paciente.
+  \item \textbf{La lectura escala como archivos estáticos}: nginx sirve
+        DICOMweb ya generado y Orthanc queda fuera del camino de la lectura.
+  \item \textbf{El video no pierde nivel} al abrir o subir un estudio,
+        porque la descarga y la subida respetan el presupuesto atado a la
+        escalera de adaptación.
+  \item \textbf{El parseo de DICOM queda aislado} en un \emph{sandbox} sin
+        red, y el navegador solo recibe lo que produjo el codificador
+        propio.
+  \item \textbf{Continuidad}: lo guardado se confirma en los dos sitios y se
+        sigue leyendo tras la caída de uno de ellos.
+\end{itemize}
+
+\paragraph{Debilidades.}
+\begin{itemize}[nosep]
+  \item \textbf{Código propio}: el gobernador de descargas y subidas, el
+        generador de DICOMweb estático y la verificación HMAC del frente.
+  \item \textbf{CPU de transcodificación}: se supone que una tomografía de
+        500 cortes se recodifica en 1 a 2 minutos con 8 núcleos; a medir.
+  \item \textbf{Almacenamiento}: crece de 31,5~TB por año hasta unos 630~TB
+        en 10 años con la copia en los dos sitios
+        (sección~\ref{sec:riesgos-lista}).
+  \item \textbf{Aportes no verificados}: lo que sube el paciente puede estar
+        adulterado o ser de otra persona; se marca como no verificado, se
+        avisa si los datos no coinciden y el médico puede rechazarlo.
+  \item \textbf{Subidas que no terminan}: con mala conexión, una tomografía
+        puede no terminar de subir antes del cierre y entonces no se guarda.
+        Se acepta para proteger el video y porque solo se guarda lo que el
+        médico pudo revisar.
+  \item \textbf{Ceph es más pesado de operar que MinIO}: requiere monitores,
+        varios nodos de almacenamiento por sitio y conocimiento específico.
+        Se acepta frente a un producto sin mantenimiento.
+  \item \textbf{Copia entre sitios a cargo de la plataforma}: como la
+        replicación de Ceph RGW entre sitios es asíncrona, la confirmación
+        en los dos sitios la hace el trabajador que cierra la ingesta. Es
+        código propio que hay que probar ante la caída de un sitio a mitad
+        de la copia.
+\end{itemize}
+
+\paragraph{Verificación.}
+\begin{itemize}[nosep]
+  \item El video no se degrada: al abrir una tomografía con el enlace del
+                médico limitado a 6~Mbps, 0 descensos de nivel y 0 congelamientos
+        de más de 500~ms, el umbral de la sección~\ref{sec:qa-rendimiento}. Lo mismo cuando el paciente sube una tomografía
+        durante la consulta.
+  \item Objetivos propuestos de apertura, registrados como supuestos:
+        primera imagen útil de una serie precargada con p95 $\le 2$~s; una
+        radiografía sin precarga con p95 $\le 5$~s; una serie de 150~MB con
+        un enlace de 20~Mbps con p95 $\le 60$~s
+        (sección~\ref{sec:sup-pendientes}).
+  \item Una subida de 1~GB cortada a la mitad se retoma desde donde quedó.
+  \item Copia en los dos sitios: si cae un sitio a mitad de la copia de
+        cierre, el aporte no figura como guardado hasta estar confirmado en
+        ambos, y al recuperarse está presente en los dos con el mismo
+        SHA-256.
+  \item Cuarentena: un corpus de DICOM malformados y de archivos que son a
+        la vez DICOM y ejecutables no llega a Orthanc y no provoca caídas
+        fuera del \emph{sandbox}.
+  \item Un DICOM con otro identificador de paciente se muestra con el aviso
+        en el 100\,\% de los casos.
+  \item Un estudio de otro paciente pedido con un token válido de otra
+        consulta recibe 403 siempre.
+  \item Una URL firmada usada después del cierre recibe 403 en 1~s o menos,
+        y la caché del visor queda vacía en el 100\,\% de los casos.
+  \item Ningún puerto de Orthanc ni de Ceph RGW es alcanzable desde
+        Internet.
+  \item Un aporte rechazado o sin terminar al cierre no llega al
+        \emph{bucket} \texttt{estudios}.
+  \item Un aporte aceptado con un sitio caído más de 24~h sigue en
+        tránsito hasta completar la copia.
+  \item Un objeto alterado en un sitio se detecta en la verificación
+        periódica.
+    \item Objetivo propuesto, registrado como supuesto: lo guardado se lee en
+        60~s o menos tras la caída de un sitio.
+  \item Egreso de al menos 1~Gbps por sitio con TTFB p99 $\le 200$~ms
+        (supuesto a medir), y al menos el 90\,\% de los estudios aportados
+        durante la cola listos al empezar la consulta.
+\end{itemize}
+
+\paragraph{Atributos que resuelve.}
+\textbf{Rendimiento} (sección~\ref{sec:qa-rendimiento}): la precarga
+durante la cola, el HTJ2K progresivo y el presupuesto de descarga que fija
+la señalización dan la primera imagen útil sin quitarle ancho de banda al
+video. \textbf{Seguridad} (sección~\ref{sec:qa-seguridad}): la firma HMAC
+por serie, la revocación al cierre y la cuarentena impiden leer estudios
+ajenos y que un archivo malicioso llegue al núcleo.
+\textbf{Confiabilidad} (sección~\ref{sec:qa-confiabilidad}): lo aceptado
+se confirma en los dos sitios antes de darlo por guardado.
+\textbf{Auditabilidad} (sección~\ref{sec:qa-auditabilidad}): cada lectura y
+cada aceptación o rechazo queda auditada. \textbf{Usabilidad}
+(sección~\ref{sec:qa-usabilidad}): el visor se abre junto a la llamada y
+avisa cuando un estudio está incompleto o no coincide con el paciente. Los flujos de ingesta y lectura, el
+presupuesto de descarga por nivel y las fallas se desarrollan en la
+sección~\ref{sec:pc-estudios}.
+
+\paragraph{Referencias.}
+Propuesta \texttt{acceso-y-visualizacion-de-estudios.md}; \cite{PR-001},
+pp.~1--2; \cite{PR-005}, que pide justificar cada pieza y documentar los
+flujos de punta a punta; \cite{orthanc-licencias}; \cite{minio-repo};
+Ley 25.326 \cite{ley25326-2000}; Ley 26.529, art.~18
+\cite{ley26529-2009}.
 
 \subsection{Seguridad}
 \label{sec:arq-seguridad}
