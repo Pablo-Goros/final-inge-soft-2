@@ -615,11 +615,6 @@ p.~2; \cite{PR-003}, §7.2.2; ETSI EN 319 102-1; Ley 25.506.
 \encargo{Manuel}{%
 Una subsubsección por componente, con la plantilla.
 \begin{itemize}[nosep]
-  \item \textbf{Identidad y control de acceso}: Keycloak autooperado
-        (I5), autorización por consulta (A4) con lectura desde que el núcleo
-        confirma la consulta, farmacias (F3), auditoría (U4), sin
-        \emph{break-glass}, permisos posteriores al cierre y regla de
-        lectura degradada.
   \item \textbf{Protección del tráfico}: cifrado de extremo a extremo de
         medios, mTLS interno, gestión de claves, tratamiento de metadatos y
         su retención.
@@ -627,6 +622,92 @@ Una subsubsección por componente, con la plantilla.
         médico con certificador externo y uno de respaldo (M5), HSM para
         claves de plataforma, OpenBao para secretos (P4, R3).
 \end{itemize}}
+
+\subsubsection{Identidad y control de acceso}
+\label{sec:arq-identidad}
+
+\paragraph{Responsabilidad.}
+La plataforma identifica a pacientes, profesionales y personal de farmacia.
+Antes de entregar datos clínicos, comprueba el vínculo de la persona con el
+recurso solicitado y registra el acceso. Estos controles protegen el
+historial del paciente, dejan constancia de las lecturas y permiten sostener
+la atención ante ciertas fallas (secciones~\ref{sec:qa-seguridad},
+\ref{sec:qa-auditabilidad} y~\ref{sec:qa-disponibilidad}).
+
+\paragraph{Implementación elegida.}
+Keycloak se opera en AMBA y Córdoba. El paciente acredita su identidad en el
+alta con Mi Argentina o mediante validación del DNI contra RENAPER. Luego
+puede autenticarse con una credencial local, con passkey preferida y TOTP
+como alternativa. Los profesionales usan autenticación multifactor y el
+sistema verifica su matrícula en REFEPS. Cada usuario del portal de
+farmacias tiene una cuenta individual con WebAuthn vinculada a un
+establecimiento habilitado. Su alcance se limita a verificar la receta
+presentada (sección~\ref{sec:pc-validacion}).
+
+Keycloak asigna los roles generales. Durante la reserva, el médico asignado
+queda habilitado para establecer la llamada. El núcleo habilita la lectura
+del historial de ese paciente cuando confirma la consulta. Las API clínicas
+validan localmente el token firmado y una prueba DPoP que acredita posesión
+de la clave a la que está ligado. OPA evalúa en el proceso las reglas Rego
+versionadas que comprueban el rol, la asignación, el alcance del recurso y
+que la consulta siga abierta. Al cerrarla se revoca el permiso ordinario.
+Durante las 24 horas siguientes se pueden solicitar permisos por separado
+para que el prescriptor firme el documento ya pendiente o para que el
+médico tratante registre una observación diferida de esa consulta. Ambos
+permisos se limitan a su tarea. Se deniega al profesional la lectura del
+historial fuera de una consulta confirmada y abierta, incluso ante un
+pedido por urgencia.
+
+En operación normal, el sistema inserta un registro de auditoría en la misma
+transacción y confirma la operación antes de devolver el resultado. Un
+proceso aparte sella lotes con un árbol de Merkle y guarda la raíz firmada
+en almacenamiento inmutable (WORM) del otro sitio, con
+credenciales independientes de las de la base. Si la base clínica queda en
+solo lectura, el médico asignado puede ver el historial del paciente en la
+plataforma si conserva el permiso y dos de las tres réplicas locales de
+JetStream confirman la auditoría antes de la entrega. La interfaz indica
+hasta cuándo está actualizada la copia.
+
+\paragraph{Alternativas y justificación.}\leavevmode\par
+
+\begin{description}
+  \item[Alta e inicio de sesión.] Se eligió acreditar la identidad del
+        paciente al registrarse mediante Mi Argentina o RENAPER y permitir
+        que después ingrese con una credencial local. Un alta enteramente
+        local dejaría toda la comprobación de identidad a cargo de la
+        plataforma. Exigir Mi Argentina en cada ingreso haría que los
+        pacientes ya registrados dependieran de su disponibilidad.
+  \item[Acceso al historial.] Se eligió un permiso por consulta que la API
+        evalúa en el mismo servicio. El rol de médico por sí solo daría
+        acceso a historiales ajenos a esa consulta, y un motor remoto
+        agregaría una llamada de red a cada decisión. La API puede
+        comprobar permisos vigentes durante una caída de Keycloak. El
+        acceso al historial se habilita al confirmar la consulta, cuando
+        la reserva ya se convirtió en una atención.
+  \item[Ingreso al portal de farmacias.] Se eligió WebAuthn porque vincula
+        la credencial al sitio oficial. Los códigos TOTP podrían
+        capturarse en un sitio falso. Exigir certificados para los equipos
+        del mostrador agregaría la emisión y la renovación por equipo.
+  \item[Protección del registro de auditoría.] Se eligió guardar el registro
+        junto con cada operación y sellar los registros por lotes. Una
+        tabla común podría alterarse sin dejar evidencia. Actualizar una
+        cadena de hashes por cada operación obligaría a varias consultas
+        a esperar para modificar la misma cabecera.
+\end{description}
+
+\paragraph{Límites y dependencias.}
+El equipo debe operar Keycloak en dos sitios, administrar la recuperación de
+cuentas y hacer llegar a cada servicio las revocaciones de permisos. El
+alta y la comprobación de matrículas dependen de las integraciones que
+habiliten los organismos estatales. El personal de farmacias necesita un
+autenticador compatible con WebAuthn.
+
+El sello permite detectar alteraciones a partir del momento en que se
+genera. Si alguien modifica un registro antes de que se selle, el cambio
+puede pasar inadvertido. Durante la lectura degradada, el sitio operativo
+registra el acceso y después lo replica al otro centro de datos. Si el
+sitio operativo también cae antes de enviar la copia, ese evento puede
+perderse.
 
 \subsection{Comunicación, persistencia e infraestructura}
 \label{sec:arq-infra}
