@@ -1,4 +1,5 @@
 \section{Vista física}
+\label{sec:fisica}
 
 \subsection{Sitios y cobertura de la reserva}
 
@@ -72,7 +73,7 @@ también el alta de nodos al perder acceso al plano de control de la
 región padre \texttt{us-east-1}. La reserva propia cubre la recuperación
 aunque el proveedor no pueda habilitar nodos nuevos.
 
-Se solicita el desborde cuando las salas activas en
+Por decisión aceptada, se solicita el desborde cuando las salas activas en
 capacidad propia más las reservas temporales alcancen el 70\,\%
 del límite propio de admisión, o antes si la demanda neta prevista
 agotaría el margen durante el alta. Para un límite de 200 salas, el
@@ -81,26 +82,11 @@ hora sin cierres, pueden demandarse unas 83 plazas en los cinco
 minutos de arranque supuestos. En ese caso se anticipa el alta.
 La reserva de reconexión se protege aun con el desborde demorado.
 
-El umbral de 140 salas cae dentro de la carga de diseño, así que en un
-pico de 200 consultas el desborde se solicita igual. Es un disparador
-anticipado, no una condición para atender el pico: los 200 lugares
-propios alcanzan sin él, y cada núcleo puede sostenerlos solo tras la
-caída del otro. El desborde se pide con tiempo para que, si la demanda
-supera los 200 o un sitio cae durante el pico, haya capacidad adicional
-cuando la admisión llegue al límite. El escenario de carga estima 83, 167 o 250 personas en espera según el tiempo medio en cola.
-Sin el desborde, el techo efectivo es de 200 consultas activas y los
-pedidos adicionales esperan hasta 15~minutos. Si el pico de diseño
-resultara un caso frecuente y no excepcional, conviene medir si la
-activación al 70\,\% genera un costo variable que justifique elevar el
-umbral. El criterio se verifica con el proveedor indisponible: las
-admisiones nuevas esperan y no consumen la reserva de recuperación.
 
-Si un pedido sigue sin confirmarse por falta de capacidad de medios
-a los 15 minutos desde su entrada a la cola, se lo cierra
-sin atención y avisar el motivo al paciente. El límite se verifica
-con el desborde indisponible y con una confirmación concurrente
-al vencimiento. Los 15 minutos son el límite operativo adoptado,
-sujeto a validación asistencial y de demanda.
+El disparador anticipado puede activarse durante el pico aunque la
+capacidad propia pueda atenderlo. El ensayo con IaaS indisponible
+comprueba que admitir no consume la reserva. El cierre de pedidos
+pendientes por saturación se verifica en la sección~\ref{sec:admision}.
 
 \subsection{Presupuesto de video y dimensionamiento de medios}
 El perfil nominal es 720p a 30 cuadros por segundo en cada sentido.
@@ -151,7 +137,9 @@ zonas.
 
 El tráfico web y de señalización entra por TCP/443. Los clientes usan
 el destino WebRTC anunciado o coturn si necesitan un relay
-(UDP/3478 o TLS sobre TCP/443). El control de salas accede a etcd
+(UDP/3478, TCP o TLS sobre TCP/443). Cada trabajador mediasoup
+publica una IP estable y un puerto UDP y otro TCP mediante
+\texttt{WebRtcServer}. El control de salas accede a etcd
 y NATS con mTLS. La zona de farmacias accede al registro de recetas
 por SQL sobre TLS y el HSM queda en la zona de firma.
 
@@ -176,7 +164,7 @@ orquestador excluye al nodo en drenaje de las nuevas asignaciones y las
 salas y los relays activos terminan solos. Se actualiza primero un nodo
 canario y se prueba con una llamada sintética; si falla, se recupera la
 imagen anterior y se detiene el lote. Si quedan salas o relays activos a
-los 30 minutos se avisa a operaciones, y a los 60 se suspende el lote y se
+los 30 minutos, según el plazo de drenaje aceptado, se avisa a operaciones, y a los 60 se suspende el lote y se
 reprograma para una franja de menor demanda. La API clínica usa un
 despliegue azul-verde: se amplía el esquema de forma compatible con ambas
 versiones, HAProxy aumenta de a poco el peso de la versión nueva y
@@ -199,7 +187,7 @@ antes de dimensionar la plataforma.
 
 Se operan dos clústeres de etcd separados, uno para Patroni y otro
 para asignaciones de medios. Cada clúster tiene un voto en AMBA,
-otro en Córdoba y un tercero en el testigo de quórum de Gran Mendoza
+otro en Córdoba y, por decisión aceptada, un tercero en el testigo de quórum de Gran Mendoza
 (Cuyo). El testigo aloja dos VMs con redes y credenciales separadas.
 La elección del establecimiento exige verificar que sus rutas físicas,
 operadores, tránsito, energía y acceso operativo sean independientes

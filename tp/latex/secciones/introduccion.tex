@@ -1,7 +1,7 @@
 \section{Introducción}
 
 La Plataforma de Telemedicina en Tiempo Real brinda atención médica
-bajo demanda en Argentina. Durante la videollamada, el profesional puede
+bajo demanda en Argentina (PR-001, p.~2). Durante la videollamada, el profesional puede
 revisar estudios de alta resolución, consultar la historia de las
 teleconsultas, registrar observaciones y emitir recetas con firma
 digital. El personal autorizado de las farmacias adheridas verifica en
@@ -15,9 +15,8 @@ con exigencias distintas. Una degradación del enlace del paciente
 requiere adaptar los medios. Una falla de almacenamiento requiere
 preservar lo que ya se confirmó al profesional. El diseño separa ambos
 planos y protege el contenido de la llamada con cifrado de extremo a
-extremo. Como supuesto de adopción se toman 700.000 consultas
-completadas por año. El diseño cubre un pico de 200 consultas activas
-simultáneas y dimensiona la cola de espera por separado. Los datos clínicos
+extremo. La sección~\ref{sec:carga} reúne la carga de referencia.
+Los datos clínicos
 persisten en Argentina. Si se contrata nube pública para ampliar la
 capacidad de medios, su uso se limita a IaaS.
 
@@ -43,12 +42,3 @@ por consulta para el acceso a datos clínicos. Un dispositivo
 comprometido puede exponer lo que reproduce y la red sigue observando
 metadatos de transporte. La continuidad se verifica ante fallas de
 componentes y la pérdida de un sitio, con rutas utilizables.
-
-El informe parte de las funciones y de los atributos de calidad que
-orientan el diseño. Los diagramas C4 ubican a los usuarios, las
-integraciones y los componentes. Las vistas 4+1 complementan esa
-descripción con la organización del código, el comportamiento en
-ejecución y el despliegue. Los puntos
-críticos y la vista física detallan cómo se comprobarían las
-decisiones en operación normal, con conectividad degradada y ante
-la pérdida de un sitio.
