@@ -140,23 +140,200 @@ componente y su elección.}
 
 \subsubsection{Historia clínica}
 \label{sec:arq-hc}
-\encargo{Lucas}{%
+
+\paragraph{Responsabilidad.}
+El módulo de historia clínica (HC) reúne los antecedentes del paciente
+antes de que el médico lo atienda, registra las observaciones de la
+teleconsulta sin interrumpir la videollamada y conserva lo producido
+durante al menos 10 años. No reemplaza a la HC de los efectores: custodia
+lo que se produce en la plataforma y lo que el paciente aporta, y consulta
+el resto en la Red Nacional de Salud Digital.
+
+La atención es bajo demanda: el paciente espera en una cola y lo atiende el
+primer médico disponible, que no lo conoce. Todo lo que haya que revisar se
+revisa en esa misma consulta. La espera típica, de 2 a 15 minutos, es la
+ventana disponible para reunir los antecedentes.
+
+\paragraph{Requisitos y restricciones.}
 \begin{itemize}[nosep]
-  \item Alcance: alternativas A0--A3 y elección híbrida A3 con modelo M1.
-        Aclarar el alcance pendiente de validar frente a los requisitos de
-        producto (datos propios) y la dependencia del bus de la Red Nacional
-        de Salud Digital.
-  \item Orden de carga de antecedentes mientras el paciente espera:
-        lo guardado, el bus (FHIR, Res.~680/2018) y lo que aporta el
-        paciente. Caché \texttt{hc\_externa} de 24~h.
-  \item Persistencia en PostgreSQL con esquema propio; aportes del paciente
-        con estados \emph{en tránsito}, \emph{aceptado} y \emph{rechazado};
-        perfil declarado versionado.
-  \item Firma de cierre digital (F1) en el mismo lote que las recetas.
-        Publicación al bus solo de lo que registró el médico.
-  \item Debilidades: cobertura del bus incierta (estimación de $f$),
-        dependencia de un acuerdo de acceso.
-\end{itemize}}
+  \item Acceder a la HC y registrar observaciones durante la videollamada, con
+        operación continua ante cualquier eventualidad \cite{PR-001}.
+  \item Ley 26.529: la HC informatizada debe asegurar integridad,
+        autenticidad, inalterabilidad, perdurabilidad y recuperabilidad
+        (art.~13) y conservarse al menos 10 años (art.~18).
+  \item Ley 25.326: los datos de salud son sensibles, requieren
+        consentimiento expreso y rige la minimización (art.~4).
+  \item Ley 27.706 y Res.~680/2018: HC federal interoperable sobre un bus
+        HL7 FHIR con federador de pacientes \cite{res680-2018}.
+  \item Solo IaaS: todo el software es libre y se opera sobre VMs propias.
+\end{itemize}
+
+\paragraph{Carga.}
+Con 700.000 consultas por año, 10 minutos de duración media y un pico de 200
+salas, el módulo recibe unas 10 transacciones cortas por segundo
+(tabla~\ref{tab:hc-carga}). La base crece unos 3,5~GB por año; los archivos
+van a MinIO. La carga no justifica otro motor ni escalar escrituras
+\cite{EXT-001}: lo que domina el diseño es la integridad, la auditoría en la
+misma transacción y no perder ninguna observación confirmada (RPO~0).
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{>{\raggedright}p{4.6cm}lX}
+\toprule
+Operación & Tasa en el pico & Forma \\
+\midrule
+Resumen de la HC al admitir & $\approx 0{,}3$/s & Lectura por paciente: últimas entradas, perfil y aportes aceptados \\
+Relecturas durante la consulta (20 por consulta, supuesto) & $\approx 7$/s & Lectura por índice, cada una con su auditoría \\
+Observaciones confirmadas (5 por consulta, supuesto) & $\approx 2$/s, $\le 3{,}5$/s & Solo inserción \\
+Consulta al bus y exportación FHIR & $\approx 0{,}3$/s & Asíncronas \\
+\bottomrule
+\end{tabularx}
+\caption{Carga del módulo de historia clínica con 200 salas simultáneas.}
+\label{tab:hc-carga}
+\end{table}
+
+\paragraph{Opciones analizadas: alcance.}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{>{\raggedright}p{3.4cm}XX}
+\toprule
+Alternativa & Ventajas & Desventajas \\
+\midrule
+A0. Solo lo producido en la plataforma & No depende de terceros & En la primera consulta el médico no tiene ningún antecedente \\
+A1. HC propia completa & No depende de terceros & La plataforma sería depositaria de toda la HC aunque solo atiende teleconsultas; duplica la HC de los efectores y concentra datos sensibles sin necesidad \\
+A2. Federada pura por FHIR & Mínima custodia & Lectura y escritura dependen de sistemas externos en el camino de la consulta: viola la continuidad \\
+\textbf{A3. Híbrida (elegida)} & Lo propio no depende de nadie; lo externo llega por una sola integración estándar y nunca bloquea; el paciente completa lo que falta & Hay que mantener un conector y un mapeo FHIR, y tratar lo aportado por el paciente como no verificado \\
+\bottomrule
+\end{tabularx}
+\caption{Alternativas de alcance de la historia clínica.}
+\label{tab:hc-alcance}
+\end{table}
+
+\paragraph{Opciones analizadas: motor.}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{>{\raggedright}p{3.4cm}XX}
+\toprule
+Alternativa & Ventajas & Desventajas \\
+\midrule
+\textbf{M1. PostgreSQL, solo inserción, cuerpo FHIR en \texttt{jsonb} (elegida)} & Entrada, auditoría e idempotencia en una transacción; hereda replicación, respaldo y roles del clúster existente; \texttt{jsonb} da la flexibilidad de un documento & El mapeo a FHIR es propio; la inmutabilidad depende de roles y \emph{triggers} \\
+M2. HAPI FHIR JPA Server & FHIR nativo con historial y búsqueda estándar & Otro proceso con sus propias transacciones: la auditoría deja de ir en la misma transacción; expone borrados que hay que deshabilitar \\
+M3. MongoDB & Esquema flexible & Segundo motor replicado entre sitios, sin transacción compartida con la auditoría; la edición Community usa SSPL, que no es una licencia OSI \\
+M4. \emph{Event sourcing} & Inmutabilidad inherente & Proyecciones eventualmente consistentes: el médico podría no ver lo que acaba de escribir \\
+\bottomrule
+\end{tabularx}
+\caption{Alternativas de motor para la historia clínica.}
+\label{tab:hc-motor}
+\end{table}
+
+Ninguna operación del caso necesita una base de documentos: son lecturas por
+paciente e inserciones, y la flexibilidad del cuerpo ya la da \texttt{jsonb}.
+Esto responde a la crítica de la cátedra a un antecedente que no justificó el
+uso de MongoDB \cite{PR-005}.
+
+\paragraph{Opciones analizadas: firma de cierre.}
+La firma digital (Ley 25.506) da presunción de autoría e integridad, y el
+médico ya tiene certificado para las recetas. La firma electrónica no depende
+de un certificador, pero ante un conflicto hay que probar su validez, algo
+que pesa en un registro que se conserva 10 años. Se elige la firma digital.
+
+\paragraph{Implementación elegida.}
+\begin{enumerate}[nosep]
+  \item \textbf{Orden de carga de antecedentes}, mientras el paciente espera
+        en la cola:
+        \begin{enumerate}[nosep]
+          \item lo guardado: consultas anteriores, perfil declarado y aportes
+                aceptados;
+          \item el bus de la Red Nacional, consultado de forma asíncrona con el
+                DNI a través del federador;
+          \item lo que aporta el paciente: se le muestra lo encontrado y sube
+                solo lo que falta, o todo si el bus no respondió.
+        \end{enumerate}
+  \item \textbf{Antecedentes del bus} en una caché efímera
+        \texttt{hc\_externa}, que se borra al vencer el pedido o a las 24~h
+        del cierre. La auditoría guarda URL, versión y SHA-256 de lo visto,
+        no una copia: el depositario es la institución de origen.
+  \item \textbf{Aportes del paciente}: documentos con la misma subida en dos
+        etapas que los estudios, y un perfil declarado (alergias,
+        medicación, enfermedades crónicas) versionado. Todo se marca
+        «aportado por el paciente, no verificado» y el médico puede
+        rechazarlo con motivo; lo rechazado se borra y queda solo la
+        auditoría.
+  \item \textbf{Modelo}: \texttt{hc.entrada} con identificador UUIDv7,
+        tipo de recurso FHIR R4, cuerpo \texttt{jsonb} validado con
+        \texttt{hapi-fhir-validation}, hash del contenido, clave de
+        idempotencia y referencia a la entrada que corrige;
+        \texttt{hc.aporte\_paciente} con estados \emph{en tránsito},
+        \emph{aceptado} y \emph{rechazado}; \texttt{hc.perfil\_declarado}
+        con una versión por cambio.
+  \item \textbf{Inmutabilidad}: el rol del módulo solo tiene
+        \texttt{INSERT} y \texttt{SELECT}; un \emph{trigger} rechaza
+        \texttt{UPDATE} y \texttt{DELETE}. Una corrección es una fila nueva
+        con motivo obligatorio.
+  \item \textbf{Acceso}: índice por paciente y fecha, y RLS por paciente
+        como segunda barrera detrás de la autorización por consulta.
+  \item \textbf{Firma de cierre}: el médico firma el \emph{digest} de las
+        entradas en el mismo lote que las recetas, así que en las consultas
+        con receta no hay una aprobación extra. Si el certificador falla, la
+        consulta queda «pendiente de firma» y se reintenta.
+  \item \textbf{Exportación}: el documento de cierre firmado se publica de
+        forma asíncrona al bus mediante un outbox en PostgreSQL. Solo se
+        publica lo que registró el médico, nunca los aportes del paciente.
+  \item \textbf{Conector FHIR aislado}: rol que solo lee la vista de
+        exportación y escribe la caché, credenciales propias y salida a la
+        red restringida a una lista de destinos permitidos.
+\end{enumerate}
+
+\paragraph{Razones de la elección.}
+\begin{itemize}[nosep]
+  \item \textbf{Contexto para el médico}: sin antecedentes externos, el
+        médico atendería a ciegas. El bus los aporta con una sola
+        integración estándar, y la carga del paciente cubre lo que falta.
+  \item \textbf{La carga del paciente es el caso normal}: la red cubre
+        sobre todo al sector público, y se estima que el bus no tiene el
+        antecedente en cerca del 88\,\% de las consultas
+        (sección~\ref{sec:sup-integraciones}).
+  \item \textbf{Sin interrumpir la transmisión}: la HC viaja por HTTPS,
+        separada de los medios, con una bandeja de salida en el cliente.
+        Ninguna llamada a terceros es síncrona durante la consulta.
+  \item \textbf{Integridad y autenticidad}: solo inserción, hash sellado en
+        la auditoría, autor identificado por el token y firma digital de
+        cierre.
+  \item \textbf{Simplicidad operativa}: ningún motor nuevo, un solo régimen
+        de respaldo, conmutación y simulacro.
+  \item \textbf{Minimización}: lo que trae el bus no se copia.
+\end{itemize}
+
+\paragraph{Debilidades.}
+\begin{itemize}[nosep]
+  \item El mapeo FHIR y sus perfiles son código propio que hay que mantener.
+  \item La cobertura del bus es incierta y el acceso del nodo depende de un
+        acuerdo con la Red Nacional que falta confirmar. Los requisitos de
+        producto todavía limitan la HC a los datos propios, así que la
+        ampliación está pendiente de validar.
+  \item Lo aportado por el paciente puede estar adulterado; se mitiga
+        marcándolo como no verificado y permitiendo el rechazo.
+  \item Un superusuario de la base podría alterar una entrada en la ventana
+        previa al sello de auditoría; se mitiga con \texttt{pgaudit} y la
+        verificación contra el sello.
+\end{itemize}
+
+\paragraph{Atributos que resuelve.}
+Disponibilidad y tolerancia a fallas (sección~\ref{sec:qa-disponibilidad}),
+seguridad (sección~\ref{sec:qa-seguridad}), auditabilidad
+(sección~\ref{sec:qa-auditabilidad}) e interoperabilidad
+(sección~\ref{sec:qa-interoperabilidad}). El comportamiento ante la caída de
+un sitio se desarrolla en la sección~\ref{sec:pc-escrituras}.
+
+\paragraph{Referencias.}
+Propuesta \texttt{historia-clinica-alcance-y-persistencia.md};
+\cite{PR-001}, p.~2; \cite{EXT-001}, secciones «Bases de Datos» y «Bases No
+Relacionales»; \cite{PR-005}; \cite{res680-2018}.
 
 \subsubsection{Registro y validación de recetas}
 \label{sec:arq-recetas}
