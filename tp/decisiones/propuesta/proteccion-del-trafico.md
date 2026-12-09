@@ -373,33 +373,3 @@ transporte y el reenvío.
 | Inventario de OpenTofu | Sin KMS, CA ni VPN gestionadas | PR-001, p. 1 |
 | H.264 (para habilitarlo) | Pasa todas las pruebas anteriores con cifrado consciente de NAL | Elección |
 | Auditoría mensual | Emisiones de credenciales = altas de dispositivo | Supuesto |
-
-## Votación del equipo
-
-Cada integrante indica qué alternativa prefiere (por su letra o nombre en la
-sección Alternativas, o "la recomendada por el debate") y la justifica en
-pocas líneas.
-
-### Lucas
-
-**Voto:**
-
-**Justificación:**
-
-### Mateo
-
-**Voto:**
-
-**Justificación:**
-
-### Manu
-
-**Voto:**
-
-**Justificación:**
-
-### Pablo
-
-**Voto:**
-
-**Justificación:**

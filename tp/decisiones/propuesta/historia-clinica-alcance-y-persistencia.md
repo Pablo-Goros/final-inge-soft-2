@@ -293,8 +293,9 @@ otros sin aportar los suyos y si existe una guía nacional más reciente
   una restauración a un punto en el tiempo (WAL archivado con
   `archive_timeout` de 60 s, RPO ≤ 1 min, supuesto), los identificadores
   que faltan se informan al médico que los registró.
-- **Retención:** particionado temporal (supuesto: mensual). No se purga nada
-  antes de 10 años. La purga es un procedimiento con doble control y queda
+- **Retención:** particionado temporal (supuesto: mensual). La purga verifica 10 años desde
+  la última actuación de cada historia (Ley 26.529, art. 18). Solo
+  se descarta una partición entera si todas sus entradas son elegibles. La purga es un procedimiento con doble control y queda
   auditada; ningún rol de la aplicación puede hacerla.
 - **Archivos:** van a Ceph RGW por *claim-check*; la fila guarda la clave y el
   SHA-256.
@@ -405,33 +406,3 @@ otros sin aportar los suyos y si existe una guía nacional más reciente
 | `hc_externa` después del cierre más 24 h | 0 filas | Ley 25.326, art. 4 |
 | `hc_externa` al vencer un pedido sin atender | Se elimina la caché del pedido vencido | Elección |
 | Consultas "pendiente de firma" con más de 24 h | 0 sin alerta | supuesto |
-
-## Votación del equipo
-
-Cada integrante indica qué alternativa prefiere (por su letra o nombre en la
-sección Alternativas, o "la recomendada por el debate") y la justifica en
-pocas líneas.
-
-### Lucas
-
-**Voto:**
-
-**Justificación:**
-
-### Mateo
-
-**Voto:**
-
-**Justificación:**
-
-### Manu
-
-**Voto:**
-
-**Justificación:**
-
-### Pablo
-
-**Voto:**
-
-**Justificación:**

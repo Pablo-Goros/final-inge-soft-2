@@ -12,6 +12,12 @@ su arquitectura. [Consigna vigente, PR-001, pp. 1–2](consigna.md).
   compartir el dispositivo del paciente. Los pedidos se atienden por orden
   de llegada. Cuando varios médicos intentan tomar el mismo pedido, el
   sistema confirma una sola asignación.
+- **Emergencias.** La plataforma ofrece teleconsulta bajo demanda y
+  orienta a los servicios de emergencias locales antes de entrar a la cola
+  o durante un corte. El profesional puede indicar una derivación durante
+  la consulta y registrarla en la historia. Quedan por validar el protocolo
+  y los contactos por jurisdicción. El despacho y la atención de urgencia
+  corresponden a los servicios de emergencia.
 - **Reconexión.** Para el borrador se eligen dos plazos configurables. Si
   el paciente pierde la conexión en la cola, conserva la antigüedad del
   pedido durante **2 minutos** y el sistema sigue atendiendo a quienes
@@ -96,10 +102,15 @@ que prescribe. [Consigna vigente, PR-001, p. 2](consigna.md) ·
 El personal autorizado de las farmacias adheridas escanea el QR de la
 receta en un portal propio para verificar al instante su firma digital.
 Si el QR no se puede leer, puede ingresar la CUIR y el DNI del paciente
-en el mismo portal. La entrega
-del medicamento y su registro quedan a cargo de la farmacia. Queda por
-acordar el tiempo máximo de respuesta de la validación.
-[Consigna vigente, PR-001, p. 2](consigna.md).
+en el mismo portal. El objetivo de validación propuesto es p95 < 2 s
+desde el escaneo, con el personal autenticado y la evidencia disponible. El portal de la
+consigna se complementa, para producción, con el acceso de cualquier
+farmacia habilitada a la receta que el paciente solicita dispensar y
+la integración de los repositorios que correspondan. La dispensa y su
+registro siguen a cargo de cada farmacia.
+[Consigna vigente, PR-001, p. 2](consigna.md) ·
+[Marco regulatorio](latex/secciones/arquitectura.tex) ·
+[Resolución 5744/2024, arts. 1 a 4](https://www.argentina.gob.ar/normativa/nacional/406757/texto).
 
 La [propuesta de registro y validación](decisiones/propuesta/registro-y-validacion-de-recetas.md)
 aplica ese alcance y contempla auditar la validación. El comportamiento del
@@ -118,8 +129,12 @@ audio si el enlace degradado todavía lo permite.
 por sentido. Full HD se habilita cuando la red, el cliente y los nodos
 tienen margen. El contenido de la llamada se cifra de extremo a extremo.
 Ante pérdida total de conectividad IP, la consulta se pausa y queda
-disponible para reconexión dentro de su plazo. Quedan por ajustar los
-presupuestos de red y los umbrales de «cero fluctuación».
+disponible para reconexión dentro de su plazo. «Cero fluctuación» se
+traduce en los objetivos verificables de latencia boca a oído, jitter RTP
+y congelamientos del perfil nominal. El cifrado
+de extremo a extremo protege el contenido frente a intermediarios de red
+y medios; los dispositivos deben conservar su integridad. Los perfiles
+de cliente y red se verifican con los ensayos del informe.
 [Consigna vigente, PR-001, p. 2](consigna.md) ·
 [Atributos de calidad, subsección Rendimiento](latex/secciones/atributos-de-calidad.tex).
 

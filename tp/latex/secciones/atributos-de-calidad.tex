@@ -1,283 +1,273 @@
 \section{Atributos de calidad}
 \label{sec:atributos}
 
-El orden refleja el impacto de cada atributo sobre la atención. Primero se
-protegen los datos y se asegura el acceso a la consulta. Una vez iniciada,
-la comunicación debe ser fluida incluso mientras se realizan tareas
-clínicas. Si se pierde la conexión, la consulta se pausa hasta que pueda
-retomarse con cifrado. Si falta la segunda copia de una escritura clínica,
-la aplicación la muestra como pendiente hasta que pueda confirmarla. Así
-se preservan la confidencialidad y la integridad de la información durante
-una falla.
+El orden refleja el impacto sobre la atención. Primero se protegen
+los datos y el acceso a la consulta. Una vez iniciada, la
+conversación debe ser fluida mientras el médico registra observaciones
+o revisa estudios. Los escenarios siguen la priorización y evaluación
+iterativa descritas en EXT-001
+\cite[unidad~1, «Calidad», y unidad~2, «Attribute Driven Design»]{EXT-001}.
 
-Cada escenario explicita las condiciones, el estímulo, el componente
-afectado y una respuesta observable.
-El pico de diseño acordado es de 200 consultas activas, con video nominal
-de 720p a 30 cuadros por segundo en cada sentido. Los umbrales que se
-indican como propuestos son objetivos de diseño. Se usa \(p_{95}\) para
-indicar el percentil 95.
+El pico de diseño es de 200 consultas activas. Para los ensayos de
+medios, el perfil nominal propuesto usa clientes compatibles, al
+menos 2,5~Mbps utilizables por sentido, hasta 40~ms de RTT por
+tramo cliente--SFU y video de 720p a 30 cuadros por segundo. El
+perfil degradado se ensaya por separado
+(sección~\ref{sec:pc-video}). Los umbrales son objetivos a verificar
+en una implementación. \(p_{95}\) indica el percentil 95.
 
-\newcommand{\escenariocalidad}[3]{%
+\newcommand{\escenariocalidad}[6]{%
+  \noindent\begin{minipage}{\linewidth}
   \noindent
-  \begin{tabularx}{\linewidth}{@{}
-    >{\raggedright\arraybackslash\bfseries}p{0.16\linewidth}
-    @{\hspace{1em}}>{\raggedright\arraybackslash}X@{}}
-    Escenario & #1 \\
-    \addlinespace[4pt]
-    Respuesta & #2 \\
-    \addlinespace[4pt]
-    Medida & #3 \\
-  \end{tabularx}\par
+  \textbf{Fuente.} #1\quad \textbf{Estímulo.}~#2\par
+  \noindent
+  \textbf{Entorno.} #3\quad \textbf{Artefacto.}~#4\par
+  \noindent
+  \textbf{Respuesta.} #5\par
+  \noindent
+  \textbf{Medida.} #6\par
+  \end{minipage}\par\medskip
 }
 
 \subsection{Seguridad}
 \label{sec:qa-seguridad}
 
-La exposición de información clínica tiene consecuencias que no se
-revierten al restaurar el servicio. Por eso la protección de los datos
-condiciona tanto la admisión como la recuperación de una consulta.
+La exposición de información clínica tiene consecuencias que
+persisten después de restaurar el servicio.
 
 \escenariocalidad
-  {Durante una consulta, un tercero observa el tráfico en la red, el
-   relay TURN o el servidor de medios. En una solicitud independiente,
-   un profesional ajeno a la consulta intenta abrir el historial del
-   paciente. En farmacia se solicita verificar una receta cuyo PDF
-   registrado se alteró después de firmarse.}
-  {Los dispositivos autorizados descifran el audio y el video. La API
-   clínica comprueba la identidad, la asignación y el estado de la
-   consulta antes de entregar datos. El portal rechaza la validación
-   del PDF alterado.}
-  {Cero cuadros de audio o video legibles para el observador, tanto
-   con video como en modo solo audio. Cero lecturas autorizadas al
-   profesional ajeno a la consulta y cero PDF alterados aceptados.}
+  {Un intermediario de red o un operador con acceso al SFU o a TURN.}
+  {Captura paquetes e inspecciona los procesos de reenvío.}
+  {Consulta establecida, primero con video y luego en solo audio.}
+  {Transporte WebRTC, SFU, TURN y dispositivos.}
+  {Los dispositivos autorizados descifran los medios.}
+  {Cero cuadros de audio o video legibles en las capturas o los
+   volcados del intermediario en ambos modos.}
 
-\textbf{Diseño.} SFrame sobre el transporte de WebRTC, claves acordadas
-entre los dispositivos, autorización local ligada a la consulta y
-verificación de la firma digital (secciones~\ref{sec:arq-trafico},
-\ref{sec:arq-identidad} y~\ref{sec:pc-validacion}).
+\escenariocalidad
+  {Un profesional autenticado ajeno a la consulta.}
+  {Pide el historial o un estudio del paciente.}
+  {Consulta activa y credencial vigente para otro paciente.}
+  {API clínica y frente de estudios.}
+  {La plataforma rechaza el acceso y registra el intento.}
+  {Cero lecturas autorizadas en la prueba de acceso cruzado.}
+
+\textbf{Diseño.} SFrame sobre WebRTC, claves acordadas entre
+dispositivos y autorización ligada a la consulta
+(secciones~\ref{sec:arq-trafico}, \ref{sec:arq-identidad}
+y~\ref{sec:arq-amenazas}).
 
 \subsection{Disponibilidad}
 \label{sec:qa-disponibilidad}
 
-El acceso oportuno a la consulta precede al resto de las funciones
-clínicas. La medida se centra en el ingreso efectivo del paciente y
-el médico a la sala.
+La medida de admisión se centra en el ingreso efectivo de los dos
+participantes. La cola y las fallas previas a la reserva tienen
+métricas separadas.
 
 \escenariocalidad
-  {Con ambos clientes disponibles y una red dentro del perfil cubierto,
-   un médico toma un pedido y el núcleo acepta la reserva.}
-  {La señalización y el servidor de medios asignado permiten que ambos
-   participantes intercambien medios cifrados.}
-  {Objetivo propuesto de al menos 99,95\,\% mensual de las reservas
-   elegibles con intercambio cifrado en ambos sentidos dentro de los
-   30~s desde la reserva. Cada reserva se cuenta una vez. La espera
-   hasta que un médico toma el pedido, las fallas previas a la reserva
-   y los cortes durante la llamada se miden por separado.}
+  {El médico asignado.}
+  {Toma un pedido y el núcleo confirma la reserva.}
+  {Ambos clientes son compatibles, están disponibles y tienen una
+   ruta utilizable hacia la plataforma.}
+  {Admisión, señalización y SFU asignado.}
+  {Ambos participantes ingresan e intercambian medios cifrados.}
+  {Al menos 99,95\,\% mensual de las reservas elegibles intercambia
+   medios en ambos sentidos dentro de 30~s desde la confirmación.
+   Se cuenta cada reserva una vez, incluidos los intentos fallidos
+   dentro del perfil.}
 
-\textbf{Diseño.} La admisión conserva una asignación única. El sistema
-reserva capacidad de medios antes de establecer la llamada
-(secciones~\ref{sec:pc-admision} y~\ref{sec:arq-medios}).
+\textbf{Diseño.} Asignación única y reserva de capacidad antes de
+establecer la llamada (secciones~\ref{sec:pc-admision}
+y~\ref{sec:arq-medios}).
 
 \subsection{Rendimiento}
 \label{sec:qa-rendimiento}
 
-Durante la consulta, las demoras y los congelamientos dificultan la
-conversación. En farmacia, una demora en validar la receta retrasa la
-entrega del medicamento.
+La demora y los congelamientos dificultan conversar. En farmacia,
+una validación lenta retrasa la entrega del medicamento.
 
 \escenariocalidad
-  {Con 200 consultas activas y red nominal, el médico abre una serie
-   precargada de un estudio o registra una observación mientras
-   conversa. En el mostrador, un farmacéutico ya autenticado escanea
-   una receta con el PDF y la evidencia disponibles.}
-  {El audio y el video siguen por su canal mientras se atiende la
-   operación clínica. El portal verifica localmente la firma y
-   consulta el estado de la receta.}
-  {Objetivos propuestos en red nominal: latencia boca a oído
-   \(p_{95}\leq150\)~ms por sentido, variación del retardo de recepción
-   inferior a 30~ms y cero congelamientos superiores a 500~ms por
-   consulta. La primera imagen útil de una serie precargada tiene un
-   objetivo de \(p_{95}\leq2\)~s. Para la farmacia se propone
-   \(p_{95}<2\)~s desde el escaneo hasta el resultado en pantalla.}
+  {El médico en consulta.}
+  {Abre una serie precargada mientras conversa.}
+  {200 consultas activas con red nominal.}
+  {Cliente de medios, SFU y visor.}
+  {La serie aparece en el visor y la conversación sigue.}
+  {Boca a oído \(p_{95}\leq150\)~ms por sentido. El jitter RTP de
+   recepción permanece por debajo de 30~ms en ambos clientes y
+   se observan cero congelamientos superiores a 500~ms por consulta.
+   Primera imagen útil con \(p_{95}\leq2\)~s desde la apertura.}
 
-\textbf{Diseño.} Los medios y las operaciones clínicas usan conexiones
-independientes. El cliente adapta cada sentido de video y prioriza el
-audio. La verificación en farmacia emplea evidencia disponible en la
-plataforma (secciones~\ref{sec:pc-video}, \ref{sec:pc-estudios}
-y~\ref{sec:pc-validacion}).
+\escenariocalidad
+  {Personal de farmacia ya autenticado.}
+  {Escanea una receta.}
+  {Un sitio activo, 120 validaciones por minuto como carga de
+   ensayo y evidencia de firma disponible en la plataforma.}
+  {Portal, réplica clínica y rol de validación.}
+  {Verifica la firma y muestra el estado verificable de la receta.}
+  {\(p_{95}<2\)~s desde el escaneo hasta el resultado en pantalla.
+   Ante un PDF alterado, cero validaciones que lo acepten.}
+
+\textbf{Diseño.} Conexiones independientes para medios y operaciones
+clínicas, presupuesto de descarga en el visor y validación con
+evidencia local (secciones~\ref{sec:pc-video},
+\ref{sec:pc-estudios} y~\ref{sec:pc-validacion}).
 
 \subsection{Tolerancia a fallas}
 \label{sec:qa-tolerancia}
 
-Una consulta ya iniciada debe poder retomar la atención con el mismo
-médico cuando falla un sitio. El paciente conserva el vínculo con esa
-consulta durante el período de reconexión.
+Recuperar la misma consulta preserva al médico asignado y el
+contexto asistencial.
 
 \escenariocalidad
-  {Cae AMBA o Córdoba durante un pico de hasta 200 consultas activas.
-   Los dispositivos y las rutas hacia el sitio sobreviviente siguen
-   operativos.}
-  {El otro sitio sostiene las llamadas sanas y recibe las salas
-   interrumpidas con su capacidad de reserva. Si un participante
-   pierde toda conectividad IP, la aplicación pausa la consulta hasta
-   que pueda reconectarse dentro del plazo.}
-  {Para las llamadas afectadas por la caída de sitio se proponen
-   \(p_{95}\leq10\)~s y un máximo de 30~s sin medios. El diseño mantiene
-   la antigüedad del pedido en cola durante 2~min y la asignación de
-   una consulta confirmada durante 5~min desde el corte.}
+  {Una falla de infraestructura de AMBA o Córdoba.}
+  {Deja inaccesible un núcleo.}
+  {Hasta 200 consultas activas, con rutas utilizables hacia el
+   sobreviviente y quórum de medios disponible.}
+  {Control de salas, SFU de reserva y clientes afectados.}
+  {El sitio sobreviviente sostiene sus salas y recupera las
+   afectadas con la misma asignación y cifrado.}
+  {\(p_{95}\leq10\)~s y máximo de 30~s desde el último intercambio
+   hasta restablecer medios en ambos sentidos. Toda sala elegible
+   que no se recupera incumple el máximo. Cero salas sanas cortadas
+   por la reasignación.}
 
-\textbf{Diseño.} Reserva propia en ambos núcleos y recuperación de la
-sala con la misma asignación. Al reconectar, los dispositivos conservan
-las claves si siguen autorizados y mantienen su estado de cifrado
-(secciones~\ref{sec:pc-control-salas}, \ref{sec:pc-admision}
-y~\ref{sec:arq-trafico}).
+\textbf{Diseño.} Capacidad de reserva en ambos núcleos. Si el paciente
+pierde toda conectividad IP, conserva su antigüedad en cola hasta
+2~min o la asignación de su consulta confirmada hasta 5~min
+(secciones~\ref{sec:pc-control-salas} y~\ref{sec:pc-admision}).
 
 \subsection{Confiabilidad}
 \label{sec:qa-confiabilidad}
 
-Las observaciones que un médico dio por guardadas orientan la atención
-posterior. Una observación perdida o duplicada altera el historial
-disponible para esa atención.
+Una observación confirmada orienta la atención posterior. Su pérdida
+o duplicación altera el historial.
 
 \escenariocalidad
-  {Un médico guarda una observación. Se pierde un sitio antes o
-   después de la confirmación, o el cliente pierde la respuesta y
-   reintenta con el mismo identificador.}
-  {La escritura se confirma cuando queda guardada en ambos sitios.
-   Hasta entonces figura como pendiente. El reintento recupera el
-   resultado existente o completa la misma operación una sola vez.}
-  {Cada observación confirmada se recupera completa, asociada al
-   paciente y a la consulta correctos. Cero observaciones confirmadas
-   perdidas ante la caída de un sitio y cero duplicados por reintento.}
+  {El médico y una falla de sitio o del enlace del cliente.}
+  {El médico guarda una observación. Se pierde el sitio antes o
+   después de confirmar, o se pierde el acuse y el cliente reintenta.}
+  {Consulta activa, con el mismo identificador de operación en los reintentos.}
+  {Bandeja de salida y persistencia clínica.}
+  {La API confirma con copia durable en ambos sitios. El cliente
+   conserva como pendiente la operación que aún no puede confirmar.
+   El reintento recupera el resultado o completa la operación.}
+  {Cero observaciones confirmadas perdidas, asociadas a otro
+   paciente o duplicadas. Cada guardado pendiente queda identificado
+   como tal mientras no se pueda confirmar.}
 
-\textbf{Diseño.} PostgreSQL confirma con copia remota durable. La
-deduplicación y el evento de auditoría forman parte de la operación
-clínica (secciones~\ref{sec:arq-hc} y~\ref{sec:pc-escrituras}).
+\textbf{Diseño.} Copia remota durable en PostgreSQL, clave de
+idempotencia y auditoría en la misma operación
+(secciones~\ref{sec:arq-hc} y~\ref{sec:pc-escrituras}).
 
 \subsection{Auditabilidad}
 \label{sec:qa-auditabilidad}
 
-Ante un reclamo o un acceso indebido, el equipo necesita reconstruir
-qué ocurrió con los datos clínicos y las recetas. Esta evidencia
-también debe conservarse durante la operación degradada.
+Ante un reclamo, el prestador necesita reconstruir qué ocurrió
+con los datos clínicos y las recetas.
 
 \escenariocalidad
-  {Un auditor revisa lecturas y escrituras clínicas, emisiones de
-   recetas y validaciones en farmacia. Algunas lecturas y validaciones
-   ocurrieron durante una falla de escritura de la base clínica.}
-  {Se puede identificar el actor, la acción, el recurso, la fecha y
-   el resultado. En modo normal, el registro se confirma con la
-   operación. En modo de solo lectura, JetStream confirma el evento
-   de las lecturas y validaciones habilitadas antes de responder.}
-  {El 100\,\% de las operaciones protegidas confirmadas del escenario
-   cuenta con un evento durable y reconstruible. Una modificación en
-   un lote ya sellado es detectable al verificar su raíz firmada.}
+  {Un auditor habilitado.}
+  {Reconstruye el acceso, el guardado y la emisión o validación de una receta.}
+  {Operación normal y pérdida de la capacidad de escritura clínica.}
+  {Auditoría clínica, JetStream y almacén de sellos.}
+  {El registro conserva el actor, la acción, el recurso, el momento
+   y el resultado. En solo lectura, JetStream confirma el evento
+   antes de responder las lecturas y validaciones habilitadas.}
+  {El 100\,\% de las operaciones protegidas confirmadas del ensayo
+   se puede reconstruir. La alteración de un lote sellado se detecta
+   al verificar su raíz firmada.}
 
-\textbf{Diseño.} Auditoría transaccional, sellado Merkle por lotes y
-raíz firmada en almacenamiento inmutable. En modo degradado se
-exige el acuse del quórum local de JetStream
-(secciones~\ref{sec:arq-identidad} y~\ref{sec:pc-validacion}).
+\textbf{Diseño.} Auditoría transaccional, acuse del quórum local en
+modo degradado, sellado Merkle y raíz firmada en almacenamiento
+inmutable (secciones~\ref{sec:arq-identidad}
+y~\ref{sec:pc-validacion}).
 
 \subsection{Escalabilidad}
 \label{sec:qa-escalabilidad}
 
-El servicio nacional debe absorber picos de demanda y poder crecer a
-medida que incorpora usuarios. La admisión debe preservar la capacidad
-de las llamadas ya activas mientras se agrega capacidad.
+La demanda adicional debe absorberse sin consumir la reserva que
+protege a las consultas en curso.
 
 \escenariocalidad
-  {Aumentan las solicitudes de atención durante un pico epidémico y
-   el orquestador detecta que el plano de medios se acerca a su
-   capacidad disponible.}
-  {Se agrega capacidad nacional de medios cuando está disponible y
-   lista para recibir salas. Mientras se prepara, los nuevos pedidos
-   esperan si se agotó el margen de admisión. Se conserva la reserva
-   propia para la caída de un sitio.}
-  {La carga de referencia es de 200 consultas activas. Se compara la
-   simultaneidad que cumple los objetivos de rendimiento antes y
-   después de agregar capacidad. Cero llamadas en curso interrumpidas
-   por admitir nuevos pedidos.}
+  {Pacientes que solicitan nuevas consultas.}
+  {La demanda sostenida agota el margen de admisión.}
+  {Pico de referencia de 200 consultas, con un nodo nacional
+   adicional disponible para su puesta en servicio.}
+  {Admisión, orquestador y SFU adicionales.}
+  {Se conservan las salas y las reservas. Los nuevos pedidos
+   esperan hasta que exista capacidad verificada.}
+  {El nodo aumenta el número de consultas que cumplen el
+   objetivo nominal de rendimiento sin consumir las 200 plazas de
+   recuperación ni cortar ninguna sala admitida. Como supuesto,
+   la VM de desborde queda apta en hasta 5~min desde solicitarla.
+   Si el pedido sigue sin confirmarse por falta de capacidad,
+   se cierra a los 15~min desde su ingreso con el motivo visible.}
 
-\textbf{Diseño.} Capacidad base en los dos núcleos, nodos de borde
-según demanda y desborde opcional en IaaS nacional
-(secciones~\ref{sec:arq-infra} y~\ref{sec:vista-fisica}).
+\textbf{Diseño.} Capacidad propia, bordes según demanda y desborde
+opcional sobre IaaS nacional (secciones~\ref{sec:arq-infra}
+y~\ref{sec:vista-fisica}).
 
 \subsection{Interoperabilidad}
 \label{sec:qa-interoperabilidad}
 
-El intercambio con la Red Nacional de Salud Digital aporta antecedentes
-y facilita la continuidad con otros prestadores. La historia clínica
-propia mantiene disponible lo producido por la plataforma.
+El intercambio aporta antecedentes a la atención. La historia
+propia conserva lo producido durante una caída externa.
 
 \escenariocalidad
-  {El bus de la Red Nacional pide a la plataforma el resumen de un
-   paciente atendido. Antes, al confirmarse la consulta, la plataforma
-   tuvo que federar al paciente y el bus pudo demorar o perder la
-   respuesta.}
-  {La federación se guarda en el outbox y se reintenta; es idempotente.
-   El conector valida el token del bus y genera el IPS con lo registrado
-   por el médico y autorizado para el intercambio.}
-  {Un solo vínculo del paciente en el federador. Un pedido con token
-   inválido se rechaza sin acceder a los datos. La caída del bus no
-   afecta la consulta, que continúa con la historia clínica propia.}
+  {El bus de la Red Nacional de Salud Digital.}
+  {Pierde el acuse de federación y luego solicita el resumen del paciente.}
+  {Consulta confirmada, con autorización vigente para el intercambio
+   y recuperación posterior del bus.}
+  {Conector FHIR, outbox y federador.}
+  {La federación se reintenta con el mismo identificador. El conector
+   comprueba la credencial del bus y devuelve el IPS autorizado.}
+  {Un solo vínculo en el federador. El IPS cumple el perfil convenido
+   e incluye solo lo autorizado. Cero lecturas con token inválido y
+   cero consultas cortadas por la indisponibilidad del bus.}
 
-\textbf{Diseño.} Repositorio clínico propio, federación pendiente en el
-outbox y conector FHIR aislado, que expone un servidor de dominio con
-autenticación del bus. La firma de recetas por un tercero usa un PDF con
-evidencia verificable por el portal (secciones~\ref{sec:arq-hc}
-y~\ref{sec:arq-custodia}).
+\textbf{Diseño.} Historia clínica propia, outbox y conector FHIR aislado
+(sección~\ref{sec:arq-hc}). El intercambio de recetas tiene una
+integración de producción propia (sección~\ref{sec:arq-marco-regulatorio}).
 
 \subsection{Usabilidad}
 \label{sec:qa-usabilidad}
 
-Durante la atención, el médico debe poder alternar entre el historial,
-los estudios y las observaciones con la conversación en curso. El
-paciente necesita entender qué ocurre cuando una consulta se pausa.
+El médico necesita reconocer qué guardó. El paciente necesita
+entender qué ocurre cuando se interrumpe la llamada.
 
 \escenariocalidad
-  {Durante la videollamada, el médico abre un estudio y guarda una
-   observación. Si se corta la conexión, el paciente vuelve a entrar
-   mientras la asignación sigue vigente.}
-  {La aplicación mantiene a la vista los controles de la llamada y
-   distingue una observación pendiente de una confirmada. Al
-   reconectar, recupera la consulta asignada y muestra su estado.}
-  {Se observa si el médico encuentra el estudio, completa la
-   observación y reconoce su estado, y si el paciente retoma la
-   misma consulta. Se registran los tiempos de cada tarea y los
-   errores o reintentos necesarios.}
+  {Un médico y un paciente de los perfiles objetivo.}
+  {El médico abre un estudio y guarda una observación. El paciente
+   se desconecta y vuelve mientras la consulta sigue asignada.}
+  {Ensayo de uso representativo, con una observación pendiente y
+   otra confirmada, y un corte dentro del plazo de 5~min.}
+  {Visor, bandeja de salida y pantalla de reconexión.}
+  {La aplicación conserva visibles los controles de llamada, distingue
+   el estado de cada observación y recupera la consulta asignada.}
+  {Se propone que al menos el 90\,\% de cada perfil complete sus
+   tareas sin ayuda en el primer intento, con cero observaciones
+   pendientes interpretadas como guardadas. La muestra y el guion
+   se validan con el prestador antes del ensayo.}
 
-\textbf{Diseño.} Visor y bandeja de salida integrados a la atención,
-con estado visible y retención de la asignación
-(secciones~\ref{sec:pc-estudios}, \ref{sec:pc-escrituras}
-y~\ref{sec:pc-admision}).
+\textbf{Diseño.} Visor y bandeja integrados, estado visible y
+retención de la asignación (secciones~\ref{sec:pc-estudios},
+\ref{sec:pc-escrituras} y~\ref{sec:pc-admision}).
 
 \subsection{Mantenibilidad}
 \label{sec:qa-mantenibilidad}
 
-La plataforma necesita correcciones y actualizaciones con consultas
-activas. Poder revertir un cambio reduce el impacto de una versión
-defectuosa sobre la atención.
+Revertir una versión defectuosa limita el impacto en la atención.
 
 \escenariocalidad
-  {El equipo de operación despliega una corrección en el núcleo
-   clínico con 200 consultas en curso. Durante el cambio detecta un
-   defecto que requiere volver a la versión anterior.}
-  {Se cambia el tráfico de forma gradual entre versiones. La
-   compatibilidad de los datos permite recuperar la versión
-   anterior y los medios siguen por su propio canal.}
-  {Objetivos propuestos: cero llamadas interrumpidas y cero respuestas
-   \texttt{5xx} atribuibles al cambio de versión. Se mide la vuelta atrás
-   del núcleo con un objetivo de hasta 5~min.}
+  {El equipo de operación.}
+  {Despliega una corrección y ordena volver a la versión anterior.}
+  {200 consultas en curso y un defecto detectado durante el cambio.}
+  {Versiones del núcleo, datos y enrutamiento de tráfico.}
+  {La versión anterior retoma el tráfico con datos compatibles y
+   los medios siguen por su propio canal.}
+  {Cero llamadas interrumpidas y cero respuestas \texttt{5xx}
+   atribuibles al cambio. Retorno en hasta 5~min desde la orden.}
 
-\textbf{Diseño.} Despliegue azul-verde del núcleo, migraciones
-compatibles entre versiones y separación del plano de medios
-(secciones~\ref{sec:arq-infra} y~\ref{sec:pc-despliegue}).
-
-\subsection*{Alcance de los objetivos}
-
-Los tiempos de ingreso y recuperación se aplican cuando el paciente y
-el médico usan dispositivos compatibles y tienen una conexión utilizable
-hacia la plataforma. La espera hasta que un médico toma el pedido y los
-cortes de conexión de los participantes se registran por separado. En
-farmacia, el tiempo de validación se cuenta desde el escaneo, con el
-personal ya autenticado y la evidencia de firma disponible.
+\textbf{Diseño.} Despliegue azul-verde, migraciones compatibles y
+separación de medios (secciones~\ref{sec:arq-infra}
+y~\ref{sec:pc-despliegue}).

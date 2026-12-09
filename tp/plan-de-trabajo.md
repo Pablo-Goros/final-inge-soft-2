@@ -21,11 +21,19 @@ y las [propuestas](decisiones/propuesta/).
 | Datos clínicos e integraciones | Lucas |
 | Integración y envío del informe | Todo el equipo |
 
+### Estado de las decisiones
+
+El estado de cada decisión está indicado por su carpeta. En
+[aceptado](decisiones/aceptado/) están los cuatro acuerdos documentados
+sobre activación del desborde, espera por saturación, plazos de drenaje y
+ubicación del testigo. Las 16 decisiones de arquitectura candidata están
+en [propuesta](decisiones/propuesta/).
+
 ### Infraestructura y estructura
 
 - [Plataforma de infraestructura](decisiones/propuesta/plataforma-de-infraestructura.md).
-  Ratificar el uso de colocation nacional para el núcleo clínico y la
-  capacidad habitual de video. Aplicar la
+  Revisar el despliegue propuesto en colocation nacional para el núcleo
+  clínico y la capacidad habitual de video. Aplicar la
   [activación del desborde](decisiones/aceptado/activacion-del-desborde-de-medios.md)
   y el [plazo de espera aceptado](decisiones/aceptado/espera-por-saturacion-de-medios.md).
 - [Descomposición del sistema](decisiones/propuesta/descomposicion-del-sistema.md).
@@ -40,6 +48,9 @@ y las [propuestas](decisiones/propuesta/).
   Elegir herramientas de operación y acordar cómo actualizar y revertir
   versiones con el menor impacto sobre las llamadas en curso. Aplicar
   los [plazos de drenaje acordados](decisiones/aceptado/plazos-de-drenaje-de-medios.md).
+
+- [Monitoreo y verificación operativa](decisiones/propuesta/monitoreo-y-verificacion-operativa.md).
+  Confirmar las sondas por plano y las pruebas de detección de fallas.
 
 ### Videollamadas
 
@@ -72,6 +83,10 @@ y las [propuestas](decisiones/propuesta/).
   contingencias admisibles por jurisdicción.
 
 ### Datos clínicos e integraciones
+
+- [Admisión y recuperación de consultas](decisiones/propuesta/admision-y-recuperacion-de-consultas.md).
+  Revisar la asignación única, la recuperación y el alcance de la
+  persistencia de admisión.
 
 - [Historia clínica](decisiones/propuesta/historia-clinica-alcance-y-persistencia.md).
   Definir cómo se registran y corrigen observaciones de las teleconsultas

@@ -6,8 +6,11 @@ bajo demanda en Argentina. Durante la videollamada, el profesional puede
 revisar estudios de alta resolución, consultar la historia de las
 teleconsultas, registrar observaciones y emitir recetas con firma
 digital. El personal autorizado de las farmacias adheridas verifica en
-un portal la firma y la vigencia de la receta. La dispensa y su registro
-quedan a cargo de la farmacia \cite[p.~2]{PR-001}.
+un portal la firma y la vigencia de la receta \cite[p.~2]{PR-001}. La
+farmacia realiza y registra la dispensa. Para operar en producción,
+el repositorio deberá permitir el acceso a toda farmacia habilitada
+ante un pedido de dispensa del paciente
+(sección~\ref{sec:arq-marco-regulatorio}).
 
 El desafío es sostener la conversación mientras se realizan operaciones
 con exigencias distintas. Una degradación del enlace del paciente
@@ -20,6 +23,33 @@ simultáneas y dimensiona la cola de espera por separado
 (secciones~\ref{sec:sup-carga} y~\ref{sec:vf-video}). Los datos clínicos
 persisten en Argentina. Si se contrata nube pública para ampliar la
 capacidad de medios, su uso se limita a IaaS \cite[p.~1]{PR-001}.
+
+El servicio cubre teleconsultas bajo demanda. Ante una posible
+emergencia, la pantalla de ingreso y la de interrupción indican cómo
+contactar al servicio local de emergencias sin esperar en la cola.
+Los contactos se cargan antes de la llamada para que el cliente los
+pueda mostrar aunque se interrumpa la conexión.
+Durante una consulta, el médico puede indicar la derivación y dejar
+constancia en la historia clínica. La clasificación de urgencia y la
+indicación clínica quedan a cargo del profesional. El diseño abarca la
+orientación y la derivación, con el despacho y la atención de emergencias
+a cargo de los servicios locales. Antes de operar deben validarse el
+protocolo y los contactos por jurisdicción
+\cite[apartado «Buenas prácticas en relación al proceso de atención por teleconsulta»]{res581-2022-anexo}.
+
+«Cero fluctuación» se traduce en límites de variación de retardo,
+congelamientos y latencia en la red nominal. Con un enlace degradado
+se prioriza conservar el audio cifrado. Si se pierde la conectividad
+IP, la atención se pausa y puede retomarse dentro de su plazo.
+«Protección absoluta» se traduce en confidencialidad e integridad del
+contenido frente a intermediarios de red, TURN y SFU, y en autorización
+por consulta para el acceso a datos clínicos. Un dispositivo
+comprometido puede exponer lo que reproduce y la red sigue observando
+metadatos de transporte. La continuidad se verifica ante fallas de
+componentes y la pérdida de un sitio, con rutas utilizables
+\cite[p.~2]{PR-001}
+(secciones~\ref{sec:atributos}, \ref{sec:arq-amenazas}
+y~\ref{sec:vf-sitios}).
 
 El informe parte de las funciones y de los atributos de calidad que
 orientan el diseño. Los diagramas C4 ubican a los usuarios, las

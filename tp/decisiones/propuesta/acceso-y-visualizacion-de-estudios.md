@@ -184,8 +184,10 @@ evolución. Los veredictos del debate que siguen valiendo, y los ajustes:
 10. **Dispositivo del médico:** caché solo en memoria y borrada al cierre
     (R); `no-store`, `no-referrer`, CSP estricta y tasa por token (S).
 11. **Retención:** todo lo que el paciente aportó y no fue rechazado se
-    guarda **10 años** como parte de la HC (Ley 26.529, art. 18), con
-    *Object Lock* en modo *compliance*. Reemplaza al borrado a los 90 días
+    guarda como parte de la HC por **al menos 10 años desde la última
+    actuación registrada** (Ley 26.529, art. 18). Se aplica *Object Lock*
+    en modo *compliance* con un plazo inicial de 10 años y se controla
+    la elegibilidad por historia antes de purgar. Reemplaza al borrado a los 90 días
     de lo nunca abierto: se guarda lo que llegó a una consulta y el médico
     pudo revisar.
     Lo del bus no se copia: caché efímera, como en la HC.
@@ -363,33 +365,3 @@ con el cambio de DNS del frente.
 | Caché en memoria del visor después del cierre | vacía en el 100 % de los casos | elección |
 | Lectura tras la caída de un sitio | ≤ 60 s | [despliegue](despliegue-geografico-y-continuidad.md) |
 | SHA-256 servido frente al registrado en la HC | coincide en el 100 % de los casos | elección |
-
-## Votación del equipo
-
-Cada integrante indica qué alternativa prefiere (por su letra o nombre en la
-sección Alternativas, o "la recomendada por el debate") y la justifica en
-pocas líneas.
-
-### Lucas
-
-**Voto:**
-
-**Justificación:**
-
-### Mateo
-
-**Voto:**
-
-**Justificación:**
-
-### Manu
-
-**Voto:**
-
-**Justificación:**
-
-### Pablo
-
-**Voto:**
-
-**Justificación:**

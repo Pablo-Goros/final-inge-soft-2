@@ -275,33 +275,3 @@ y datos sintéticos (EXT-001, «Attribute Driven Design» · PR-001, p. 1).
 | Escaneo de imágenes en busca de secretos | 0 hallazgos | [plataforma](plataforma-de-infraestructura.md) |
 | Deriva de configuración (`ansible --check`, `tofu plan`) | 0 diferencias en producción | supuesto |
 | Plan de OpenTofu con un recurso IaaS fuera de la lista blanca | rechazado (100 %) | PR-001, p. 1 |
-
-## Votación del equipo
-
-Cada integrante indica qué alternativa prefiere (por su letra o nombre en la
-sección Alternativas, o "la recomendada por el debate") y la justifica en
-pocas líneas.
-
-### Lucas
-
-**Voto:**
-
-**Justificación:**
-
-### Mateo
-
-**Voto:**
-
-**Justificación:**
-
-### Manu
-
-**Voto:**
-
-**Justificación:**
-
-### Pablo
-
-**Voto:**
-
-**Justificación:**

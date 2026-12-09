@@ -35,7 +35,7 @@ la señalización y el orquestador de salas, y cualquiera puede fallar o
 perder una respuesta a mitad del proceso. Por último, el paciente rural
 pierde la conexión con frecuencia, y un corte breve no debe costarle el
 lugar en la cola ni la consulta ya iniciada. La consigna pide además
-operación continua ante fallas \cite{PR-001}, también cuando cae un sitio.
+operación continua ante fallas \cite[p.~2]{PR-001}, también cuando cae un sitio.
 
 \paragraph{Solución.}
 El pedido y la consulta se guardan en dos tablas de la base clínica
@@ -252,9 +252,9 @@ Se saturan los medios durante 16~minutos & Los pedidos con 15~minutos se cierran
 \paragraph{Problema.}
 La consigna pide cero fluctuación en el video, protección absoluta del
 tráfico y operación continua ante fallas en zonas remotas
-\cite{PR-001}. El escenario de rendimiento lo traduce en objetivos para
+\cite[p.~2]{PR-001}. El escenario de rendimiento lo traduce en objetivos para
 la red nominal: latencia boca a oído \(p_{95}\leq150\)~ms por sentido,
-variación del retardo menor que 30~ms y ningún congelamiento de más de
+jitter RTP de recepción menor que 30~ms y ningún congelamiento de más de
 500~ms por consulta (sección~\ref{sec:qa-rendimiento}). La recomendación
 ITU-T G.114 considera aceptable para la mayoría de las aplicaciones una
 demora de hasta 150~ms en un sentido. Entre 150 y 400~ms la demora se
@@ -412,10 +412,10 @@ Cae un host SFU o un núcleo & Un corte de pocos segundos & Conmutación a la re
 \paragraph{Justificación.}
 El SFU con cifrado por cuadro se prefirió a P2P con relay porque mide
 cada tramo, recupera pérdidas cerca del paciente y permite asignar un
-destino verificable (sección~\ref{sec:arq-medios-topologia}). Adaptar en
-el emisor evita gastar la subida del paciente en capas de simulcast que,
-con un solo receptor, nadie elige. La escalera fija qué se pierde
-primero: la resolución, después los cuadros por segundo y al final la
+destino verificable (sección~\ref{sec:arq-medios-topologia}). Cada
+emisor transmite una sola codificación VP8 y la adapta a su subida
+y a la bajada de su único receptor. El SFU reenvía esa codificación.
+La escalera fija qué se pierde primero: la resolución, después los cuadros por segundo y al final la
 imagen, mientras RED y los paquetes más largos protegen el audio. Pausar
 la consulta ante la pérdida de IP mantiene la confidencialidad. Un
 respaldo telefónico habría sostenido la voz a costa de exponer el audio
@@ -441,12 +441,12 @@ Prueba & Criterio de aceptación \\
 Prueba & Criterio de aceptación \\
 \midrule
 \endhead
-200 consultas con red nominal & Boca a oído \(p_{95}\leq150\)~ms; variación del retardo menor que 30~ms; ningún congelamiento de más de 500~ms \\
+200 consultas con red nominal & Boca a oído \(p_{95}\leq150\)~ms; jitter RTP de recepción menor que 30~ms; ningún congelamiento de más de 500~ms \\
 Pérdida de 1 a 5\,\%, jitter de 30 a 100~ms y 1~Mbps en el tramo del paciente & El emisor baja de nivel sin cortar el audio; boca a oído \(p_{95}\leq150\)~ms en los niveles 0 a 2 y \(\leq300\)~ms en el nivel 3 \\
 La estimación cae por debajo de 150~kbps & Solo audio en 2~s o menos, sin cortar el audio \\
-Se degrada solo la bajada del paciente & El emisor del médico baja de nivel en 2~s o menos; el video del paciente no cambia; ningún corte de audio \\
+Se degrada por separado la subida o la bajada de cada participante & El emisor del sentido afectado baja de nivel en 2~s o menos; se mantiene el sentido sano y el audio. Medir el bitrate efectivo de cada nivel y comprobar el ascenso tras 10~s estables \\
 40~kbps, 10\,\% de pérdida y 300~ms de RTT & Ningún corte de audio de más de 1~s; menos del 3\,\% de muestras ocultadas; audio de 40~kbps o menos por sentido \\
-Forzar cada transición entre los niveles 0 y 4 & Ningún flujo sin SFrame ni renegociación sin cifrado \\
+Forzar cada transición entre los niveles 0 y 4 & Como máximo una codificación activa por emisor; ningún flujo sin SFrame ni renegociación sin cifrado \\
 Cortar la red del paciente durante 20~s y durante 60~s & Ninguna rotación de claves al reconectar; a los 30~s la consulta pasa a pausa y se retoma con la misma identidad \\
 Cliente que solo puede usar el puerto 443 & La llamada se establece por ICE-TCP o por TURN sobre TLS \\
 Volcado de memoria y captura de tráfico en el SFU y en coturn & Ningún cuadro decodificable \\
@@ -464,7 +464,7 @@ piezas que fallan de manera distinta: los nodos de señalización, las
 réplicas del orquestador, el etcd de medios y los propios SFU, agrupados
 en dos núcleos. Si cae un SFU o un núcleo, hasta 200 salas necesitan un
 destino nuevo a la vez, y la consigna pide operación continua ante
-fallas \cite{PR-001}. El objetivo es restablecer los medios en
+fallas \cite[p.~2]{PR-001}. El objetivo es restablecer los medios en
 \(p_{95}\leq10\)~s, con un máximo de 30~s, ante la caída de un núcleo
 (sección~\ref{sec:qa-tolerancia}). Si el control pierde la autoridad, el
 riesgo es el opuesto: que dos réplicas o dos sitios escriban destinos
@@ -1011,7 +1011,7 @@ ellos, a costa de demorar nuevas emisiones mientras falte la segunda copia.
 \label{sec:pc-estudios}
 \paragraph{Problema.}
 La consigna pide que el médico vea estudios de alta resolución sin
-interrumpir la transmisión \cite{PR-001}, p.~2. El volumen no es el
+interrumpir la transmisión \cite[p.~2]{PR-001}. El volumen no es el
 problema: en el pico hay unos 60 visores abiertos y un egreso cercano a
 0,6~Gbps, que un sitio absorbe solo (tabla~\ref{tab:est-carga}). El
 problema es el enlace del médico y del paciente. Descargar una tomografía
@@ -1184,8 +1184,10 @@ capacidad para recuperar el pico si cae un núcleo. Antes de iniciar el
 drenaje y antes de retirar un nodo, operaciones comprueba que cada núcleo
 pueda sostener 200 consultas a 720p30 con el lote fuera de servicio. Si
 falta margen, se aplaza el retiro. Si se pierde durante el drenaje, se
-suspende el cambio y se reincorpora el nodo si está sano
-\cite[pp.~1--2]{PR-001}.
+suspende el cambio y se reincorpora el nodo si está sano.
+La capacidad y los plazos del procedimiento responden a las
+decisiones de recuperación y drenaje
+(sección~\ref{sec:vf-sitios}).
 
 \paragraph{Actualización de medios.}
 El orquestador excluye al nodo en drenaje de las nuevas asignaciones.

@@ -116,7 +116,9 @@ de producto) y cambió la subida por el QR.
 >   dependencias en el componente más expuesto. Escapa por defecto el
 >   contenido y se sirve como archivos estáticos con una CSP estricta, sin
 >   scripts en línea.
-> - **QR** con la CUIR y el SHA-256 del PDF firmado. Se lee con un **lector
+> - **QR del portal** con la CUIR y el SHA-256 del PDF firmado. Se
+>   genera al finalizar la firma y se entrega junto al PDF. El código
+>   de lectura incorporado al PDF antes de firmar identifica la CUIR. Se lee con un **lector
 >   2D USB**, que casi todas las farmacias ya tienen para los códigos de los
 >   productos, o con la cámara mediante `@zxing/browser` (Apache-2.0;
 >   `BarcodeDetector` no está en Firefox ni en Safari de escritorio).
@@ -157,6 +159,28 @@ S), las reglas como datos, los permisos por funciones (ganó S: con `SELECT`,
 un RCE leería todas las recetas del país), los límites más estrictos de R,
 la vinculación cruzada de CUIL, CUIR y `tipo_firma` (S) y el bloqueo ante
 una firma inválida con hash registrado (S).
+
+### Integración de producción
+
+El portal cubre la validación de la consigna. Para operar en producción
+se prevén los registros aplicables en ReNaPDiS y el acceso a la receta
+solicitada por el paciente desde toda farmacia habilitada. El módulo
+integra el repositorio correspondiente a su cobertura. Si opera un
+repositorio propio, expone una interfaz pública documentada con
+autenticación y autorización, respaldo y recuperación de recetas.
+El registro valida el perfil vigente y la CUIR antes de firmar.
+Usa el outbox para la publicación y, cuando corresponde a su rol,
+para enviar al índice nacional los punteros reglamentarios. Los
+reintentos conservan la identidad de la prescripción y se auditan.
+Se verifica en el entorno oficial y con una farmacia sin convenio
+previo. La farmacia realiza la dispensa y tiene a cargo su libro
+recetario cuando corresponde. La receta archivada y la de expendio
+legalmente restringido requieren al menos tres años de guarda en el
+repositorio. La habilitación activa del profesional para expendio
+legalmente restringido se verifica en REFEPS antes de emitir.
+
+[Resolución 5744/2024, arts. 1 a 4](https://www.argentina.gob.ar/normativa/nacional/406757/texto) ·
+[Resolución 2214/2025, arts. 2 a 7 y anexos I, II y IV](https://www.argentina.gob.ar/normativa/nacional/415349/texto).
 
 ## Justificación
 
@@ -282,33 +306,3 @@ una firma inválida con hash registrado (S).
 | Aviso al paciente | Validaciones que generan el aviso | 100 % | Elección |
 | Equivalencia | Corpus de preproducción validado con DSS y con pyHanko en CI | 0 discrepancias | Regla del debate |
 | Manipulación | Hash registrado con firma inválida, inyectado en una prueba | Alerta en ≤ 5 min | Supuesto |
-
-## Votación del equipo
-
-Cada integrante indica qué alternativa prefiere (por su letra o nombre en la
-sección Alternativas, o "la recomendada por el debate") y la justifica en
-pocas líneas.
-
-### Lucas
-
-**Voto:**
-
-**Justificación:**
-
-### Mateo
-
-**Voto:**
-
-**Justificación:**
-
-### Manu
-
-**Voto:**
-
-**Justificación:**
-
-### Pablo
-
-**Voto:**
-
-**Justificación:**

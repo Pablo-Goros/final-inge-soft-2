@@ -123,7 +123,10 @@ seguridad (S):
 
 ## Justificación
 
-El modo se eligió por plano, según su estado.
+El modo se eligió por plano, según su estado. PR-001, p. 2, pide
+continuidad ante fallas. Los valores de RTO y RPO que siguen son objetivos
+del diseño. Para medios se usa la [carga y recuperación acordadas](../../requisitos-de-producto.md#carga-de-referencia-y-recuperación)
+y la política de confirmación define el RPO clínico ante un solo sitio.
 
 | Plano | Modo | RPO | RTO nodo | RTO sitio |
 |---|---|---|---|---|
@@ -266,14 +269,14 @@ se bloquee si el sobreviviente también pierde el testigo.
 
 | Qué | Umbral | Origen |
 |---|---|---|
-| Simulacro trimestral: apagar A en hora pico con carga sintética | 0 escrituras clínicas confirmadas perdidas y 0 nuevas confirmaciones sin copia remota. Medir promoción, tiempo de recuperación de medios y cierres por desconexión | PR-001, p. 2; supuesto |
+| Simulacro trimestral: apagar A en hora pico con carga sintética | 0 escrituras clínicas confirmadas perdidas y 0 nuevas confirmaciones sin copia remota. Medir promoción, tiempo de recuperación de medios y cierres por desconexión | Política de confirmación y objetivos por plano |
 | Apagar A con IaaS indisponible y demanda sostenida dentro de la carga cubierta por la reserva nacional | Medir la recuperación de las consultas activas contra los mismos objetivos de medios. Si se agota la capacidad de admisión, se encolan nuevos ingresos | regla de la [plataforma](plataforma-de-infraestructura.md#capacidad-de-medios-y-admisión-en-picos) |
 | Partición A–B con el testigo visible solo desde B | Un solo primario en todo momento. Como máximo una asignación de médico por pedido | alcance de atención bajo demanda |
 | Caída separada de AMBA, Córdoba y del testigo | En cada caso quedan dos votos alcanzables por clúster. Con caída de un núcleo se miden p95 ≤ 10 s y máximo de 30 s sin medios para las llamadas afectadas dentro del escenario cubierto | [carga y recuperación](../../requisitos-de-producto.md#carga-de-referencia-y-recuperación) |
 | Switchover planificado de Patroni | Mensual, en horario valle | supuesto |
 | `COMMIT` síncrono A–B | p95 < 20 ms | supuesto |
 | p95 de `api-clinica` desde el sitio sin primario | < 300 ms | supuesto |
-| Restauración PITR y desde la copia fuera de línea | Mensual; RTO ≤ 4 h | supuesto; Ley 25.326, art. 9 |
+| Restauración PITR y desde la copia fuera de línea | Mensual; RTO ≤ 4 h | Objetivo de recuperación supuesto. Ley 25.326, art. 9, como requisito general de seguridad |
 | Promoción forzada (ensayo del runbook) | ≤ 30 min desde la decisión | supuesto |
 | OpenBao caído: recuperación en B y alta de un SFU de desborde | ≤ 30 min; el desborde sirve salas; 0 consultas cortadas | supuesto |
 | Caída de un borde | 0 salas sin reconectar en 10 s | supuesto |
@@ -282,33 +285,3 @@ se bloquee si el sobreviviente también pierde el testigo.
 | Escaneo del árbol etcd en CI | 0 secretos | regla de la plataforma |
 | Inventario y asignación de SFU/TURN | 0 nodos de medios habilitados fuera de Argentina | requisitos de producto |
 | SLO mensual | Ingreso técnico a consulta ≥ 99,95 % desde la reserva clínica bajo red cubierta. Se informan espera, interrupciones, recuperación y cierres aparte | supuesto; operaciones completadas (EXT-001, «Calidad») |
-
-## Votación del equipo
-
-Cada integrante indica qué alternativa prefiere (por su letra o nombre en la
-sección Alternativas, o "la recomendada por el debate") y la justifica en
-pocas líneas.
-
-### Lucas
-
-**Voto:**
-
-**Justificación:**
-
-### Mateo
-
-**Voto:**
-
-**Justificación:**
-
-### Manu
-
-**Voto:**
-
-**Justificación:**
-
-### Pablo
-
-**Voto:**
-
-**Justificación:**

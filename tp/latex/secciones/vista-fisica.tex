@@ -26,7 +26,7 @@ activos ejercita las dos rutas y conserva las salas sanas durante la
 conmutación. Una reserva pasiva concentraría toda la recuperación al
 perder el sitio primario. La capacidad instalada tiene un costo fijo y
 permite ensayar con los equipos y enlaces que se usarían ante una falla
-\cite[p.~2]{PR-001}.
+(sección~\ref{sec:trade-offs}).
 
 En el sitio sobreviviente se mantienen los medios sanos y se reasignan
 las salas afectadas si el control conserva quórum. Los objetivos
@@ -247,8 +247,11 @@ estudios se ensaya por separado.
 \label{sec:vf-rto-rpo}
 
 Cada plano se recupera de forma distinta y por eso tiene su propio RTO
-(cuánto tarda en volver) y RPO (cuánto puede perder). Los valores son
-objetivos propuestos y se verifican con los ensayos de cada sección.
+(cuánto tarda en volver) y RPO (cuánto puede perder). PR-001 exige
+continuidad ante fallas \cite[p.~2]{PR-001}. Los valores de la
+tabla~\ref{tab:rto-rpo} son objetivos del diseño, derivados de la carga
+de referencia, el alcance de la recuperación y la política de
+confirmación clínica. Se comprueban con los ensayos de cada plano.
 
 \begin{table}[H]
   \centering
@@ -289,7 +292,7 @@ sitio es un evento raro. La disponibilidad de las escrituras clínicas es
 inferior a la del ingreso a la consulta, porque depende de ambos sitios a
 la vez. Los RTO y RPO de la tabla son supuestos a ensayar; el de OpenBao
 refleja su topología asimétrica, con tres votantes en AMBA y dos no
-votantes en Córdoba, que es un riesgo aceptado frente a la simetría de los
+votantes en Córdoba, que el diseño asume frente a la simetría de los
 demás planos.
 
 \subsection{Observación y alertas}
@@ -310,6 +313,76 @@ del acuse remoto de escrituras, manteniendo HTTPS disponible. También se
 aísla cada núcleo y se verifica que el aviso llegue aunque su colector
 quede aislado. Se mide cuánto tarda la alerta y qué evidencia permite
 distinguir la función afectada.
+
+\subsection{Volúmenes de almacenamiento}
+\label{sec:vf-almacenamiento}
+
+La tabla~\ref{tab:volumenes} expresa tamaños decimales útiles para
+una copia de cada conjunto. Usa la carga de 700.000 teleconsultas
+por año y mantiene constante esa adopción. Los adjuntos de estudios
+dominan la capacidad de objetos. La historia clínica y la auditoría
+condicionan el crecimiento del repositorio transaccional y sus
+respaldos. El almacenamiento se amplía con demanda medida, antes de
+agotar el margen operativo.
+
+{\small
+\begin{xltabular}{\linewidth}{@{}p{0.21\linewidth}XX@{}}
+\caption{Volumen lógico por conjunto de datos.}\label{tab:volumenes}\\
+\toprule
+Datos & Base de estimación & Capacidad y guarda \\
+\midrule
+\endfirsthead
+\toprule
+Datos & Base de estimación & Capacidad y guarda \\
+\midrule
+\endhead
+Estudios incorporados &
+700.000 consultas al año, 30\,\% con un estudio de 150~MB y
+casi todos aportados por el paciente (supuestos) &
+31,5~TB/año y unos 315~TB por sitio a 10~años, antes de derivados.
+Las dos copias suman 630~TB útiles. Con 15\,\% y 50~MB: 5,25~TB/año
+por sitio. \\
+Estudios en tránsito &
+Hasta 75 subidas simultáneas en el pico, de hasta 1~GB cada una
+(sección~\ref{sec:arq-estudios}) &
+Hasta 75~GB de archivos en vuelo si el pico cae en un sitio.
+Reservar además espacio para cuarentena, derivados y aportes pendientes
+de copia. Sin réplica de tránsito. \\
+Asientos de historia clínica &
+Cinco entradas de 1~KB por consulta, como supuesto &
+3,5~GB/año y unos 35~GB de asientos en 10~años por copia.
+La purga depende de la última actuación de cada historia. \\
+Recetas firmadas &
+60\,\% de consultas con un documento firmado y límite de
+1~MB por ejemplar en el validador &
+420.000 documentos/año. Hasta 0,42~TB/año para un PDF por
+receta o 0,84~TB/año si se conservan dos versiones de 1~MB.
+Agregar el registro y la evidencia que quede fuera del PDF.
+La guarda depende del subtipo y de su vínculo con la historia. \\
+Auditoría clínica &
+20 lecturas y cinco guardados por consulta
+(tabla~\ref{tab:hc-carga}) y 1~KB por evento como supuesto &
+17,5 millones de eventos/año y unos 17,5~GB/año para esas
+dos operaciones. Medir emisiones, validaciones y accesos
+administrativos y validar sus plazos de guarda. \\
+Medios de la llamada &
+2~Mbps por sentido y 10~minutos de duración media &
+Unos 210~TB/año de tránsito de video reenviado por los SFU.
+La plataforma opera sin grabar las llamadas. \\
+\bottomrule
+\end{xltabular}}
+
+Los valores son lógicos y el horizonte de 10~años a carga constante
+es una base de planificación. La guarda acumulada puede superar ese
+horizonte para historias con actividad posterior. Antes de contratar
+discos se suman los derivados, versiones, índices, WAL, espacio libre
+de operación, respaldos y el factor de redundancia interna de Ceph
+a cada copia por sitio. La capacidad útil se comprueba con un
+inventario de objetos, un lote representativo de estudios y una
+restauración de prueba. Se mide el crecimiento por conjunto y se
+proyecta el margen con la demanda y la retención observadas
+(secciones~\ref{sec:arq-hc}, \ref{sec:arq-recetas}
+y~\ref{sec:arq-estudios}).
 
 \subsection{Dimensionamiento inicial supuesto}
 \label{sec:vf-dimensionamiento}

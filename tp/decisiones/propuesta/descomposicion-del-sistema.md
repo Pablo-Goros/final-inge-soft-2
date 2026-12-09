@@ -146,7 +146,7 @@ requieren una decisión aparte del canal de eventos de negocio.
    señalización ×N ── orquestador de salas ── SFU mediasoup ×N ── coturn ×N
    (Node.js/TypeScript)                       (asignación en etcd de medios)
 
- Núcleo clínico: un artefacto (Java + Spring Boot/Spring Modulith, por evaluar),
+ Núcleo clínico: un artefacto (Temurin 25 + Spring Boot 4.0/Spring Modulith 2.0),
  un repositorio, un pipeline; roles aislados por red, credenciales y perfil
    api-clinica  : consulta · HC · emisión de recetas · metadatos de estudios ·
                   consentimiento · registro de auditoría (en la transacción)
@@ -237,7 +237,7 @@ requieren una decisión aparte del canal de eventos de negocio.
     Java y el framework permite verificar límites de módulos en CI.
     Mantener un solo lenguaje reduciría el número de entornos a operar
     y obligaría a reevaluar el control de medios o la integración de
-    firma. La versión y el framework están pendientes de ratificar.
+    firma. La base propuesta y sus pruebas se detallan en [Entornos de ejecución](#entornos-de-ejecución).
   - Node.js/TypeScript es candidato en el control de medios, porque mediasoup
     expone su API de control en Node.
     [Mediasoup, documentación de escalado](https://mediasoup.org/documentation/v3/scalability/).
@@ -246,18 +246,33 @@ requieren una decisión aparte del canal de eventos de negocio.
   atrasan y el control de sala conserva su registro en etcd. La
   replicación R=3 responde al SPOF que señala EXT-001.
 
-### Versión del JDK pendiente
+### Entornos de ejecución
 
-Java 21 se tomó como línea de comparación de la propuesta inicial y del
-informe de Clases Virtuales (PR-004, p. 9). Las versiones 21 y 25 tienen
-soporte de largo plazo. Para un desarrollo nuevo se recomienda evaluar
-Temurin 25, con disponibilidad publicada hasta al menos septiembre de
-2033 frente a septiembre de 2031 para Temurin 21. Java 27 tiene un ciclo
-más corto. Spring Boot 3.5 incluye compatibilidad con Java 25 y EU DSS
-documenta pruebas hasta Java 26. La elección queda abierta hasta acordar
-la combinación de Spring Boot y Modulith y verificar los casos de firma
-y validación PAdES con la imagen OCI y el JDK que se desplegarían.
-[Adoptium, soporte de Temurin](https://adoptium.net/es/support) · [Spring Boot 3.5, requisitos](https://docs.spring.io/spring-boot/3.5/system-requirements.html) · [DSS, §2.1.1.1](https://ec.europa.eu/digital-building-blocks/DSS/webapp-demo/doc/dss-documentation.html).
+La elección de esta propuesta es Temurin 25, con Spring Boot 4.0 y
+Spring Modulith 2.0 para el núcleo, Spring MVC, Security y JDBC para
+la API y EU DSS 6.4 con PDFBox para PAdES. Temurin 21, usado como
+referencia, también tiene soporte de largo plazo. Temurin 25 ofrece
+un horizonte mayor y los proyectos Spring Boot y DSS documentan
+compatibilidad. Si un proveedor de firma o un controlador indispensable
+bloquea la combinación, se vuelve a evaluar Temurin 21.
+
+Node.js 24 LTS y TypeScript se usan para señalización, orquestador y
+agente SFU. La señalización usa `ws` y el agente usa directamente la
+API de mediasoup 3, con procesos C++ para reenviar medios. Unificar
+en Java exigiría mantener un puente al SFU. Unificar en Node.js
+exigiría reemplazar EU DSS o mantener un proceso aparte para PAdES.
+Cada entorno tiene imágenes, dependencias y parches propios. Se
+verifican sus contratos por HTTP y NATS.
+
+En CI se comprueban las fronteras de módulos y los contratos entre
+planos. Sobre la imagen OCI de destino se prueban JDBC, firma remota,
+acceso PKCS#11 a las claves de plataforma y los casos de validación
+PAdES con certificados argentinos.
+[Soporte de Temurin](https://adoptium.net/es/support) ·
+[Requisitos de Spring Boot 4.0](https://docs.spring.io/spring-boot/4.0/system-requirements.html) ·
+[Spring Modulith 2.0](https://spring.io/blog/2025/11/21/spring-modulith-2-0-ga-1-4-5-and-1-3-11-released/) ·
+[EU DSS, requisitos e historial](https://ec.europa.eu/digital-building-blocks/DSS/webapp-demo/doc/dss-documentation.html) ·
+[Instalación de mediasoup](https://mediasoup.org/documentation/v3/mediasoup/installation/).
 
 ## Consecuencias
 
@@ -325,33 +340,3 @@ Todos los umbrales son supuestos, salvo que se indique otro origen.
   supuesto para "al instante".
 - **Fronteras de módulos:** una prueba de arquitectura en CI (Spring Modulith
   o ArchUnit) falla si un módulo accede a los internos de otro.
-
-## Votación del equipo
-
-Cada integrante indica qué alternativa prefiere (por su letra o nombre en la
-sección Alternativas, o "la recomendada por el debate") y la justifica en
-pocas líneas.
-
-### Lucas
-
-**Voto:**
-
-**Justificación:**
-
-### Mateo
-
-**Voto:**
-
-**Justificación:**
-
-### Manu
-
-**Voto:**
-
-**Justificación:**
-
-### Pablo
-
-**Voto:**
-
-**Justificación:**

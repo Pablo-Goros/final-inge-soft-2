@@ -342,33 +342,3 @@ vencimiento.
 | Abuso | Firmas de token sobre ingresos | Alerta por encima de 3× | Supuesto |
 | Trazabilidad | Operaciones de firma con fila de auditoría | 100 % | [Identidad](identidad-y-control-de-acceso.md) |
 | Contingencia | Simulacro mensual por jurisdicción habilitada | Exitoso | Regla del debate |
-
-## Votación del equipo
-
-Cada integrante indica qué alternativa prefiere (por su letra o nombre en la
-sección Alternativas, o "la recomendada por el debate") y la justifica en
-pocas líneas.
-
-### Lucas
-
-**Voto:**
-
-**Justificación:**
-
-### Mateo
-
-**Voto:**
-
-**Justificación:**
-
-### Manu
-
-**Voto:**
-
-**Justificación:**
-
-### Pablo
-
-**Voto:**
-
-**Justificación:**

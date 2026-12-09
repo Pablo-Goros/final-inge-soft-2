@@ -127,12 +127,16 @@ validación asistencial.
   códec ni el cliente de forma que se pierda el cifrado por cuadro, y el ICE
   restart reutiliza las claves.
 
-### Veredictos del debate
+### Alternativas discutidas
 
 - **Simulcast frente a SVC:** el debate prefirió simulcast, por el
   codificador por hardware y porque el SFU elige la capa sin leer la carga.
   Con el alcance 1 a 1 acordado después, Videollamadas propone un flujo por
-  emisor (ver Elección).
+  emisor (ver Elección). Simulcast queda como alternativa si en los
+  perfiles cubiertos la adaptación no cambia el flujo en 2 s o menos,
+  o si se amplía el número de receptores. En pruebas se comprueba una sola
+  codificación activa por emisor, bitrate por nivel, adaptación por sentido,
+  sonido continuo, histéresis al subir y SFrame durante las transiciones.
 - **Canal lateral por tamaño de paquete (S).** Con tasa variable, el tamaño
   cifrado permite inferir frases (Wright et al., 2008, conocimiento
   general). Ganó S con cVBR siempre, que cuesta ≈ 0 kbps. DTX se partió por
@@ -255,47 +259,3 @@ validación asistencial.
 | Médico sin red 30 min con 20 observaciones, recarga y cierre de sesión | 0 perdidas, 0 duplicadas, 0 en claro en disco | supuesto |
 | Vence el plazo con una observación que nunca salió de la bandeja | Se detiene el envío, el médico ve el aviso en la bandeja y el borrador permanece cifrado hasta su descarte explícito | Elección |
 | 1000 reintentos de receta con *timeout* inyectado; misma clave con otro contenido | 0 duplicadas; 409 | regla del debate |
-
-## Votación del equipo
-
-Cada integrante indica qué alternativa prefiere (por su letra o nombre en la
-sección Alternativas, o "la recomendada por el debate") y la justifica en
-pocas líneas.
-
-### Lucas
-
-**Voto:**
-
-**Justificación:**
-
-### Mateo
-
-**Voto:** Un flujo por emisor (U) con la escalera de 6 niveles, C0 sin
-respaldo telefónico y bandeja de salida cifrada (F3).
-
-**Justificación:**
-
-- En consultas 1 a 1 cada video tiene un solo receptor. Las capas de
-  simulcast no aportan selección y gastan subida en el enlace del paciente
-  remoto. Adaptar en el emisor cumple el requisito de ajustar cada sentido
-  por separado.
-- La escalera declara qué se pierde primero y deja el audio para el final,
-  que es la forma medible de acercarse a la "cero fluctuación" cuando el
-  último tramo no es nuestro.
-- Sin respaldo telefónico, ninguna transición saca el contenido del cifrado
-  de extremo a extremo. Ante la pérdida de IP, la consulta se pausa y se
-  retoma dentro del plazo.
-- La bandeja de salida evita perder o duplicar lo que el médico escribe
-  durante un corte.
-
-### Manu
-
-**Voto:**
-
-**Justificación:**
-
-### Pablo
-
-**Voto:**
-
-**Justificación:**

@@ -13,6 +13,7 @@ flowchart TB
     red["Red Nacional de<br/>Salud Digital<br/>[Sistema externo]<br/>Bus de Interoperabilidad"]
     estado["RENAPER, Mi Argentina,<br/>REFEPS y REFES<br/>[Sistemas externos]<br/>Identidad y registros"]
     certificadores["Certificadores de<br/>firma digital<br/>[Sistemas externos]<br/>Principal y respaldo"]
+    recetas["Repositorios e índice<br/>de recetas electrónicas<br/>[Sistemas externos]"]
 
     paciente -->|"HTTPS, WSS<br/>y WebRTC"| plataforma
     medico -->|"HTTPS, WSS<br/>y WebRTC"| plataforma
@@ -21,6 +22,7 @@ flowchart TB
     plataforma -->|"Antecedentes y<br/>documentos · FHIR"| red
     plataforma -->|"Alta y matrícula<br/>HTTPS"| estado
     plataforma -->|"Firma remota<br/>HTTPS"| certificadores
+    plataforma -.->|"Intercambio de recetas<br/>para producción"| recetas
     medico -.->|"Autoriza<br/>cada firma"| certificadores
 
     classDef persona fill:#fbf4e8,stroke:#8a6d3b
@@ -28,7 +30,7 @@ flowchart TB
     classDef externo fill:#f2f2f2,stroke:#7a7a7a,stroke-dasharray:4 3
     class paciente,medico,farmaceutico,operacion persona
     class plataforma sistema
-    class red,certificadores,estado externo
+    class red,certificadores,estado,recetas externo
 ```
 
 La plataforma es el único sistema propio. El Bus de Interoperabilidad
@@ -37,3 +39,6 @@ publicar. La habilitación del nodo y la cobertura de la integración
 quedan por verificar. El médico autoriza cada firma ante el
 certificador, que custodia su clave. La farmacia realiza y registra la
 dispensa en su propio sistema, fuera del alcance.
+
+El enlace punteado a los repositorios y al índice de recetas identifica
+la integración prevista para la puesta en producción.

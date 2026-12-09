@@ -1,20 +1,48 @@
 \section{Riesgos, no riesgos y trade-offs}
 \label{sec:riesgos}
 
-La consigna pide que los supuestos, riesgos, no riesgos y trade-offs
-estén justificados desde el negocio \cite{PR-001}. Por eso el impacto se
-mide por lo que le pasa a la atención: es \emph{alto} si un paciente
-queda sin atender, se expone un dato de salud o se pierde un registro
-clínico; \emph{medio} si la atención sigue pero degradada o con más costo
-operativo; \emph{bajo} si solo afecta la operación interna. La
-probabilidad es una estimación cualitativa del equipo.
+Se evalúan los efectos sobre la atención, la custodia de datos y el
+costo de prestar el servicio. El impacto es alto si un paciente queda
+sin atención, se expone un dato de salud, se pierde un registro
+clínico o se impide la habilitación del servicio. Es medio si la
+atención sigue degradada o requiere más costo operativo, y bajo si
+el efecto queda acotado a una tarea interna. La probabilidad es una
+estimación cualitativa: baja para fallas excepcionales, media para
+casos plausibles durante la operación y alta para brechas ya
+conocidas o esperables bajo el supuesto de carga. La consigna pide
+justificar estos escenarios y compromisos desde el negocio
+\cite[p.~1]{PR-001}\cite[unidad~2, «Attribute Driven Design»]{EXT-001}.
+
+La matriz de la tabla~\ref{tab:prioridad-riesgo} cruza la probabilidad
+y el impacto residuales con los controles aplicados. Los riesgos
+críticos condicionan el alta. Los altos requieren ensayo y responsable
+antes de iniciar el servicio. Los medios se controlan con métricas o
+procedimientos operativos. Los bajos se registran y se revisan al
+cambiar sus condiciones.
+
+\begin{table}[htbp]
+\centering
+\caption{Prioridad según probabilidad e impacto residuales.}
+\label{tab:prioridad-riesgo}
+\begin{tabular}{lccc}
+\toprule
+Probabilidad & Impacto bajo & Impacto medio & Impacto alto \\
+\midrule
+Baja  & Baja  & Baja  & Media \\
+Media & Baja  & Media & Alta \\
+Alta  & Media & Alta  & Crítica \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 \subsection{Riesgos}
 \label{sec:riesgos-lista}
 
 La tabla~\ref{tab:riesgos} reúne los riesgos de los cuatro bloques. Cada
-fila indica la decisión que conviene revisar si el riesgo se materializa.
+fila indica el control y la decisión que debe revisar el responsable del
+bloque si la condición cambia.
 
+\needspace{9\baselineskip}
 {\small
 \begin{xltabular}{\textwidth}{>{\raggedright\arraybackslash}p{3.4cm}>{\raggedright\arraybackslash}p{1.3cm}>{\raggedright\arraybackslash}p{1.3cm}X>{\raggedright\arraybackslash}p{2.2cm}}
 \caption{Riesgos del diseño por bloque.}\label{tab:riesgos}\\
@@ -26,44 +54,44 @@ Riesgo & Proba\-bilidad & Impacto & Mitigación & Decisión afectada \\
 Riesgo & Proba\-bilidad & Impacto & Mitigación & Decisión afectada \\
 \midrule
 \endhead
-\multicolumn{5}{@{}l}{\textbf{Videollamada}} \\
-\midrule
+\multicolumn{5}{@{}l}{\textbf{Videollamada}} \\*
 Pacientes con navegadores sin cifrado por cuadro quedan bloqueados & Media & Alto & La prueba previa indica cómo actualizar; se recomienda la aplicación nativa en zonas remotas; se mantiene la matriz de versiones soportadas & Topología (sección~\ref{sec:arq-medios-topologia}) \\
 Un paciente sin datos móviles útiles no puede seguir la consulta, porque no hay respaldo telefónico & Media en zonas rurales & Alto & El modo solo audio necesita 40~kbps o menos; la consulta se conserva 5~min desde el corte para retomarla & Adaptación (sección~\ref{sec:arq-medios-adaptacion}) \\
 mediasoup no reconoce los cuadros clave VP8 cifrados con SFrame & Baja & Alto & Prueba temprana; prefijo VP8 visible y autenticado; LiveKit OSS como segunda opción & Topología \\
 La supresión de silencios en solo audio y el tamaño de los paquetes revelan cuándo habla cada participante & Baja & Medio & Tasa variable restringida siempre; supresión de silencios solo en el nivel~3; sin indicador de nivel de audio & Adaptación y protección del tráfico \\
-La capacidad real de cada host SFU es menor que la estimada y un núcleo no absorbe las 200 consultas & Media & Alto & Ensayo de carga hasta el 70\,\% de CPU; desborde nacional en IaaS; se suspenden admisiones antes de degradar las llamadas activas & Asignación (sección~\ref{sec:arq-medios-asignacion}) y vista física \\
+La capacidad real de cada host SFU es menor que la estimada y un núcleo no absorbe las 200 consultas & Media & Alto & Ensayo de carga hasta el 70\,\% de CPU y confirmación de 200 salas con un núcleo; aumentar capacidad propia antes del alta; suspender admisiones ante saturación & Asignación (sección~\ref{sec:arq-medios-asignacion}) y vista física \\
 \midrule
-\multicolumn{5}{@{}l}{\textbf{Infraestructura y estructura}} \\
-\midrule
+\multicolumn{5}{@{}l}{\textbf{Infraestructura y estructura}} \\*
 El desborde nacional en IaaS tarda en habilitarse o no está disponible durante un pico & Media & Medio & Cada núcleo se dimensiona para 200 consultas con capacidad propia; si se agota el margen, se priorizan las reconexiones y los pedidos nuevos esperan como máximo 15~minutos & Infra\-estructura (sección~\ref{sec:arq-infra}) \\
 Una ruta, una instalación o un operador compartidos dejan inaccesibles a la vez un núcleo y el testigo de quórum & Baja & Alto & Verificar rutas de fibra, energía y operadores antes de contratar; ensayar la pérdida simultánea antes de habilitar la promoción automática & Sitios y testigo (sección~\ref{sec:vf-sitios}) \\
 Un drenaje largo demora un parche urgente & Media & Medio & Se comprueba la reserva antes de retirar un nodo; la migración anticipada al SFU de reserva se autoriza, se registra y se ensaya por separado & Despliegue (sección~\ref{sec:pc-despliegue}) \\
+Una actualización, recuperación o guardia falla por falta de cobertura operativa del stack & Media & Alto & Asignar responsables y suplentes por plano, mantener versiones e inventario, ensayar restauraciones y medir horas de guardia y parcheado & Operación (sección~\ref{sec:trade-offs}) \\
 \midrule
-\multicolumn{5}{@{}l}{\textbf{Seguridad}} \\
-\midrule
+\multicolumn{5}{@{}l}{\textbf{Seguridad}} \\*
 Una misma receta se presenta en dos farmacias & Media & Alto & Cada validación queda auditada y se avisa al paciente; en controlados se verifica el DNI del portador; la dispensa la registra cada farmacia en su sistema & Recetas (sección~\ref{sec:arq-recetas}) \\
 Caen los dos certificadores de firma & Baja & Medio & La consulta se cierra con la receta pendiente; el prescriptor puede firmarla durante 24~h; al vencer, se avisa al paciente y al médico & Custodia y firma (sección~\ref{sec:pc-firma}) \\
 Una vulnerabilidad en EU DSS o PDFBox compromete el proceso de validación & Baja & Alto & VM aislada en la DMZ, rol sin privilegios sobre tablas, versiones fijadas e inventario de componentes & Recetas \\
 Un dispositivo comprometido expone lo que reproduce & Media & Alto & Sesiones con DPoP, revocación en menos de 1~s, caché solo en memoria y borrada al cierre; el cifrado de extremo a extremo no protege el extremo & Protección del tráfico (sección~\ref{sec:arq-trafico}) \\
 Se pierde el evento de auditoría de una lectura degradada si cae también el sitio sobreviviente antes de replicarlo & Baja & Medio & La lectura exige el acuse del quórum de JetStream del sitio y se limita al médico asignado de una consulta abierta & Identidad (sección~\ref{sec:arq-identidad}) \\
 \midrule
-\multicolumn{5}{@{}l}{\textbf{Datos clínicos e integraciones}} \\
-\midrule
+\multicolumn{5}{@{}l}{\textbf{Datos clínicos e integraciones}} \\*
 Un sitio queda caído más de 24~h y las observaciones pendientes no se incorporan & Baja & Alto & Aviso al médico, borrador cifrado en el dispositivo y seguimiento en una atención posterior; falta el plan para restablecer la copia remota antes de ese plazo & Historia clínica (sección~\ref{sec:pc-escrituras}) \\
 Un error lógico corrompe o borra datos y la réplica síncrona lo copia & Baja & Alto & Restauración a un punto en el tiempo con RPO de 1~min o menos; conciliación con los eventos \emph{entrada.confirmada} y aviso a cada médico & Historia clínica \\
+La integración de receta no permite completar el registro, la consulta o el reporte exigido & Alta & Alto & Ensayar con repositorios, índice nacional y farmacias habilitadas. Habilitar solo los circuitos con evidencia de conformidad & Marco regulatorio (sección~\ref{sec:arq-marco-regulatorio}) \\
 La Red Nacional cubre poco o la inscripción como dominio se demora & Alta & Medio & La consulta nunca depende del bus; el paciente aporta lo que falta y lo propio no depende de nadie & Historia clínica (sección~\ref{sec:arq-hc}) \\
-El almacenamiento de estudios crece hasta unos 630~TB en 10 años & Alta & Medio & La cifra es conservadora (con 15\,\% de consultas con estudios y 50~MB serían unos 100~TB); Ceph RGW crece agregando nodos; se mide la proporción real el primer año & Estudios (sección~\ref{sec:arq-estudios}) \\
+Los estudios y sus derivados ocupan más espacio que la proyección de 630~TB útiles en dos copias & Media & Medio & Medir tamaños y proporción de consultas con estudios, verificar margen por sitio y ampliar Ceph antes del límite & Estudios (sección~\ref{sec:arq-estudios}) \\
 Un aporte del paciente está adulterado o es de otra persona & Media & Medio & Se marca como no verificado, se avisa si los datos no coinciden y el médico puede rechazarlo con motivo auditado & Estudios \\
 Los plazos de 2, 5 y 15~minutos no resultan adecuados en la práctica asistencial & Media & Medio & Se registran como supuestos y se ajustan con las reconexiones observadas y la dotación médica & Admisión (sección~\ref{sec:pc-admision}) \\
-Al perder el primario se pierden las últimas transiciones de admisión sin replicar & Baja & Bajo & El latido y los eventos de medios retenidos las reconstruyen; en el peor caso, el paciente vuelve a pedir atención & Admisión \\
+Al perder el primario se pierden las últimas transiciones de admisión sin replicar & Baja & Medio & El latido y los eventos de medios retenidos las reconstruyen; en el peor caso, el paciente vuelve a pedir atención & Admisión \\
 \bottomrule
 \end{xltabular}}
 
 \subsection{No riesgos}
 \label{sec:no-riesgos}
 
-Son situaciones que se evaluaron y que el diseño ya cubre:
+Son escenarios cubiertos por un mecanismo específico del diseño. La
+cobertura depende de las precondiciones de los ensayos
+(sección~\ref{sec:atributos}).
 \begin{itemize}
   \item \textbf{La caída de un nodo de señalización no corta la llamada.}
         Los medios no pasan por la señalización. El cliente reconecta el
@@ -73,12 +101,16 @@ Son situaciones que se evaluaron y que el diseño ya cubre:
         corta las llamadas en curso.} Los medios no dependen del control
         para seguir; solo esperan las admisiones nuevas
         (sección~\ref{sec:pc-control-salas}).
-  \item \textbf{Un SFU o un relay comprometido no expone la consulta.}
-        Solo reenvía cuadros cifrados con SFrame, cuyas claves viven en
-        los dispositivos (sección~\ref{sec:arq-trafico}).
-  \item \textbf{La caída de un núcleo no deja consultas sin capacidad.}
-        Cada núcleo se dimensiona para las 200 consultas del pico y las
-        salas pasan a su reserva preasignada en \(p_{95}\leq10\)~s
+  \item \textbf{Confidencialidad de los medios frente al SFU o a TURN.}
+        Si los extremos y la autoridad de identidad conservan su
+        integridad, capturar el tráfico o inspeccionar el nodo solo
+        revela cuadros cifrados y metadatos de transporte
+        (sección~\ref{sec:arq-amenazas}).
+  \item \textbf{Capacidad de recuperación con un núcleo.}
+        Cada núcleo se dimensiona para las 200 consultas del pico.
+        Con clientes y rutas utilizables y control con quórum,
+        las salas afectadas recuperan la misma asignación
+        dentro del objetivo de recuperación
         (sección~\ref{sec:pc-control-salas}).
   \item \textbf{La caída de un sitio no pierde escrituras clínicas
         confirmadas.} Solo se confirma lo persistido en ambos sitios
@@ -88,8 +120,9 @@ Son situaciones que se evaluaron y que el diseño ya cubre:
   \item \textbf{La caída de la Red Nacional no afecta la consulta.} No hay
         llamadas síncronas al bus durante la atención y la federación
         pendiente espera en el outbox (sección~\ref{sec:arq-hc}).
-  \item \textbf{Abrir un estudio no degrada el video.} La descarga respeta
-        un presupuesto atado al nivel de la escalera
+  \item \textbf{Descarga de un estudio durante la llamada.}
+        La descarga se limita al margen medido. En el caso de
+        prueba de 6~Mbps se verifica que el video conserve su nivel
         (sección~\ref{sec:pc-estudios}).
   \item \textbf{La caída del certificador no impide cerrar la consulta.}
         La receta queda pendiente y se retoma después
@@ -121,10 +154,36 @@ servicio:
         se preasigna sin transportes abiertos. Conmutar exige negociar
         ICE y DTLS, dentro del objetivo de \(p_{95}\leq10\)~s, pero no
         duplica el estado de cada consulta.
-  \item \textbf{Capacidad de reserva sobre costo.} Cada núcleo puede
-        sostener las 200 consultas del pico, así que en operación normal
-        cerca de la mitad de la capacidad de medios queda ociosa. Se paga
-        para que la caída de un sitio no deje pacientes sin atender.
+  \item \textbf{Capacidad de reserva y costo fijo.} Con 700.000
+        consultas por año de 10~minutos, el promedio calendario es
+        \(700.000\times10/(365\times24\times60)\approx13{,}3\)
+        consultas activas. Las 400 plazas nominales de los dos
+        núcleos se utilizan al 3,3\,\% en ese promedio y al 50\,\%
+        con el pico de 200. La capacidad suma seis hosts SFU, dos
+        emplazamientos, conectividad y reserva de reemplazo. El
+        segundo núcleo aporta el destino de recuperación del pico
+        aunque IaaS no esté disponible. Un núcleo y capacidad a
+        demanda reducirían el costo fijo, pero dependerían del
+        tiempo de alta, las cuotas y las rutas en el momento de la falla.
+        Para decidir la inversión se cotizan ambos núcleos, tránsito y
+        guardia, y se compara ese costo anual con el impacto de las
+        consultas interrumpidas y la demora para recuperar la atención.
+        La estimación monetaria requiere cotizaciones y el perfil horario
+        de demanda (secciones~\ref{sec:sup-carga}
+        y~\ref{sec:vf-dimensionamiento}).
+  \item \textbf{Costo de operar componentes propios.} El inventario
+        aproximado agrupa 20 piezas de operación. En red y medios
+        incluye PowerDNS, HAProxy, WireGuard, coturn, mediasoup y NATS
+        JetStream. En datos y seguridad incluye PostgreSQL, Patroni,
+        etcd, Ceph RGW, pgBackRest, Keycloak, OpenBao, HSM, Orthanc
+        y nginx. En plataforma incluye KVM, Podman con systemd,
+        OpenTofu y Ansible. El equipo sostiene versiones, alertas,
+        certificados, replicación y recuperación en dos núcleos.
+        Reutilizar PostgreSQL y NATS en distintos roles permite
+        compartir procedimientos de operación. El costo se estima
+        por horas de guardia y mantenimiento, cobertura de suplencias
+        y ejercicios de recuperación. Si la guardia no puede sostener
+        el inventario, se reconsideran piezas y roles antes del alta.
   \item \textbf{Colocation nacional sobre nube pública.} Los datos
         clínicos y las claves quedan en sitios propios en el país, con
         hardware y operación propios; la nube solo aporta desborde de
@@ -138,8 +197,8 @@ servicio:
         sitio (sección~\ref{sec:pc-escrituras}).
   \item \textbf{Continuidad de la admisión sobre durabilidad de la cola.}
         La admisión se confirma en el primario para seguir atendiendo con
-        un sitio caído; se acepta perder, en el peor caso, unos segundos
-        de estados de la cola (sección~\ref{sec:pc-admision}).
+        un sitio caído. Pueden perderse las transiciones locales que aún
+        no se replicaron (sección~\ref{sec:pc-admision}).
   \item \textbf{Historia propia más bus sobre federación pura.} Lo que
         produce la plataforma se custodia en sus sitios y no depende de
         terceros; se paga con almacenamiento y custodia de 10~años

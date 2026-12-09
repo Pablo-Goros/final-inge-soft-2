@@ -487,33 +487,3 @@ un historial incompleto, a cambio de suspender el acceso durante la falla.
 | Integridad de la auditoría | Alterar una fila ya sellada y recalcular contra el WORM | Detección en la siguiente verificación (diaria) con 0 falsos negativos | Supuesto |
 | Ventana sin sellar | Métrica del sellador | ≤ 60 s en operación normal; alerta si supera 5 min | Supuesto |
 | Contención de la auditoría | Carga con 200 consultas activas y ráfagas de escrituras, lecturas y validaciones auditadas | Medir la latencia de escritura de HC con y sin el sellado por lotes. El margen aceptable y el perfil de ráfagas quedan por acordar | Carga acordada y objetivo de rendimiento |
-
-## Votación del equipo
-
-Cada integrante indica qué alternativa prefiere (por su letra o nombre en la
-sección Alternativas, o "la recomendada por el debate") y la justifica en
-pocas líneas.
-
-### Lucas
-
-**Voto:**
-
-**Justificación:**
-
-### Mateo
-
-**Voto:**
-
-**Justificación:**
-
-### Manu
-
-**Voto:**
-
-**Justificación:**
-
-### Pablo
-
-**Voto:**
-
-**Justificación:**

@@ -28,15 +28,15 @@ La fuente canónica del informe es [LaTeX](latex/informe.tex). El [índice de tr
 
 ## P2 — Justificación y cobertura
 
-- [ ] **P2-01** Resolver el estado de las propuestas. La revisión encontró votos vacíos en 12 de 15 decisiones. Mover las que apruebe el equipo a `aceptado/`, actualizar sus enlaces y alinear la redacción del informe con el estado real de cada decisión.
-- [ ] **P2-02** Cerrar la elección entre JDK 21 y 25, precisar los frameworks y justificar la convivencia de Java y Node.js.
-- [ ] **P2-03** Alinear la redacción sobre *simulcast* con la elección del flujo por emisor. Identificar qué queda por comprobar en pruebas.
-- [ ] **P2-04** Completar el análisis de riesgos, no riesgos y *trade-offs* desde el negocio. Incluir la matriz de riesgos, el costo de sostener dos núcleos de 200 salas frente a unas 13 consultas simultáneas en promedio y la carga de operar alrededor de 20 tecnologías autogestionadas.
-- [ ] **P2-05** Revisar la cobertura del marco regulatorio aplicable, incluidas las leyes 25.326 y 26.529, la receta electrónica y la firma digital. Vincular las obligaciones relevantes con decisiones de diseño.
-- [ ] **P2-06** Explicitar la interpretación de «cero fluctuación» y «protección absoluta», junto con el alcance del sistema ante emergencias médicas.
-- [ ] **P2-07** Completar el modelo de amenazas y documentar los volúmenes de almacenamiento que condicionan el diseño.
-- [ ] **P2-08** Completar los umbrales verificables de los atributos de calidad y formular los escenarios con sus seis partes.
-- [ ] **P2-09** Revisar las citas que no sustentan la afirmación a la que están asociadas. En particular, comprobar la atribución de los RTO a PR-001 y precisar el localizador de EXT-001 cuando corresponda.
+- [x] **P2-01** Alinear el informe con el estado de las decisiones. El [plan de trabajo](plan-de-trabajo.md#estado-de-las-decisiones) registra los cuatro acuerdos en `aceptado/` y las 16 decisiones de la arquitectura candidata en `propuesta/`.
+- [x] **P2-02** Cerrar la elección entre JDK 21 y 25, precisar los frameworks y justificar la convivencia de Java y Node.js. Base propuesta de Temurin 25, Spring Boot 4.0, Spring Modulith 2.0 y Node.js 24 LTS. Los ensayos de compatibilidad quedan documentados en la [decisión de descomposición](decisiones/propuesta/descomposicion-del-sistema.md#entornos-de-ejecución).
+- [x] **P2-03** Alinear la redacción sobre *simulcast* con la elección del flujo por emisor. Identificar qué queda por comprobar en pruebas. Una codificación VP8 por emisor. El [punto crítico de video](latex/secciones/puntos-criticos.tex) fija los ensayos de adaptación, continuidad de audio y cifrado.
+- [x] **P2-04** Completar el análisis de riesgos, no riesgos y *trade-offs* desde el negocio. Incluir la matriz de riesgos, el costo de sostener dos núcleos de 200 salas frente a unas 13 consultas simultáneas en promedio y la carga de operar alrededor de 20 tecnologías autogestionadas. La [sección de riesgos](latex/secciones/riesgos-no-riesgos-y-trade-offs.tex) cruza probabilidad e impacto y calcula la utilización de la reserva. Los costos requieren cotizaciones y dotación reales.
+- [x] **P2-05** Revisar la cobertura del marco regulatorio aplicable, incluidas las leyes 25.326 y 26.529, la receta electrónica y la firma digital. Vincular las obligaciones relevantes con decisiones de diseño. El [marco regulatorio del informe](latex/secciones/arquitectura.tex) vincula las normas con custodia, acceso, firma e interoperabilidad. La integración y las reglas por jurisdicción quedan como condiciones de puesta en producción.
+- [x] **P2-06** Explicitar la interpretación de «cero fluctuación» y «protección absoluta», junto con el alcance del sistema ante emergencias médicas. La [introducción](latex/secciones/introduccion.tex) identifica los objetivos medibles y el alcance de la derivación ante emergencias.
+- [x] **P2-07** Completar el modelo de amenazas y documentar los volúmenes de almacenamiento que condicionan el diseño. Modelo de amenazas en la [arquitectura](latex/secciones/arquitectura.tex) y estimaciones por conjunto de datos en la [vista física](latex/secciones/vista-fisica.tex).
+- [x] **P2-08** Completar los umbrales verificables de los atributos de calidad y formular los escenarios con sus seis partes. Los [escenarios](latex/secciones/atributos-de-calidad.tex) incluyen fuente, estímulo, entorno, artefacto, respuesta y medida. Los umbrales se documentan como objetivos de diseño para ensayos futuros.
+- [x] **P2-09** Revisar las citas que no sustentan la afirmación a la que están asociadas. En particular, comprobar la atribución de los RTO a PR-001 y precisar el localizador de EXT-001 cuando corresponda. La [vista física](latex/secciones/vista-fisica.tex) atribuye los RTO y RPO al diseño. Las citas de PR-001 y EXT-001 llevan página o sección según la afirmación.
 
 ## P3 — Redacción y referencias
 

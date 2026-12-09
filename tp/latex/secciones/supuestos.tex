@@ -82,9 +82,10 @@ es el modo con el que el diseño ya opera ante la caída del bus.
 
 \paragraph{Particionado de la historia clínica.}
 Se supone un particionado mensual de \texttt{hc.entrada}: con unos 3,5~GB
-por año, cada partición es chica y la purga después de 10 años se hace por
-partición completa. Si el volumen real fuera muy distinto, cambia solo el
-tamaño de la partición.
+por año cada partición es chica. Solo se elimina en bloque si todas sus
+entradas cumplen el plazo de guarda, computado desde la última actuación
+de cada historia. La evolución del volumen determina el tamaño útil de
+partición.
 
 \paragraph{Independencia de los sitios.}
 Se supone que pueden contratarse colocations en AMBA, Córdoba y Gran
@@ -186,10 +187,10 @@ Firma remota & Confirmar integración, plazos y evidencia del prestador \\
 Apertura de estudios & Primera imagen útil de una serie precargada con p95 $\le 2$~s, radiografía sin precarga con p95 $\le 5$~s y serie de 150~MB con 20~Mbps con p95 $\le 60$~s: objetivos propuestos, a medir. Supone además un 30\,\% de consultas con estudios, sin fuente \\
 Transcodificación de estudios & Se supone que una tomografía de 500 cortes se recodifica a HTJ2K en 1 a 2 minutos con 8 núcleos; a medir. Condiciona la CPU de la zona de datos \\
 Cifrado en Ceph RGW & Definir el cifrado del lado del servidor con claves en OpenBao para los \emph{buckets} de estudios, auditoría y respaldos \\
-Leyes 26.529, 25.326 y 19.303 & Verificar la lectura de los artículos citados (integridad, conservación por 10 años, minimización, psicotrópicos) \\
-Recetas: preguntas legales & Qué jurisdicción rige una receta interprovincial, la vigencia en cada provincia y si ReNaPDiS exige que alguien informe la dispensa \\
+Protocolos asistenciales y custodia & Validar el consentimiento por acto, la entrega de copias autenticadas, los plazos de guarda y la orientación ante emergencias por jurisdicción \\
+Recetas: alta y reglas jurisdiccionales & Confirmar roles a registrar, repositorios por cobertura, conectividad con el índice y la farmacia, vigencia interprovincial, fiscalización, deberes de reporte de la dispensa y contingencias \\
 Clientes y compatibilidad criptográfica & Ensayar SFrame y MLS por dispositivo, navegador, códec y transición \\
-JDK y frameworks & Comparar Java 21 y 25 con la imagen OCI, Spring Boot/Modulith y las librerías de firma fijadas \\
+Runtime Java & Comprobar la imagen OCI con Temurin~25, Spring Boot~4.0, Spring Modulith~2.0, EU DSS~6.4 y las integraciones de firma. Reabrir Java~21 si falla una dependencia indispensable \\
 Restablecer la copia remota de la base clínica en menos de 24~h & Pregunta abierta. Con un sitio caído no se confirman escrituras clínicas; si el corte supera las 24~h desde el cierre de una consulta, sus observaciones pendientes quedan sin incorporar. Falta el plan de recuperación de sitio que lo garantice \\
 Promoción de Patroni & 60~s o menos, después de comprobar que la réplica conserva lo confirmado y aislar al primario anterior: supuesto, a medir en pruebas de partición \\
 \texttt{COMMIT} síncrono entre sitios & p95 $< 20$~ms adicionales por el viaje entre AMBA y Córdoba: supuesto, a medir con el RTT real entre núcleos \\
