@@ -59,6 +59,9 @@ flowchart TB
 
 AMBA y Córdoba tienen operadores distintos. Cada núcleo tiene capacidad
 propia para sostener hasta 200 consultas activas al caer el otro.
+El testigo de quórum se ubica en Gran Mendoza (Cuyo). El establecimiento
+debe acreditar independencia de rutas físicas, operadores, tránsito,
+energía y acceso operativo respecto de ambos núcleos.
 
 ```mermaid
 %% salida: vista-fisica-sitios.png
@@ -70,7 +73,7 @@ flowchart TB
         cba["Córdoba · Operador 2<br/>Capacidad propia<br/>Hasta 200 consultas"]
         amba <-->|"Dos rutas WireGuard<br/>WAL/TLS y espejo JetStream"| cba
     end
-    testigo["Testigo independiente<br/>Gran Mendoza (Cuyo)<br/>Un voto por clúster etcd"]
+    testigo["Testigo de quórum<br/>Gran Mendoza (Cuyo)<br/>Un voto por clúster etcd"]
     extra["Medios adicionales en Argentina<br/>Bordes con SFU y TURN<br/>Desborde opcional en VMs IaaS"]
 
     cliente -->|HTTPS/WSS y medios| nucleos
@@ -80,6 +83,11 @@ flowchart TB
     classDef adicional fill:#edf6f3,stroke:#49756d
     class extra,testigo adicional
 ```
+
+El testigo aloja dos VMs con redes y credenciales separadas, una por
+clúster etcd. Cada clúster tiene un voto en cada sitio y requiere dos
+de sus tres votos. El testigo conserva estado de coordinación. Las
+réplicas clínicas se alojan en los núcleos.
 
 [Decisión de ubicación del testigo](../decisiones/aceptado/ubicacion-del-testigo-de-quorum.md).
 

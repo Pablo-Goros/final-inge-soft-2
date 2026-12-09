@@ -135,7 +135,7 @@ Supuesto & Origen & Qué depende de él & Si resulta falso \\
 El video de 720p30 usa unos 2~Mbps por sentido & Perfil acordado en los requisitos de producto; valor típico de WebRTC, sin medir con VP8 y SFrame & Unos 800~Mbps de video por dirección en cada núcleo (unos 0,9~Gbps con un margen supuesto de 15\,\% para audio, SRTP, SFrame y retransmisiones) y el umbral de 2,5~Mbps del nivel~0 & Se recalculan los enlaces, los hosts y la reserva de cada núcleo; con un bitrate mayor, más consultas empiezan en 360p \\
 Los clientes objetivo soportan el cifrado por cuadro & Navegadores con \texttt{RTCRtp\allowbreak Script\allowbreak Transform} y aplicaciones con \texttt{FrameEncryptor}; las versiones mínimas salen de la matriz de pruebas & La topología con SFU que no ve el contenido y el bloqueo de los clientes incompatibles & Se reabre la topología hacia P2P forzado por TURN para las consultas 1 a 1 (sección~\ref{sec:arq-medios-topologia}) \\
 mediasoup reenvía VP8 cifrado con SFrame y reconoce sus cuadros clave & mediasoup no inspecciona la carga útil; falta probarlo con SFrame & Los pedidos de cuadro clave, la recuperación tras una pérdida y la reconexión sin rotar claves & Se deja visible y autenticado el prefijo del cuadro VP8, o se evalúa LiveKit OSS \\
-El RTT \(p_{95}\) entre el cliente y su SFU es de 40~ms o menos en el país & Propuesta de infraestructura, con núcleos en AMBA y Córdoba & El presupuesto boca a oído de 150~ms y la recuperación por NACK sin corrección de errores de video & Se agregan nodos de borde donde la medición lo justifique y se activa FlexFEC con RTT mayor que 150~ms \\
+El RTT \(p_{95}\) entre el cliente y su SFU es de 40~ms o menos en el país & Ubicación de los núcleos en AMBA y Córdoba & El presupuesto boca a oído de 150~ms y la recuperación por NACK sin corrección de errores de video & Se agregan nodos de borde donde la medición lo justifique y se activa FlexFEC con RTT mayor que 150~ms \\
 Pocas consultas necesitan el relay TURN & La mayoría de las redes permite UDP o TCP directo al SFU (conocimiento general, sin cifra medida) & La cantidad de instancias de coturn y su egreso & Cada consulta por relay duplica su tránsito en el núcleo y suma bloqueo de cabecera por TCP; se agregan instancias \\
 \bottomrule
 \end{xltabular}}
@@ -158,6 +158,9 @@ De la videollamada quedan por medir en una implementación futura:
   \item los plazos de 2 y 5~minutos para conservar el pedido y la
         consulta, que requieren validación asistencial.
 \end{itemize}
+
+La tabla~\ref{tab:sup-pendientes} reúne los parámetros por medir,
+las integraciones por confirmar y las preguntas que afectan el diseño.
 
 {\small
 \begin{xltabular}{\textwidth}{>{\raggedright\arraybackslash}p{5cm}X}

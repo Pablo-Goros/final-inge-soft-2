@@ -158,7 +158,7 @@ solo cuando cae el sitio de la réplica.
   \label{fig:estados-consulta}
 \end{figure}
 
-\needspace{10\baselineskip}
+\Needspace{10\baselineskip}
 \paragraph{Comportamiento ante fallas.}
 La tabla~\ref{tab:admision-fallas} resume qué ve cada participante y cómo
 responde el sistema.
@@ -216,7 +216,7 @@ en el primario acepta perder, en el peor caso, unos segundos de estados
 de la cola, que se reconstruyen con el latido y los eventos de medios,
 mientras los datos clínicos conservan su RPO cero.
 
-\needspace{10\baselineskip}
+\Needspace{10\baselineskip}
 \paragraph{Verificación.}
 Las pruebas inyectan las fallas en los puntos de la
 figura~\ref{fig:secuencia-admision-consulta}
@@ -380,7 +380,7 @@ o de un núcleo se desarrolla en la sección~\ref{sec:pc-control-salas}.
   \label{fig:secuencia-reconexion-paciente}
 \end{figure}
 
-\needspace{10\baselineskip}
+\Needspace{10\baselineskip}
 \paragraph{Comportamiento ante fallas.}
 La tabla~\ref{tab:video-fallas} resume qué ve el usuario y cómo responde
 el sistema ante cada falla.
@@ -424,7 +424,7 @@ claves evita que cada corte rural fuerce una renegociación. Rotarlas
 siempre simplificaría los estados dudosos, pero sumaría tiempo a cada
 reconexión ordinaria.
 
-\needspace{10\baselineskip}
+\Needspace{10\baselineskip}
 \paragraph{Verificación.}
 Las pruebas se hacen con el cifrado por cuadro activo, en cada navegador
 y aplicación soportados, y con red emulada mediante \texttt{tc netem}
@@ -555,7 +555,7 @@ en el etcd de medios. Los mensajes MLS se releen desde la última
 secuencia de JetStream. Los medios no se cortan, porque la señalización
 no está en su camino (sección~\ref{sec:arq-medios-senalizacion}).
 
-\needspace{10\baselineskip}
+\Needspace{10\baselineskip}
 \paragraph{Comportamiento ante fallas.}
 La tabla~\ref{tab:control-fallas} resume cada falla del control y su
 efecto sobre las llamadas.
@@ -607,7 +607,7 @@ suspender admisiones a arriesgar una sala partida. Documentar la
 asignación y la conmutación de punta a punta atiende la devolución de un
 antecedente que no explicaba el balanceo de los SFU \cite{PR-005}.
 
-\needspace{10\baselineskip}
+\Needspace{10\baselineskip}
 \paragraph{Verificación.}
 Las pruebas se hacen con 200 consultas activas y cifrado por cuadro
 (tabla~\ref{tab:control-verificacion}).
@@ -760,7 +760,7 @@ la registró, con la consulta y la hora, para que la vuelva a registrar
 como entrada nueva. La verificación diaria de las raíces Merkle detecta
 una alteración dentro de las 24~horas, dentro de la retención de 7~días.
 
-\needspace{10\baselineskip}
+\Needspace{10\baselineskip}
 \paragraph{Comportamiento ante fallas.}
 La tabla~\ref{tab:escrituras-fallas} resume qué ve el médico en cada
 caso. Las fallas de la historia clínica que no dependen de un sitio, como
@@ -810,7 +810,7 @@ sitio, no ante un error lógico. Por eso se suman el WAL archivado, la
 restauración a un punto en el tiempo y la conciliación con eventos que no
 contienen datos clínicos.
 
-\needspace{10\baselineskip}
+\Needspace{10\baselineskip}
 \paragraph{Verificación.}
 Las pruebas cortan cada sitio en forma alternada, antes y después del
 \texttt{COMMIT} (tabla~\ref{tab:escrituras-verificacion}).
@@ -1095,7 +1095,7 @@ memoria. Después del cierre, lo que el médico aceptó se copia al
 \emph{bucket} definitivo y se da por guardado cuando está confirmado en
 los dos sitios. Lo rechazado y lo que no terminó de subir no se guardan.
 
-\needspace{10\baselineskip}
+\Needspace{10\baselineskip}
 \paragraph{Comportamiento ante fallas.}
 La tabla~\ref{tab:estudios-fallas} resume qué ve cada participante y
 cómo responde el sistema.
@@ -1146,7 +1146,7 @@ previos al video, cuando todavía no hay competencia por el enlace. Esperar
 a la confirmación simplificaría el flujo, pero la primera imagen llegaría
 con la llamada ya en curso.
 
-\needspace{10\baselineskip}
+\Needspace{10\baselineskip}
 \paragraph{Verificación.}
 Las pruebas se hacen con el cifrado por cuadro activo y con red emulada
 en el enlace del médico y del paciente
@@ -1187,7 +1187,8 @@ falta margen, se aplaza el retiro. Si se pierde durante el drenaje, se
 suspende el cambio y se reincorpora el nodo si está sano.
 La capacidad y los plazos del procedimiento responden a las
 decisiones de recuperación y drenaje
-(sección~\ref{sec:vf-sitios}).
+(sección~\ref{sec:vf-sitios}). La figura~\ref{fig:pc-despliegue}
+muestra cómo se actualiza cada plano y cuándo se detiene el cambio.
 
 \paragraph{Actualización de medios.}
 El orquestador excluye al nodo en drenaje de las nuevas asignaciones.

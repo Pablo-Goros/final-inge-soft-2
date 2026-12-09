@@ -1,6 +1,6 @@
 # Vista física
 
-[Figura de sitios y reserva](../recursos/sitios-y-reserva.md).
+[Figura de sitios y reserva](recursos/sitios-y-reserva.md).
 
 ## Sitios y cobertura de la reserva
 
@@ -124,7 +124,7 @@ se miden antes de cerrar el dimensionamiento.
 
 ## Plataforma de ejecución y operación
 
-[Figura de despliegue de núcleos](../recursos/despliegue-de-nucleos.md).
+[Figura de despliegue de núcleos](recursos/despliegue-de-nucleos.md).
 
 Los servidores dedicados de medios ejecutan mediasoup para reenviar
 pistas WebRTC y coturn para las rutas que requieren relay. Los

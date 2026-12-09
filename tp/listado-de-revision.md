@@ -40,8 +40,8 @@ La fuente canónica del informe es [LaTeX](latex/informe.tex). El [índice de tr
 
 ## P3 — Redacción y referencias
 
-- [ ] **P3-01** Reemplazar expresiones internas como «bloque de datos propone», «Borrador» y «propuesta» donde corresponda describir la arquitectura del informe.
-- [ ] **P3-02** Pasar a prosa las tablas de dos o tres columnas cuando la presentación tabular no ayude a comparar ni consultar los datos.
-- [ ] **P3-03** Corregir «unas 3,3 eventos», «quórum e aislamiento» y los saltos de línea defectuosos.
-- [ ] **P3-04** Referenciar en el texto las figuras y las 12 tablas que la revisión encontró sin mención. Revisar las entradas bibliográficas sin uso `PR-006`, `PR-009` y `kruchten1995`.
-- [ ] **P3-05** Resolver la duplicación de las fuentes de la vista física en `recursos/` y unificar «Testigo independiente» y «Sitio candidato» según la decisión vigente.
+- [x] **P3-01** Reemplazar las expresiones internas por una descripción directa de la arquitectura candidata. Los acuerdos del equipo se identifican por su ubicación en el registro de decisiones.
+- [x] **P3-02** Pasar a prosa cinco tablas explicativas. Se conservan como tablas las comparaciones de alternativas, los inventarios y las matrices de consulta.
+- [x] **P3-03** Revisar la redacción de la carga de eventos y la promoción del primario. El informe expresa la tasa como unos 200 eventos por minuto y explicita el aislamiento del primario anterior. Se corrigieron el texto fuera de margen y los encabezados de tabla repetidos antes de su primera fila.
+- [x] **P3-04** Referenciar todas las figuras y tablas que permanecen en el informe. Se comprobó el destino de los 64 enlaces en el PDF. El modelo 4+1 cita a Kruchten y se retiraron de la [bibliografía](latex/bibliografia.bib) las entradas sin uso `PR-006` y `PR-009`.
+- [x] **P3-05** Consolidar las fuentes vigentes de la vista física en [vistas-4-mas-1.md](recursos/vistas-4-mas-1.md) y trasladar las versiones históricas al [archivo de borradores](borradores-del-informe/recursos/). La figura regenerada identifica el testigo de quórum en Gran Mendoza (Cuyo), con el establecimiento sujeto a verificación de independencia.

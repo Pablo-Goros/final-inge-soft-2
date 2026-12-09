@@ -7,9 +7,10 @@
 AMBA y Córdoba son dos colocations con operadores independientes.
 Cada núcleo puede sostener hasta 200 consultas activas, incluidas las
 que se recuperan tras la caída del otro. Los bordes y el desborde
-nacional amplían la capacidad de medios. La figura distingue los enlaces
-de usuario, la replicación entre núcleos y el quórum con un testigo
-independiente en Gran Mendoza (Cuyo).
+nacional amplían la capacidad de medios. La figura~\ref{fig:despliegue-sitios}
+distingue los enlaces de usuario, la replicación entre núcleos y el testigo
+de quórum en Gran Mendoza (Cuyo). El establecimiento se selecciona después
+de verificar su independencia (sección~\ref{sec:vf-persistencia}).
 
 \begin{figure}[H]
   \centering
@@ -69,7 +70,7 @@ a IaaS \cite[p.~1]{PR-001}.
 
 \paragraph{Candidata para el desborde.}
 Se evalúa la zona local de AWS en Buenos Aires
-(\texttt{us-east-1-bue-1a}). La configuración propuesta usa instancias
+(\texttt{us-east-1-bue-1a}). El diseño de desborde usa instancias
 EC2 con disco de arranque EBS gp2, una subred pública de VPC con salida
 local a Internet y una IPv4 pública por nodo. El DNS y la asignación de
 salas siguen en los núcleos propios
@@ -120,22 +121,9 @@ El perfil nominal es 720p a 30 cuadros por segundo en cada sentido.
 Full HD se habilita cuando el cliente, la ruta y el nodo tienen
 margen. Con dos participantes y un bitrate de video \(b\) por cada
 uno, \(N\) consultas demandan \(2Nb\) de ingreso y \(2Nb\) de egreso
-en el conjunto de SFU. Los valores de la tabla son hipótesis para
-dimensionar la red con \(N=200\) en cualquiera de los núcleos.
-
-\begin{table}[H]
-  \centering
-  \caption{Tráfico de video por núcleo en el pico de 200 consultas.}
-  \begin{tabular}{@{}lrr@{}}
-    \toprule
-    \textbf{Bitrate por participante} & \textbf{Ingreso SFU} & \textbf{Egreso SFU} \\
-    \midrule
-    1,5 Mbps & 600 Mbps & 600 Mbps \\
-    2 Mbps   & 800 Mbps & 800 Mbps \\
-    3 Mbps   & 1,2 Gbps & 1,2 Gbps \\
-    \bottomrule
-  \end{tabular}
-\end{table}
+en el conjunto de SFU. Con \(N=200\), los bitrates de 1,5, 2 y 3~Mbps
+por participante requieren 600~Mbps, 800~Mbps y 1,2~Gbps respectivamente,
+tanto de ingreso como de egreso por núcleo.
 
 El bitrate de referencia del diseño es de 2~Mbps de video por
 participante y sentido. El audio Opus, las retransmisiones, SRTP, SFrame y
@@ -162,8 +150,9 @@ TURN y red en el sitio.
 \subsection{Plataforma de ejecución y operación}
 \label{sec:vf-plataforma}
 
-El esquema de un núcleo se repite en AMBA y Córdoba. Las aplicaciones
-se ejecutan como contenedores OCI sobre Podman y systemd en VMs KVM.
+El esquema de la figura~\ref{fig:despliegue-nucleo} se repite en AMBA
+y Córdoba. Las aplicaciones se ejecutan como contenedores OCI sobre
+Podman y systemd en VMs KVM.
 Las VMs y los hosts de medios usan una imagen común de sistema
 operativo inmutable con arranque verificado. El SFU y coturn usan
 servidores dedicados de medios. Las VMs de la
@@ -210,17 +199,18 @@ Véase sección~\ref{sec:pc-despliegue}.
 \label{sec:vf-persistencia}
 PostgreSQL y Patroni mantienen un único primario. Para confirmar una
 escritura clínica se exige el acuse durable de una réplica en el
-otro núcleo. La ubicación propuesta de dos nodos PostgreSQL por
-núcleo deja margen para reemplazos locales. Un acuse local no cubre
-la pérdida del sitio. Se recomienda medir la latencia de confirmación
-con los enlaces candidatos antes de dimensionar la plataforma.
+otro núcleo. Dos nodos PostgreSQL por núcleo dejan margen para
+reemplazos locales. Un acuse local no cubre la pérdida del sitio.
+La latencia de confirmación se mide con los enlaces candidatos
+antes de dimensionar la plataforma.
 
 Se operan dos clústeres de etcd separados, uno para Patroni y otro
 para asignaciones de medios. Cada clúster tiene un voto en AMBA,
-otro en Córdoba y un tercero en un colocation de Gran Mendoza (Cuyo).
-El tercer sitio aloja dos VMs, con redes y credenciales
-separadas. Se exige independencia de rutas físicas, tránsito, energía
-y operación respecto de ambos núcleos. Cada mayoría requiere dos votos
+otro en Córdoba y un tercero en el testigo de quórum de Gran Mendoza
+(Cuyo). El testigo aloja dos VMs con redes y credenciales separadas.
+La elección del establecimiento exige verificar que sus rutas físicas,
+operadores, tránsito, energía y acceso operativo sean independientes
+de ambos núcleos. Cada mayoría requiere dos votos
 \cite{etcd-quorum}. Con un voto en cada núcleo, la promoción exigiría
 que ambos estuviesen disponibles. Concentrar dos votos en un núcleo
 solo cubriría la caída del otro. La promoción clínica exige además
@@ -236,9 +226,9 @@ que falten y los consumidores deduplican por identificador. pgBackRest
 conserva los respaldos de PostgreSQL y archiva el WAL en un \emph{bucket}
 de Ceph RGW con \emph{Object Lock} en el otro sitio para restaurar un
 punto previo a una corrupción. El respaldo usa credenciales distintas
-de las del administrador de la base. Se propone una copia
-cifrada aislada para recuperar también cuando las credenciales
-operativas estén comprometidas. El objetivo de restauración de
+de las del administrador de la base. Una copia cifrada aislada permite
+recuperar también cuando las credenciales operativas estén comprometidas.
+El objetivo de restauración de
 cuatro horas requiere un ensayo con volumen representativo. Se mide
 también el último punto recuperable. La restauración de objetos de
 estudios se ensaya por separado.
@@ -297,9 +287,9 @@ demás planos.
 
 \subsection{Observación y alertas}
 \label{sec:vf-observacion}
-Cada núcleo conserva sus métricas operativas y se propone usar
-Prometheus para recolectarlas y Alertmanager para agrupar los avisos de
-una misma falla. Las sondas fuera de ambos núcleos usan cuentas de prueba
+Cada núcleo conserva sus métricas operativas. Prometheus las recolecta
+y Alertmanager agrupa los avisos de una misma falla. Las sondas fuera
+de ambos núcleos usan cuentas de prueba
 y llamadas sintéticas para ejercitar ingreso, asignación, audio y video.
 Una comprobación de puerto podría responder aunque el usuario no lograra
 establecer una ruta ICE. Se agregan estadísticas de clientes por sitio y
@@ -412,10 +402,20 @@ a confirmar con las mediciones de la sección~\ref{sec:vf-video}.
 \subsection{Inventario de despliegue por zona}
 \label{sec:vf-inventario}
 
+La tabla~\ref{tab:vf-inventario} ubica los servicios por zona e identifica
+sus conexiones y requisitos de capacidad.
+
 \begin{xltabular}{\linewidth}{@{}
     >{\raggedright\arraybackslash}p{0.23\linewidth}
     >{\raggedright\arraybackslash}p{0.30\linewidth}
     >{\raggedright\arraybackslash}X@{}}
+  \caption{Servicios y conexiones por zona de despliegue.}
+  \label{tab:vf-inventario}\\
+  \toprule
+  \textbf{Zona y plataforma} & \textbf{Servicios} &
+  \textbf{Conexiones y capacidad} \\
+  \midrule
+  \endfirsthead
   \toprule
   \textbf{Zona y plataforma} & \textbf{Servicios} &
   \textbf{Conexiones y capacidad} \\
