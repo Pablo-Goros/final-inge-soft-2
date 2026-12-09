@@ -62,11 +62,11 @@ gestionados o privativos del proveedor implica la reprobación automática
 
 ## Preguntas abiertas
 
-- Los [atributos de calidad](informe/atributos-de-calidad.md) proponen
+- Los [atributos de calidad](latex/secciones/atributos-de-calidad.tex) proponen
   umbrales para estabilidad, ingreso y validación de recetas. Queda
   por verificar el perfil de red, el universo de clientes y la carga
   de farmacia que cubrirán los ensayos.
-- La [vista física](informe/vista-fisica.md) define la caída de un
+- La [vista física](latex/secciones/vista-fisica.tex) define la caída de un
   sitio como caso de recuperación. Queda por medir las rutas de zonas
   remotas y la capacidad disponible en los sitios candidatos.
 - La [protección de tráfico](decisiones/propuesta/proteccion-del-trafico.md)

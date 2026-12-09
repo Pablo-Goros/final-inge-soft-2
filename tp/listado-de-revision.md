@@ -2,15 +2,15 @@
 
 Revisión consolidada de tres evaluaciones. Las casillas reflejan el estado inicial del listado. Marcá un ítem con `[x]` cuando el cambio esté verificado. Si el equipo lo descarta o lo posterga, dejá el motivo junto al ítem. Usá el identificador para referenciarlo en commits o discusiones.
 
-El informe se compila a partir de [LaTeX](latex/informe.tex). El [índice de trabajo](indice.md) enlaza las secciones en Markdown. Las observaciones sobre ambos formatos corresponden al momento de la revisión.
+La fuente canónica del informe es [LaTeX](latex/informe.tex). El [índice de trabajo](indice.md) apunta a sus secciones. Las observaciones sobre ambos formatos corresponden al momento de la revisión.
 
 ## P0 — Bloqueantes de entrega
 
 - [x] **P0-01** Incorporar en LaTeX la [introducción](informe/introduccion.md) y la [conclusión](informe/conclusion.md), que ya tienen texto en Markdown.
 - [ ] **P0-02** Configurar `\encargosfalse` en `latex/informe.tex` y resolver las seis marcas `\pendiente` detectadas en la revisión. La carátula también se comprueba en P0-03.
-- [ ] **P0-03** Completar la carátula con el apellido de Manuel, los legajos de Manuel, Mateo y Pablo, y la fecha de entrega confirmada. **Avance:** se cargaron el nombre completo y el legajo de Manuel, y el legajo de Pablo. Faltan el legajo de Mateo y la fecha exacta.
+- [ ] **P0-03** Completar la carátula con el apellido de Manuel, los legajos de Manuel, Mateo y Pablo, y la fecha de entrega confirmada. **Avance:** la carátula de LaTeX ya incluye los nombres completos y los legajos de todo el equipo. Falta la fecha exacta de entrega.
 - [ ] **P0-04** Unificar la tecnología elegida para objetos como Ceph RGW. Revisar `puntos-criticos.md`, `arquitectura.tex`, `contenedores-c4.md`, `identidad-y-control-de-acceso.md` y `orquestacion-y-despliegue.md`. Volver a generar `c4-contenedores-nucleo.png` y `vista-fisica-nucleo.png`.
-- [ ] **P0-05** Definir una fuente canónica para el informe. Alinear el orden de secciones de la versión de entrega con `tp/indice.md` y resolver la divergencia entre LaTeX y Markdown.
+- [ ] **P0-05** Definir una fuente canónica para el informe. Alinear el orden de secciones de la versión de entrega con `tp/indice.md` y resolver la divergencia entre LaTeX y Markdown. **Avance:** LaTeX es la fuente canónica y el índice sigue el orden de compilación. Queda cotejar los borradores Markdown, integrar en LaTeX el contenido vigente que falte y actualizar las referencias a los borradores que se retiren.
 
 ## P1 — Coherencia técnica
 

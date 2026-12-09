@@ -121,7 +121,7 @@ Ante pérdida total de conectividad IP, la consulta se pausa y queda
 disponible para reconexión dentro de su plazo. Quedan por ajustar los
 presupuestos de red y los umbrales de «cero fluctuación».
 [Consigna vigente, PR-001, p. 2](consigna.md) ·
-[Atributos de calidad](informe/atributos-de-calidad.md#3-rendimiento).
+[Atributos de calidad, subsección Rendimiento](latex/secciones/atributos-de-calidad.tex).
 
 ### 5. Ubicación del desborde de video
 

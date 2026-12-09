@@ -47,9 +47,12 @@
 
 ## Editar y revisar el informe
 
-- Mantené una sección por archivo en `informe/`. Usá el orden del índice
-  para armar el informe y actualizalo cuando cambien los archivos.
-  Coordiná los cambios a archivos compartidos y usá los mismos términos
+- Editá el informe en `latex/secciones/` y las referencias en
+  `latex/bibliografia.bib`. Mantené una sección principal por archivo.
+  Definí el orden en `latex/informe.tex` y sincronizá `indice.md` cuando
+  cambien el orden, los títulos o las rutas. Consultá `informe/` para
+  cotejar los borradores previos durante la revisión de P0-05.
+- Coordiná los cambios a archivos compartidos y usá los mismos términos
   en el texto, las decisiones y los diagramas.
 - Guardá las figuras en `recursos/` y usá enlaces relativos. Cuando la
   consigna requiera varias vistas, indicá qué explica cada una y mantené

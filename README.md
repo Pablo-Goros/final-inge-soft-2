@@ -13,9 +13,10 @@ decisiones de arquitectura y el material de referencia para fundamentarlas.
 - [Catálogo](fuentes/catalogo.yaml). Material teórico y precedentes de otros
   finales.
 
-Cada integrante puede trabajar en una sección de `tp/informe/`. Las decisiones
-que afectan varias secciones se registran en `tp/decisiones/` y se enlazan desde
-el informe. Las figuras (Graficos) se guardan en `tp/recursos/`.
+El informe se edita en `tp/latex/secciones/` y se compila desde
+`tp/latex/informe.tex`. Las decisiones que afectan varias secciones se
+registran en `tp/decisiones/` y se enlazan desde el informe. Las figuras
+se guardan en `tp/recursos/`.
 
 ## Incorporar material
 

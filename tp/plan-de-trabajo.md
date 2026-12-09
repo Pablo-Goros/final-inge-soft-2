@@ -10,8 +10,8 @@ según las [reglas del trabajo final](AGENTS.md).
 ## Reparto de temas de arquitectura
 
 Asignar una persona por bloque. Los temas de abajo sirven como punto de
-partida para el reparto. Consultar el estado de cada decisión en
-[Arquitectura candidata](informe/arquitectura.md#decisiones-relacionadas).
+partida para el reparto. Consultar las decisiones [aceptadas](decisiones/aceptado/)
+y las [propuestas](decisiones/propuesta/).
 
 | Bloque | Responsable |
 |---|---|
@@ -94,10 +94,10 @@ PDF quedan a cargo de todo el equipo.
 
 | Persona | Contenido propio | Diagramas | Edita |
 |---|---|---|---|
-| Pablo | Estructura en [Arquitectura candidata](informe/arquitectura.md); punto crítico «Despliegue con consultas activas» | Secuencia de su punto crítico | [Arquitectura candidata](informe/arquitectura.md) y [Vista física](informe/vista-fisica.md) |
-| Mateo | Medios en Arquitectura candidata; punto crítico «Transporte de video y adaptación de la llamada» | C4 de contexto, contenedores y componentes; plantilla común de diagramas; secuencia de su punto crítico | [Requisitos funcionales](informe/requisitos-funcionales.md), ordenados por importancia |
-| Manuel | Identidad y auditoría en Arquitectura candidata; puntos críticos «Validación de firma en farmacias» y «Caída del prestador de firma digital» | Vistas lógica, de desarrollo y física de 4+1; aprobación de las secuencias de todos, que forman las vistas de procesos y escenarios; secuencias de sus puntos críticos | [Atributos de calidad](informe/atributos-de-calidad.md) |
-| Lucas | Historia clínica, recetas y estudios en Arquitectura candidata; puntos críticos «Atención bajo demanda y reconexión», «Falla del control de salas», «Escrituras clínicas durante la caída de un sitio» y «Estudios durante la consulta» | Secuencias y estados de sus puntos críticos | [Supuestos](informe/supuestos.md) y [Riesgos, no riesgos y trade-offs](informe/riesgos-no-riesgos-y-trade-offs.md) |
+| Pablo | Estructura en Arquitectura candidata; punto crítico «Despliegue con consultas activas» | Secuencia de su punto crítico | [Arquitectura candidata](latex/secciones/arquitectura.tex) y [Vista física](latex/secciones/vista-fisica.tex) |
+| Mateo | Medios en Arquitectura candidata; punto crítico «Transporte de video y adaptación de la llamada» | C4 de contexto, contenedores y componentes; plantilla común de diagramas; secuencia de su punto crítico | [Funcionalidad requerida](latex/secciones/funcionalidad.tex), con las funciones ordenadas por importancia |
+| Manuel | Identidad y auditoría en Arquitectura candidata; puntos críticos «Validación de firma en farmacias» y «Caída del prestador de firma digital» | Vistas lógica, de desarrollo y física de 4+1; aprobación de las secuencias de todos, que forman las vistas de procesos y escenarios; secuencias de sus puntos críticos | [Atributos de calidad](latex/secciones/atributos-de-calidad.tex) |
+| Lucas | Historia clínica, recetas y estudios en Arquitectura candidata; puntos críticos «Atención bajo demanda y reconexión», «Falla del control de salas», «Escrituras clínicas durante la caída de un sitio» y «Estudios durante la consulta» | Secuencias y estados de sus puntos críticos | [Supuestos](latex/secciones/supuestos.tex) y [Riesgos, no riesgos y trade-offs](latex/secciones/riesgos-no-riesgos-y-trade-offs.tex) |
 
 ### Formato común
 
