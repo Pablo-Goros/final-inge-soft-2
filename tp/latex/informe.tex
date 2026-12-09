@@ -14,7 +14,7 @@
 % --- Idioma y tipografía ---
 \usepackage[utf8]{inputenc}
 \usepackage[T1]{fontenc}
-\usepackage[spanish,es-noquoting,es-tabla]{babel}
+\usepackage[spanish,es-noshorthands,es-tabla]{babel}
 \usepackage{lmodern}
 \usepackage{microtype}
 \usepackage{csquotes}
@@ -30,11 +30,13 @@
 \usepackage{booktabs}
 \usepackage{longtable}
 \usepackage{tabularx}
+\usepackage{xltabular}
 \usepackage{array}
 \usepackage{float}
 \usepackage{caption}
+\captionsetup[table]{position=top,skip=4pt}
 \usepackage{listings}
-\usepackage{xcolor}
+\usepackage[table]{xcolor}
 \usepackage{enumitem}
 
 % --- Recuadros de encargo ---
@@ -48,11 +50,22 @@
 % Las figuras se guardan en tp/recursos, según las reglas del trabajo final.
 \graphicspath{{../recursos/}{figuras/}}
 
+\setlength{\headheight}{14pt}
 \pagestyle{fancy}
 \fancyhf{}
 \fancyhead[L]{Plataforma de Telemedicina en Tiempo Real}
 \fancyhead[R]{Ingeniería del Software II}
 \fancyfoot[C]{\thepage}
+
+% \paragraph como título propio (no en línea), así no queda debajo de una
+% tabla que lo sigue.
+\titleformat{\paragraph}[hang]{\normalfont\bfseries}{}{0pt}{}
+\titlespacing*{\paragraph}{0pt}{1.5ex plus .5ex minus .2ex}{0.6ex}
+
+% Tablas más legibles: más aire entre filas de varias líneas.
+\renewcommand{\arraystretch}{1.3}
+\AtBeginEnvironment{xltabular}{\setlength{\aboverulesep}{0pt}\setlength{\belowrulesep}{0pt}\rowcolors{3}{white}{gray!10}}
+\AtBeginEnvironment{tabularx}{\setlength{\aboverulesep}{0pt}\setlength{\belowrulesep}{0pt}\rowcolors{2}{gray!10}{white}}
 
 \lstset{basicstyle=\ttfamily\small,breaklines=true,frame=single}
 
