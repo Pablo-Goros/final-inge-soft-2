@@ -54,6 +54,13 @@ consulta según su estado y libera la capacidad asociada.
 [Requisitos de reconexión](../../requisitos-de-producto.md#alcance-acordado) ·
 [Reserva de medios ante una caída de sitio](asignacion-de-servidores-de-medios.md).
 
+### Espera por capacidad de medios
+
+Durante una saturación se aplica el
+[plazo de espera aceptado](../aceptado/espera-por-saturacion-de-medios.md).
+Si también vence la retención por desconexión, se registra la causa del
+primer cierre confirmado.
+
 ## Verificación
 
 Se prueban dos médicos tomando el mismo pedido, caída del orquestador
@@ -66,3 +73,6 @@ Mientras el paciente está desconectado, los pedidos conectados siguen
 avanzando. Una consulta confirmada puede retomarse con la misma asignación
 dentro de los 5 minutos. Después del vencimiento se verifica el cierre y
 la liberación del lugar o de la asignación.
+Con medios saturados, se comprueba el aviso y el cierre a los 15 minutos,
+incluida la carrera con una confirmación. Debe quedar un único resultado
+y la reserva se libera si el pedido se cierra.

@@ -147,8 +147,9 @@ Veredictos del debate (R: rendimiento y operación; S: seguridad):
 ### Autoridad de la sala y estado del SFU
 
 El borrador usa un etcd de medios separado del etcd clínico, con un
-votante en AMBA, otro en Córdoba y el tercero en el sitio candidato de
-Cuyo. Al perder un sitio, los dos votantes alcanzables conservan la
+votante en AMBA, otro en Córdoba y el tercero en
+[Gran Mendoza](../aceptado/ubicacion-del-testigo-de-quorum.md).
+Al perder un sitio, los dos votantes alcanzables conservan la
 autoridad. El orquestador confirma por transacción la asignación
 `salas/<sala_id>` con el principal, la reserva, el sitio que coordina
 la sala y la generación. La sala usa un identificador opaco distinto
@@ -236,7 +237,7 @@ operación y se prueban durante el alta y la reconexión.
 Si no puede confirmarse de forma consistente el turno o su servidor,
 los nuevos pedidos permanecen en espera y los medios sanos continúan.
 Las reconexiones usan primero el destino autorizado y comprobable de la
-sala. El quórum del sitio sobreviviente más Cuyo permite confirmar la
+sala. El quórum del sitio sobreviviente más Gran Mendoza permite confirmar la
 generación nueva. Las cachés ayudan a detectar y diagnosticar, y el
 registro con quórum mantiene una sola asignación autorizada.
 
@@ -254,7 +255,7 @@ registro con quórum mantiene una sola asignación autorizada.
 | Un borde pierde el enlace con el centro | Las salas del borde siguen | El borde deja de ser elegible (su latido no llega) y los ingresos nuevos van a los colocation |
 | Cliente que reporta pérdidas falsas | Riesgo de migraciones en bucle | Sin corroboración no se migra. El destino es siempre la reserva, con un límite por sala |
 | SFU falsificado o con certificado revocado | — | No recibe salas |
-| Ocupación nacional > 70 % (supuesto) | Riesgo de saturación | El orquestador pide el alta de SFU de desborde. Si se agota la capacidad de admisión, se priorizan consultas activas y reconexiones. Los ingresos nuevos esperan |
+| Se cumple un [criterio de activación](../aceptado/activacion-del-desborde-de-medios.md) | Riesgo de saturación | El orquestador solicita el desborde. Al agotarse el margen, prioriza reconexiones y aplica la [espera por saturación](../aceptado/espera-por-saturacion-de-medios.md) a los pedidos nuevos |
 
 ## Consecuencias
 

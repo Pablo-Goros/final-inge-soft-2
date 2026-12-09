@@ -208,7 +208,10 @@ a seguridad y cumplimiento, pendientes de aceptación por el equipo.
 
 ### Aceptadas
 
-Todavía no hay decisiones aceptadas.
+- [Activación del desborde de medios](../decisiones/aceptado/activacion-del-desborde-de-medios.md)
+- [Espera por saturación de medios](../decisiones/aceptado/espera-por-saturacion-de-medios.md)
+- [Plazos de drenaje de medios](../decisiones/aceptado/plazos-de-drenaje-de-medios.md)
+- [Ubicación del testigo de quórum](../decisiones/aceptado/ubicacion-del-testigo-de-quorum.md)
 
 ### Propuestas
 

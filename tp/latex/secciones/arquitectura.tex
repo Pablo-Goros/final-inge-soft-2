@@ -1,23 +1,6 @@
 \section{Arquitectura candidata}
 \label{sec:arquitectura}
 
-\encargo{Pablo (editor de toda la sección)}{%
-Es la sección más pesada y la que más mira la cátedra. La consigna pide,
-para cada capa o componente, \emph{la implementación elegida, las razones,
-las debilidades y las opciones analizadas}, con referencias, y explicar
-cómo la arquitectura resuelve cada atributo de calidad. También pide
-detalle de lenguaje, frameworks, librerías, metodologías y procesos.
-\begin{itemize}[nosep]
-  \item Cada responsable escribe su subsección con la plantilla de abajo.
-        Pablo unifica la voz, elimina repeticiones entre subsecciones y
-        verifica que los nombres coincidan con los diagramas C4 y 4+1.
-  \item Fuentes: \texttt{tp/informe/arquitectura.md} y las propuestas de
-        \texttt{tp/decisiones/propuesta/}. Las decisiones ya están tomadas:
-        se trata de pasarlas a prosa justificada, no de rediscutirlas.
-  \item Nada de servicios gestionados ni privativos: si aparece un
-        producto, aclarar que es autooperado y su licencia.
-\end{itemize}}
-
 % ---------------------------------------------------------------------------
 % PLANTILLA POR COMPONENTE (copiar en cada subsección):
 %
@@ -37,36 +20,63 @@ detalle de lenguaje, frameworks, librerías, metodologías y procesos.
 \subsection{Visión general y estilo arquitectónico}
 \label{sec:arq-vision}
 
-\encargo{Pablo}{%
-\begin{itemize}[nosep]
-  \item Presentar los dos planos: \textbf{plano de medios} (señalización,
-        orquestador y SFU) y \textbf{núcleo clínico} modular con unidades
-        de ejecución aisladas por función, red y credenciales.
-  \item Justificar el estilo frente a las alternativas de la propuesta de
-        descomposición: monolito con señalización adentro, microservicio
-        por módulo clínico y núcleo modular aislado (elegido, C').
-        Usar EXT-001, secciones «Estilos Arquitectónicos» y
-        «Microservicios», y la devolución de Clases Virtuales (PR-005).
-  \item Tabla de límites de ejecución y de datos de
-        \texttt{arquitectura.md}: un código base, \comp{api-clinica},
-        PostgreSQL con esquemas y roles por módulo, rol de validación
-        separado, acceso acotado al HSM, señalización separada del SFU,
-        canales independientes en el cliente.
-  \item Cerrar con cómo se verificaría: reinicio de la API clínica con
-        200 consultas activas sin cortar llamadas.
-\end{itemize}}
+La plataforma separa el \textbf{núcleo clínico} del \textbf{plano de
+medios}. El núcleo organiza atención, historia clínica, recetas y
+estudios en módulos. Sus roles se despliegan en unidades con redes y
+credenciales propias. En medios, la señalización intercambia mensajes
+con los clientes, el orquestador confirma la asignación de salas y los
+SFU reenvían audio y video cifrados. La llamada y las operaciones clínicas
+usan conexiones independientes. Si una versión de la API se reinicia,
+la sesión de medios puede continuar mientras sus transportes sigan sanos
+\cite[p.~2]{PR-001}.
+
+Una aplicación que incluyera la señalización compartiría su ciclo de
+vida con la API clínica. Un microservicio por módulo clínico daría más
+independencia, con el costo de coordinar fallas y cambios de estado
+entre servicios. Se propone un núcleo modular con roles de ejecución
+aislados. Así las operaciones clínicas pueden registrar sus cambios,
+la deduplicación y su auditoría dentro de una transacción local.
+La API comparte recursos entre sus módulos y requiere limitar las
+conexiones de integraciones lentas. Los roles separados agregan
+configuración de red, permisos y capacidad por zona
+\cite[secciones «Estilos Arquitectónicos» y «Microservicios»]{EXT-001}.
+
+\begin{xltabular}{\linewidth}{@{}p{0.28\linewidth}X@{}}
+  \toprule
+  \textbf{Límite} & \textbf{Responsabilidad y efecto} \\
+  \midrule
+  \endhead
+  Código base y versión del núcleo &
+  El pipeline genera una imagen por rol. Mantener una versión común
+  facilita coordinar contratos y esquemas durante el despliegue. \\
+  \comp{api-clinica} &
+  Reúne atención, historia clínica, recetas y metadatos de estudios.
+  Mantiene locales las transacciones clínicas y acota los recursos de
+  las integraciones mediante pools separados. \\
+  PostgreSQL compartido &
+  Los esquemas y roles por módulo limitan el acceso. Una base por módulo
+  daría más aislamiento y exigiría coordinar escrituras y respaldos. \\
+  Validación en farmacias &
+  El rol \comp{validacion} tiene capacidad propia y acceso acotado a
+  evidencia y auditoría de recetas. Las ráfagas de farmacia se atienden
+  con recursos separados de los de la API clínica. \\
+  Uso del HSM &
+  El rol \comp{firma} concentra las operaciones autorizadas sobre claves de
+  plataforma. La firma del médico depende del prestador externo. \\
+  Control y transporte &
+  El orquestador confirma el destino de sala, la señalización lo comunica
+  y el cliente establece WebRTC con el SFU asignado o a través de TURN.
+  La operación clínica usa HTTPS. \\
+  \bottomrule
+\end{xltabular}
+
+En preproducción se reinicia la API clínica con 200 consultas activas y
+se comparan cierres y congelamientos con una ejecución sin cambios.
+También se satura el portal de farmacias y se comprueba desde su zona
+que los permisos impidan acceder al historial clínico y al HSM.
 
 \subsection{Vistas C4}
 \label{sec:arq-c4}
-
-\encargo{Pablo}{%
-Mateo dejó los diagramas y un borrador de cada párrafo. Falta unificar la
-redacción con el resto de la sección. Las fuentes están en
-\texttt{tp/recursos/contexto-c4.md}, \texttt{contenedores-c4.md} y
-\texttt{componentes-c4.md}. Si cambia un nombre, hay que cambiarlo en el
-diagrama y volver a exportarlo con
-\texttt{herramientas/renderizar\_diagramas.py}
-(\texttt{tp/recursos/plantilla-de-diagramas.md}).}
 
 El modelo C4 describe el sistema en niveles de detalle creciente
 \cite{brown-c4,EXT-001}. El contexto muestra quién usa la plataforma y con
@@ -111,8 +121,9 @@ de Keycloak. Opera los datos clínicos por HTTPS con DPoP contra
 viajan directo al SFU asignado, o por coturn cuando la red solo permite
 TLS en el puerto 443. La señalización pide la asignación al orquestador
 por NATS y la lee del etcd de medios, donde solo escribe el orquestador.
-Los datos clínicos y los medios usan conexiones independientes: una
-descarga o un reintento clínico no comparte el camino de la llamada.
+Los datos clínicos y los medios usan conexiones independientes.
+Una descarga o un reintento clínico puede compartir el enlace del
+usuario. El cliente da prioridad a los medios durante la consulta.
 
 \begin{figure}[tbp]
   \centering
@@ -1581,39 +1592,154 @@ los datos después.
 \subsection{Comunicación, persistencia e infraestructura}
 \label{sec:arq-infra}
 
-\encargo{Pablo}{%
-\begin{itemize}[nosep]
-  \item \textbf{Comunicación entre componentes}: NATS para lo efímero,
-        JetStream para eventos durables, outbox transaccional en PostgreSQL;
-        RabbitMQ con colas quorum como alternativa evaluada.
-  \item \textbf{Persistencia}: PostgreSQL con Patroni, primario único y
-        acuse síncrono en el otro sitio; respaldo y recuperación.
-  \item \textbf{Plataforma}: colocation nacional en AMBA y Córdoba con
-        operadores distintos; desborde IaaS opcional en Argentina, sin
-        servicios gestionados.
-  \item \textbf{Orquestación y despliegue}: contenedores OCI con
-        systemd/Podman y Quadlet, VMs KVM, SO inmutable con \texttt{mkosi},
-        OpenTofu y Ansible; Kubernetes autooperado como alternativa.
-  \item \textbf{Monitoreo}: sondas externas a los dos sitios, observación
-        local por sitio, métricas de la llamada sin datos clínicos.
-\end{itemize}}
+\paragraph{Comunicación.}
+NATS Core transporta mensajes efímeros de señalización. JetStream
+retiene los eventos que requieren reentrega. Usar solo NATS Core dejaría
+sin recuperación al consumidor desconectado. RabbitMQ con colas de
+quórum también cubre el trabajo durable. NATS con JetStream reúne ambas
+modalidades en una plataforma autooperada y separa los permisos de
+medios y clínica mediante cuentas. Operar un broker con estado agrega
+replicación, respaldo y monitoreo \cite{nats-jetstream}.
+
+La API guarda el dato clínico y una entrada de \emph{outbox} en la misma
+transacción de PostgreSQL. El proceso \comp{relay-outbox} publica en
+JetStream y puede volver a hacerlo si pierde el acuse. Los consumidores
+deduplican por identificador; los mensajes llevan referencias opacas y
+los consumidores autorizados consultan los datos por su canal. El
+espejo asíncrono puede atrasarse. El estado que autoriza un destino de
+sala se conserva en el etcd de medios. El ensayo corta JetStream tras
+confirmar una escritura, lo repone y comprueba que se recuperen los
+eventos pendientes con un solo efecto por identificador.
+
+\paragraph{Persistencia y plataforma.}
+PostgreSQL con Patroni mantiene un primario único y confirma las
+escrituras clínicas cuando existe una copia durable en el otro núcleo.
+Esto protege los cambios confirmados y agrega latencia entre sitios.
+Si falta el acuse remoto, la operación queda pendiente. Los respaldos y
+el archivo WAL permiten volver a un punto previo a un borrado o una
+corrupción. La sección~\ref{sec:vf-persistencia} describe las condiciones
+de promoción y restauración.
+
+Se propone hardware propio en dos instalaciones de colocation,
+administradas por operadores distintos en AMBA y Córdoba. Se conserva
+el control sobre datos, claves y software, mientras la redundancia
+física y la intervención local se contratan por SLA. Se evaluó construir
+un centro propio, con mayor carga operativa, y alojar todo en IaaS,
+que exige demostrar la independencia de los sitios y la custodia de
+claves. Se evalúa IaaS nacional para el desborde de medios. La reserva
+para recuperar el pico se instala en los dos núcleos
+\cite[p.~1]{PR-001}\cite[\S\S~4.2.1 y 4.2.6]{PR-003}.
+
+\paragraph{Ejecución y observación.}
+Los contenedores OCI se ejecutan con Podman y unidades Quadlet de systemd.
+Las aplicaciones usan VMs KVM y los medios, hosts dedicados. Se propone
+una imagen inmutable de sistema con \texttt{mkosi}, infraestructura
+declarada con OpenTofu y configuración reproducible con Ansible.
+Kubernetes autooperado aporta reposición automática. Con hardware fijo
+y un SFU ligado a una interfaz y una dirección públicas, su planificador
+aporta poco al traslado de una sala activa. La estrategia elegida
+requiere implementar y ensayar la reposición, el drenaje y la reversión.
+La sección~\ref{sec:vf-plataforma} explica los trayectos de red y la
+sección~\ref{sec:vf-observacion} describe la observación local y las
+sondas externas sin datos clínicos.
 
 \subsection{Tecnologías, metodología y proceso de desarrollo}
 \label{sec:arq-desarrollo}
 
-\encargo{Pablo, con aportes de todos}{%
-La consigna lo pide explícitamente: lenguajes, frameworks, librerías,
-metodologías y procesos. Tabla única con componente, lenguaje, framework y
-librerías principales, licencia y por qué. Después, el proceso: control de
-versiones, revisión, pruebas (unitarias, integración, carga, caos),
-integración continua, imágenes firmadas y estrategia de despliegue con
-consultas activas (referencia al punto crítico).}
+La tabla resume las tecnologías candidatas de implementación. La versión
+del JDK se define con una prueba conjunta de Spring Boot, Spring Modulith
+y EU DSS sobre la imagen OCI elegida. Java 21 sirve de referencia para
+comparar Java 25 mediante los casos de firma y validación.
+
+\begin{xltabular}{\linewidth}{@{}
+    >{\raggedright\arraybackslash}p{0.19\linewidth}
+    >{\raggedright\arraybackslash}p{0.36\linewidth}
+    >{\raggedright\arraybackslash}X@{}}
+  \toprule
+  \textbf{Componente} & \textbf{Tecnologías candidatas} &
+  \textbf{Criterio de elección} \\
+  \midrule
+  \endhead
+  Núcleo clínico &
+  OpenJDK (GPLv2 con Classpath Exception), Spring Boot y Spring
+  Modulith (Apache 2.0) &
+  Mantener transacciones locales y comprobar dependencias entre módulos
+  y ciclos en integración continua \cite{spring-modulith}. \\
+  Validación de recetas &
+  Java y EU DSS (LGPL-2.1) &
+  Validar PAdES mediante una biblioteca especializada. Ver
+  sección~\ref{sec:arq-recetas}. \\
+  Control de medios &
+  Node.js (MIT), TypeScript (Apache 2.0), API de mediasoup (ISC) &
+  Usar la API nativa de control del SFU y tipar contratos internos.
+  Se validan al recibir los mensajes de red. \\
+  Mensajería y datos &
+  NATS y JetStream (Apache 2.0), PostgreSQL (PostgreSQL License) &
+  Separar reentrega durable y transacciones clínicas de los mensajes
+  efímeros. \\
+  Ejecución &
+  Podman (Apache 2.0) con Quadlet, OpenTofu (MPL 2.0) y Ansible
+  (\emph{ansible-core}, GPLv3 o posterior) &
+  Reproducir el mismo despliegue por zona con imágenes versionadas
+  e inventario declarado. \\
+  \bottomrule
+\end{xltabular}
+
+El equipo trabaja en iteraciones guiadas por escenarios, empezando por
+los que podrían cambiar la arquitectura, como una asignación doble o
+la caída de un sitio. Cada cambio se versiona, se revisa y pasa por
+integración continua. Las pruebas unitarias cubren reglas de negocio.
+Las de integración comprueban contratos, permisos y compatibilidad de
+esquema. En preproducción se ensayan la carga acordada, la pérdida de
+dependencias y el despliegue con datos sintéticos. Se firma cada imagen
+y se promueve por \emph{digest} el artefacto ya probado. El costo es
+mantener un entorno representativo y repetir los ensayos cuando cambien
+el despliegue o los contratos
+\cite[sección «Attribute Driven Design»]{EXT-001}\cite[p.~1]{PR-001}.
+La reversión con llamadas activas se describe en la
+sección~\ref{sec:pc-despliegue}.
 
 \subsection{Cómo la arquitectura resuelve cada atributo}
 \label{sec:arq-atributos}
 
-\encargo{Pablo}{%
-Tabla de cierre: una fila por atributo de calidad, en el mismo orden que la
-sección~\ref{sec:atributos}, con los mecanismos que lo resuelven y la
-sección o punto crítico donde se desarrolla. Es la trazabilidad que pide la
-consigna.}
+\begin{xltabular}{\linewidth}{@{}p{0.23\linewidth}X@{}}
+  \toprule
+  \textbf{Atributo} & \textbf{Respuesta de diseño} \\
+  \midrule
+  \endhead
+  Seguridad &
+  Cifrado por cuadro, canales internos autenticados y control de acceso
+  por consulta y zona. Véanse
+  secciones~\ref{sec:arq-identidad}--\ref{sec:arq-custodia}. \\
+  Disponibilidad &
+  Ingresos redundantes y capacidad de medios instalada en ambos núcleos.
+  Véase sección~\ref{sec:vf-sitios}. \\
+  Rendimiento &
+  Transporte de medios independiente, adaptación por sentido y menor
+  prioridad para transferencias de estudios. Véanse
+  secciones~\ref{sec:pc-video} y~\ref{sec:pc-estudios}. \\
+  Tolerancia a fallas &
+  SFU de reserva, reasignación por generación y continuidad de medios
+  sanos ante pérdida del control. Véase sección~\ref{sec:pc-control-salas}. \\
+  Confiabilidad &
+  Acuse durable intersitio y reintentos con identificador estable.
+  Véase sección~\ref{sec:pc-escrituras}. \\
+  Auditabilidad &
+  Registro de accesos y operaciones con autorización y evidencia
+  trazable. Véase sección~\ref{sec:arq-identidad}. \\
+  Escalabilidad &
+  Capacidad de medios por host, bordes medidos y desborde IaaS sujeto a
+  habilitación. Véanse secciones~\ref{sec:vf-bordes} y~\ref{sec:vf-video}. \\
+  Interoperabilidad &
+  Consulta y publicación autorizadas mediante el conector FHIR, con
+  entrega asíncrona desde el \emph{outbox}. Véase
+  sección~\ref{sec:arq-hc}. \\
+  Usabilidad &
+  Espera y reconexión con identidad de consulta preservada, y estados
+  visibles ante interrupciones clínicas. Véanse
+  secciones~\ref{sec:pc-admision} y~\ref{sec:pc-escrituras}. \\
+  Mantenibilidad &
+  Imágenes reproducibles, cambio gradual, drenaje y posibilidad de
+  reversión. Véase sección~\ref{sec:pc-despliegue}. \\
+  \bottomrule
+\end{xltabular}

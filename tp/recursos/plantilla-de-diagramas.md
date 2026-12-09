@@ -113,7 +113,7 @@ classDef restringida fill:#f5eef8,stroke:#715881
 | Red Nacional de Salud Digital | Bus de Interoperabilidad FHIR | Historia clínica |
 | Certificador principal, Certificador de respaldo | Firma digital remota | Custodia y firma |
 | RENAPER, Mi Argentina, REFEPS, REFES | Identidad de personas, matrícula y establecimientos | Identidad |
-| AMBA, Córdoba, Cuyo | Núcleos nacionales y sitio del testigo de quórum | [Despliegue geográfico](../decisiones/propuesta/despliegue-geografico-y-continuidad.md) |
+| AMBA, Córdoba, Gran Mendoza | Núcleos nacionales y zona del testigo de quórum | [Ubicación del testigo](../decisiones/aceptado/ubicacion-del-testigo-de-quorum.md) |
 
 ## Nombres de estados
 

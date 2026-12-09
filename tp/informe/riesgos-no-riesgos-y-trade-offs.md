@@ -10,6 +10,15 @@
   La recuperación acordada se dimensiona con capacidad nacional propia.
   El efecto sobre los pedidos nuevos depende de la política de admisión
   y del perfil de espera. [Propuesta de infraestructura](../decisiones/propuesta/plataforma-de-infraestructura.md#capacidad-de-medios-y-admisión-en-picos).
+- Una ruta, instalación o dependencia operativa compartida puede dejar
+  inaccesibles un núcleo y el testigo de quórum en el mismo incidente.
+  Se comprueba la independencia física y se ensaya una pérdida
+  simultánea antes de dar por cubierta la promoción automática.
+  [Vista física](vista-fisica.md#persistencia-quórum-y-respaldo).
+- Un drenaje largo puede demorar un parche. Se comprueba la reserva
+  antes de retirar el nodo y se ensaya por separado la migración a la
+  reserva para intervenciones urgentes.
+  [Despliegue con consultas activas](puntos-criticos.md#despliegue-con-consultas-activas).
 
 ## Compromisos del diseño
 

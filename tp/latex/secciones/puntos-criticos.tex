@@ -436,8 +436,58 @@ ellos, a costa de demorar nuevas emisiones mientras falte la segunda copia.
 
 \subsection{Despliegue con consultas activas}
 \label{sec:pc-despliegue}
-\encargo{Pablo}{%
-Cómo actualizar y revertir el núcleo clínico y el plano de medios sin
-cortar llamadas: convivencia de versiones, drenado de SFU, migraciones de
-esquema compatibles hacia atrás. Secuencia del despliegue. Fuente:
-\texttt{orquestacion-y-despliegue.md}.}
+
+Una actualización planificada debe preservar las llamadas en curso y la
+capacidad para recuperar el pico si cae un núcleo. Antes de iniciar el
+drenaje y antes de retirar un nodo, operaciones comprueba que cada núcleo
+pueda sostener 200 consultas a 720p30 con el lote fuera de servicio. Si
+falta margen, se aplaza el retiro. Si se pierde durante el drenaje, se
+suspende el cambio y se reincorpora el nodo si está sano
+\cite[pp.~1--2]{PR-001}.
+
+\paragraph{Actualización de medios.}
+El orquestador excluye al nodo en drenaje de las nuevas asignaciones.
+Las salas y los relays TURN activos se mantienen hasta terminar. Se
+actualiza primero un nodo canario y se verifica con una llamada sintética.
+Si la sonda falla, se recupera la imagen anterior y se prueba antes de
+habilitar el nodo. Si la regresión se detecta después de habilitarlo, se
+vuelve a drenar antes de revertir. En ambos casos se detiene el lote. El
+drenaje evita la ráfaga de reconexiones de un reinicio simultáneo y el
+corte de una migración anticipada. Extiende, a cambio, la ventana de
+mantenimiento. Si quedan salas o relays activos a los 30 minutos desde
+el inicio del drenaje, se avisa a operaciones. Si siguen activos a los
+60 minutos, se suspende el lote planificado, se rehabilita el nodo si
+es apto para operar y se reprograma para una franja de menor demanda.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth,height=0.64\textheight,keepaspectratio]{despliegue-con-consultas-activas.png}
+  \caption{Secuencia de actualización de medios y del núcleo clínico.}
+  \label{fig:pc-despliegue}
+\end{figure}
+
+\paragraph{Actualización clínica y reversión.}
+La API clínica usa un despliegue azul-verde. Primero se amplía el esquema
+de datos de manera compatible con ambas versiones. HAProxy deriva una
+fracción del tráfico a la versión nueva y aumenta su peso al verificar
+los flujos clínicos. Si hay una regresión, devuelve el tráfico a la
+versión anterior. Los reintentos conservan el identificador de operación
+para evitar efectos duplicados. La contracción del esquema y la
+eliminación de contratos antiguos se difieren hasta cerrar la ventana de
+reversión. La estrategia exige capacidad para ejecutar ambas versiones
+durante el cambio. La señalización se actualiza por lotes. Los clientes
+pueden reconectar la WSS y recuperar la asignación de etcd mientras los
+transportes sanos siguen activos.
+
+\paragraph{Verificación.}
+En preproducción se despliega con 200 consultas activas y escrituras
+clínicas concurrentes. Se verifica que el mantenimiento cause cero
+llamadas cerradas o interrumpidas y no consuma la reserva. Con una sala
+y su relay activos más de 60 minutos, se verifica la alerta a los 30
+y la suspensión del lote sin corte. Se inyecta
+una regresión en cada plano para comprobar que se detenga el avance y,
+al revertir la API, que cada escritura reintentada produzca un solo
+efecto. Para un parche urgente, operaciones puede autorizar y registrar
+una migración anticipada al SFU de reserva. Se ensaya esa rama por
+separado y se miden el corte de medios y la proporción de salas que se
+recuperan (sección~\ref{sec:pc-control-salas}).

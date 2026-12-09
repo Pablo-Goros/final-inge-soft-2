@@ -17,7 +17,7 @@ sequenceDiagram
     Sen->>Orq: Pide la recuperación de la sala
     Note over Orq: Verifica que la reserva siga enviando su latido
     Orq->>Reg: Pasa el destino a la reserva con generación + 1 (CAS)
-    alt Hay quórum: 2 de 3 votos (AMBA, Córdoba y Cuyo)
+    alt Hay quórum: 2 de 3 votos (AMBA, Córdoba y Gran Mendoza)
         Reg-->>Orq: Confirma la nueva generación
         Orq-->>Sen: Destino vigente y generación
         Sen-->>C: Parámetros ICE y DTLS del SFU de reserva

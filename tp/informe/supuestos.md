@@ -14,8 +14,10 @@ se acumulan unos 83 pedidos adicionales antes de considerar abandonos.
 
 Quedan por estimar las llegadas por franja, los médicos disponibles,
 la distribución de duración, los abandonos y los reintentos. Esos
-datos condicionan el máximo de espera, el límite de pedidos pendientes
-y la capacidad del canal de espera.
+datos permiten validar el plazo adoptado de 15 minutos para un pedido
+que sigue en cola por saturación de medios, el límite de pedidos
+pendientes y la capacidad del canal de espera.
+[Decisión de espera por saturación](../decisiones/aceptado/espera-por-saturacion-de-medios.md).
 
 ## Parámetros pendientes de verificar
 
@@ -23,9 +25,12 @@ y la capacidad del canal de espera.
 |---|---|
 | Bitrate para 720p30, fracción de relay TURN y rutas desde las redes cubiertas | Capacidad de medios, reserva por sitio y ubicación de bordes |
 | Condiciones de red del ensayo de recuperación y validación asistencial de los plazos de retención | Detección, readmisión y reintentos de reconexión |
-| Independencia de energía, tránsito y control de los sitios candidatos | Recuperación intersitio y ubicación del testigo |
-| Tipo de VM, cuotas y tiempo de alta de una IaaS nacional | Viabilidad del desborde opcional |
+| Independencia de energía, tránsito y operación entre AMBA, Córdoba y el sitio candidato de Gran Mendoza | La caída de un núcleo debe dejar dos votos por clúster. Si se detecta un punto de falla común, hay que cambiar la ubicación o la conectividad del testigo. |
+| Cuotas, perfil de VM y alta del desborde IaaS nacional en hasta cinco minutos, como hipótesis | El margen preventivo debe cubrir el tiempo de alta. Si tarda más, hay que adelantar la activación, ampliar la capacidad propia o ajustar la política de admisión. |
 | Capacidad útil por servidor y RPO recuperable de respaldos | Número de hosts y capacidad de red y almacenamiento para cumplir los objetivos |
+| Distribución de duración de las consultas y de los relays durante el drenaje | La media de diez minutos sirve para estimar carga. Se mide cuánto tarda en terminar el último transporte para validar los plazos de alerta a los 30 minutos y suspensión a los 60. |
+
+[Vista física](vista-fisica.md) · [Despliegue con consultas activas](puntos-criticos.md#despliegue-con-consultas-activas).
 
 ## Pendientes de datos, seguridad y desarrollo
 

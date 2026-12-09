@@ -61,6 +61,7 @@ AMBA y Córdoba tienen operadores distintos. Cada núcleo tiene capacidad
 propia para sostener hasta 200 consultas activas al caer el otro.
 
 ```mermaid
+%% salida: vista-fisica-sitios.png
 flowchart TB
     cliente["Pacientes y médicos"]
     subgraph nucleos[" "]
@@ -69,7 +70,7 @@ flowchart TB
         cba["Córdoba · Operador 2<br/>Capacidad propia<br/>Hasta 200 consultas"]
         amba <-->|"Dos rutas WireGuard<br/>WAL/TLS y espejo JetStream"| cba
     end
-    testigo["Testigo independiente<br/>Cuyo como candidato<br/>Un voto por clúster etcd"]
+    testigo["Testigo independiente<br/>Gran Mendoza (Cuyo)<br/>Un voto por clúster etcd"]
     extra["Medios adicionales en Argentina<br/>Bordes con SFU y TURN<br/>Desborde opcional en VMs IaaS"]
 
     cliente -->|HTTPS/WSS y medios| nucleos
@@ -79,6 +80,8 @@ flowchart TB
     classDef adicional fill:#edf6f3,stroke:#49756d
     class extra,testigo adicional
 ```
+
+[Decisión de ubicación del testigo](../decisiones/aceptado/ubicacion-del-testigo-de-quorum.md).
 
 ## Vista física. Zonas y conexiones de un núcleo
 

@@ -1,15 +1,6 @@
 \section{Vista física}
 \label{sec:vista-fisica}
 
-\encargo{Pablo (texto)}{%
-Fuente: \texttt{tp/informe/vista-fisica.md}, que ya está casi completa.
-\begin{itemize}[nosep]
-  \item Tabla de inventario por zona y dimensionamiento de medios por
-        núcleo con las cifras de la carga de referencia.
-  \item Explicar qué sigue funcionando si cae un sitio (reserva para 200
-        consultas activas).
-\end{itemize}}
-
 \subsection{Sitios y cobertura de la reserva}
 \label{sec:vf-sitios}
 
@@ -18,7 +9,7 @@ Cada núcleo puede sostener hasta 200 consultas activas, incluidas las
 que se recuperan tras la caída del otro. Los bordes y el desborde
 nacional amplían la capacidad de medios. La figura distingue los enlaces
 de usuario, la replicación entre núcleos y el quórum con un testigo
-independiente en Cuyo como ubicación candidata.
+independiente en Gran Mendoza (Cuyo).
 
 \begin{figure}[H]
   \centering
@@ -27,15 +18,107 @@ independiente en Cuyo como ubicación candidata.
   \label{fig:despliegue-sitios}
 \end{figure}
 
-\pendiente{texto}
+Con 100 salas por sitio antes del corte, el sobreviviente conserva las
+100 propias y recupera las 100 afectadas. El reparto es ilustrativo.
+El ensayo contempla ocupaciones desiguales y aísla cada núcleo por
+separado, con los bordes y la IaaS indisponibles. Operar ambos sitios
+activos ejercita las dos rutas y conserva las salas sanas durante la
+conmutación. Una reserva pasiva concentraría toda la recuperación al
+perder el sitio primario. La capacidad instalada tiene un costo fijo y
+permite ensayar con los equipos y enlaces que se usarían ante una falla
+\cite[p.~2]{PR-001}.
+
+En el sitio sobreviviente se mantienen los medios sanos y se reasignan
+las salas afectadas si el control conserva quórum. Los objetivos
+propuestos de recuperación para clientes y rutas utilizables son
+$p95 \leq 10$~s y un máximo de 30~s desde el último intercambio de
+medios hasta el restablecimiento en ambos sentidos. Las llamadas que
+no se recuperan cuentan como incumplimientos. Si se agota la capacidad
+de admisión, los nuevos pedidos esperan y se priorizan las
+reconexiones. La clínica conserva las escrituras confirmadas y puede
+ofrecer lecturas degradadas según los permisos y la auditoría
+disponibles. Las nuevas escrituras quedan pendientes mientras falte
+el acuse durable del segundo sitio. La farmacia puede verificar
+evidencia emitida si el registro y la auditoría están disponibles.
+Véanse las secciones~\ref{sec:pc-control-salas},
+\ref{sec:pc-escrituras} y~\ref{sec:pc-validacion}.
+
+Antes de contratar, se verifican las rutas físicas de fibra,
+la dependencia entre operadores, la energía y la intervención local.
+También se mide el RTT entre núcleos. El antecedente de Liquidación de
+Haberes aporta el criterio de contratar redundancia física y tiempos
+de intervención mediante SLA \cite[\S\S~4.2.1 y 4.2.6]{PR-003}.
 
 \subsection{Bordes y desborde nacional}
 \label{sec:vf-bordes}
-\pendiente{texto}
+Los bordes regionales alojan SFU y TURN cuando la demanda o el RTT
+medido desde las redes de ambos participantes justifican acercar el
+servicio. Acercar el SFU a un participante puede alargar la ruta del
+otro. Se elige un SFU elegible por sala considerando residencia,
+salud, capacidad y conectividad.
+
+Para picos adicionales se evalúan VMs IaaS en Argentina, con disco
+de bloque, red virtual y una IP por nodo. El equipo opera SFU, TURN
+y el túnel hacia los núcleos. Las credenciales del nodo son efímeras
+y de alcance acotado. Los datos clínicos persistentes y las claves
+del HSM se mantienen en los núcleos. La opción agrega cómputo con
+menos anticipación que una compra de hardware, con el costo de
+verificar cuotas, rutas, tiempo de alta y dependencia del plano de
+control del proveedor. Si se usa nube pública, el alcance se limita
+a IaaS \cite[p.~1]{PR-001}.
+
+Se solicita el desborde cuando las salas activas en
+capacidad propia más las reservas temporales alcancen el 70\,\%
+del límite propio de admisión, o antes si la demanda neta prevista
+agotaría el margen durante el alta. Para un límite de 200 salas, el
+umbral deja 60 plazas libres. En una ráfaga de 1.000 pedidos por
+hora sin cierres, pueden demandarse unas 83 plazas en los cinco
+minutos de arranque supuestos. En ese caso se anticipa el alta.
+La reserva de reconexión se protege aun con el desborde demorado.
+
+Si un pedido sigue sin confirmarse por falta de capacidad de medios
+a los 15 minutos desde su entrada a la cola, se lo cierra
+sin atención y avisar el motivo al paciente. El límite se verifica
+con el desborde indisponible y con una confirmación concurrente
+al vencimiento. Los 15 minutos son el límite operativo adoptado,
+sujeto a validación asistencial y de demanda.
 
 \subsection{Presupuesto de video y dimensionamiento de medios}
 \label{sec:vf-video}
-\pendiente{texto y tabla}
+El perfil nominal es 720p a 30 cuadros por segundo en cada sentido.
+Full HD se habilita cuando el cliente, la ruta y el nodo tienen
+margen. Con dos participantes y un bitrate de video \(b\) por cada
+uno, \(N\) consultas demandan \(2Nb\) de ingreso y \(2Nb\) de egreso
+en el conjunto de SFU. Los valores de la tabla son hipótesis para
+dimensionar la red con \(N=200\) en cualquiera de los núcleos.
+
+\begin{table}[H]
+  \centering
+  \caption{Tráfico de video por núcleo en el pico de 200 consultas.}
+  \begin{tabular}{@{}lrr@{}}
+    \toprule
+    \textbf{Bitrate por participante} & \textbf{Ingreso SFU} & \textbf{Egreso SFU} \\
+    \midrule
+    1,5 Mbps & 600 Mbps & 600 Mbps \\
+    2 Mbps   & 800 Mbps & 800 Mbps \\
+    3 Mbps   & 1,2 Gbps & 1,2 Gbps \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+El enlace se dimensiona en ambos sentidos. Se agrega audio, capas
+adicionales, retransmisiones y sobrecarga de protocolos. Cuando coturn
+y el SFU corren en hosts distintos, también se mide el trayecto
+interno del relay. Las pruebas incluyen una mezcla de rutas directas
+y por TURN/TLS, y tráfico de estudios concurrente. Aparte se
+dimensionan la cola de espera y la ráfaga de reconexiones WSS.
+
+La capacidad útil de un host se mide por \emph{worker} con CPU,
+paquetes por segundo, ancho de banda y calidad de recepción. Si un
+ensayo habilitara 100 salas útiles por host, tres hosts por núcleo
+permitirían retirar uno y conservar capacidad para 200. Es un ejemplo
+de cálculo. El inventario final depende de las mediciones de medios,
+TURN y red en el sitio.
 
 \subsection{Plataforma de ejecución y operación}
 \label{sec:vf-plataforma}
@@ -61,16 +144,121 @@ el destino WebRTC anunciado o coturn si necesitan un relay
 y NATS con mTLS. La zona de farmacias accede al registro de recetas
 por SQL sobre TLS y el HSM queda en la zona de firma.
 
-\pendiente{empaquetado, red de ingreso, mantenimiento}
+El orquestador de salas elige el SFU. La señalización informa al
+cliente su dirección concreta para que establezca el transporte
+directo o por relay. El balanceador de ingreso se ocupa de HTTPS
+y WSS. Los clientes tienen una lista autenticada de los ingresos
+nacionales para probar el sitio alternativo aunque el DNS haya
+quedado en caché. La prueba corta el ingreso activo y comprueba
+que ambos participantes recuperen el mismo destino de sala. La
+devolución de Clases Virtuales muestra la importancia de explicitar
+el trayecto externo cuando el control de medios asigna un SFU
+\cite[observaciones sobre Kubernetes y balanceo]{PR-005}.
+
+Quadlet fija cada imagen por digest y systemd gestiona su ciclo de
+vida. La imagen de sistema común usa arranque verificado y se
+provisiona con OpenTofu para las VMs. Ansible aplica la configuración
+por tipo de host. Se prueba que una imagen sin firma válida sea
+rechazada y que pueda volver a arrancar la última versión aprobada
+\cite{podman-quadlet}.
+Durante actualizaciones se drenan los hosts de medios, se reemplaza
+la señalización por lotes y se mantiene la compatibilidad clínica
+durante el cambio azul-verde. Los componentes con estado se
+actualizan de a una réplica sin perder el quórum requerido.
+Véase sección~\ref{sec:pc-despliegue}.
 
 \subsection{Persistencia, quórum y respaldo}
 \label{sec:vf-persistencia}
-\pendiente{texto}
+PostgreSQL y Patroni mantienen un único primario. Para confirmar una
+escritura clínica se exige el acuse durable de una réplica en el
+otro núcleo. La ubicación propuesta de dos nodos PostgreSQL por
+núcleo deja margen para reemplazos locales. Un acuse local no cubre
+la pérdida del sitio. Se recomienda medir la latencia de confirmación
+con los enlaces candidatos antes de dimensionar la plataforma.
+
+Se operan dos clústeres de etcd separados, uno para Patroni y otro
+para asignaciones de medios. Cada clúster tiene un voto en AMBA,
+otro en Córdoba y un tercero en un colocation de Gran Mendoza (Cuyo).
+El tercer sitio aloja dos VMs, con redes y credenciales
+separadas. Se exige independencia de rutas físicas, tránsito, energía
+y operación respecto de ambos núcleos. Cada mayoría requiere dos votos
+\cite{etcd-quorum}. La promoción clínica exige además
+una réplica elegible y evidencia de que el primario anterior quedó
+aislado. Si el sobreviviente pierde también al testigo se bloquea
+la promoción automática. Se ensaya por separado la caída de cada
+sitio y una partición entre núcleos. La selección del establecimiento
+depende de conservar el quórum y cumplir los objetivos de recuperación.
+
+El espejo asíncrono de JetStream entre núcleos puede quedar
+atrasado. Se republican desde el \emph{outbox} los eventos confirmados
+que falten y los consumidores deduplican por identificador. Los
+respaldos de PostgreSQL y el archivo continuo de WAL permiten
+restaurar un punto previo a una corrupción. Se propone una copia
+cifrada aislada para recuperar también cuando las credenciales
+operativas estén comprometidas. El objetivo de restauración de
+cuatro horas requiere un ensayo con volumen representativo. Se mide
+también el último punto recuperable. La restauración de objetos de
+estudios se ensaya por separado.
 
 \subsection{Observación y alertas}
 \label{sec:vf-observacion}
-\pendiente{texto}
+Cada núcleo conserva sus métricas operativas y se propone usar
+Prometheus y Alertmanager para recolectarlas y alertar. Sondas externas
+ejercitan ingreso, asignación, audio y video. Una comprobación de
+puerto podría responder aunque el usuario no lograra establecer una
+ruta ICE. Se agregan estadísticas de clientes por sitio y por ruta
+para observar reconexiones, cierres y degradaciones sin incluir
+contenido ni identificadores clínicos. El ensayo aísla cada núcleo
+y comprueba desde qué ubicaciones se puede detectar el fallo,
+cuánto tarda la alerta y qué evidencia sigue disponible.
 
 \subsection{Inventario de despliegue por zona}
 \label{sec:vf-inventario}
-\pendiente{tabla}
+
+\begin{xltabular}{\linewidth}{@{}
+    >{\raggedright\arraybackslash}p{0.23\linewidth}
+    >{\raggedright\arraybackslash}p{0.30\linewidth}
+    >{\raggedright\arraybackslash}X@{}}
+  \toprule
+  \textbf{Zona y plataforma} & \textbf{Servicios} &
+  \textbf{Conexiones y capacidad} \\
+  \midrule
+  \endhead
+  Ingreso clínico, VMs KVM &
+  Par de HAProxy por núcleo &
+  HTTPS/WSS sobre TCP/443. Se prueba la reconexión de hasta
+  400 participantes, además del canal de espera. \\
+  Aplicaciones, VMs KVM &
+  \comp{api-clinica}, \comp{relay-outbox}, Keycloak, conector
+  FHIR y frente de estudios &
+  HTTPS interno, SQL/TLS y mensajería autenticada. Se reservan
+  recursos para operar con un solo núcleo. \\
+  Control de salas, VMs KVM &
+  Señalización y orquestador &
+  WSS por el ingreso, NATS y etcd por conexiones autenticadas.
+  Se mide la ráfaga de reasignaciones. \\
+  Medios, hosts dedicados &
+  SFU mediasoup y coturn. VMs IaaS para desborde opcional &
+  WebRTC al SFU asignado o vía TURN. Cada núcleo cubre
+  200 consultas a 720p30 con margen de mantenimiento. \\
+  Farmacia, VMs en hosts de su zona &
+  HAProxy, portal y \comp{validacion} &
+  HTTPS y SQL/TLS con acceso acotado a evidencia y auditoría.
+  Capacidad separada de la API clínica. \\
+  Firma, VMs en hosts de su zona &
+  Rol \comp{firma} y HSM físicos &
+  mTLS desde servicios autorizados. Las claves de plataforma
+  permanecen bajo custodia del HSM. \\
+  Datos, hosts o VMs KVM &
+  PostgreSQL/Patroni, NATS/JetStream, almacén de objetos y OpenBao &
+  SQL y replicación por TLS. Enlaces privados entre núcleos para
+  WAL y el espejo de eventos. \\
+  Coordinación, VMs de tres sitios &
+  Un votante de cada clúster etcd por sitio &
+  mTLS entre pares. Cada clúster requiere dos de sus tres votos. \\
+  Observación local y externa &
+  Prometheus, Alertmanager y sondas WebRTC &
+  Las sondas prueban el servicio incluso cuando los colectores de
+  un sitio quedan aislados. \\
+  \bottomrule
+\end{xltabular}

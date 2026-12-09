@@ -48,6 +48,12 @@ su arquitectura. [Consigna vigente, PR-001, pp. 1–2](consigna.md).
   activas por sí solo. Los nodos regionales se incorporan según las
   rutas o la demanda. Para una caída de sitio con clientes y enlaces
   utilizables se proponen p95 ≤ 10 s y máximo de 30 s sin medios.
+- **Espera por saturación de medios.** Si un pedido sigue sin
+  confirmarse por falta de capacidad a los **15 minutos desde su ingreso**
+  a la cola, el sistema lo cierra sin atención e informa el motivo.
+  El plazo requiere validación asistencial. Los plazos de reconexión
+  se aplican al pedido desconectado o a la consulta confirmada según
+  corresponda. [Decisión de espera](decisiones/aceptado/espera-por-saturacion-de-medios.md).
 
 ## Requisitos y decisiones abiertas
 

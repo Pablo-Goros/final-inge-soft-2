@@ -25,20 +25,21 @@ partida para el reparto. Consultar el estado de cada decisión en
 
 - [Plataforma de infraestructura](decisiones/propuesta/plataforma-de-infraestructura.md).
   Ratificar el uso de colocation nacional para el núcleo clínico y la
-  capacidad habitual de video. Revisar el umbral de activación del desborde
-  en Argentina, limitado a IaaS si se usa nube pública, y el tiempo de espera
-  admisible al agotarse la capacidad.
+  capacidad habitual de video. Aplicar la
+  [activación del desborde](decisiones/aceptado/activacion-del-desborde-de-medios.md)
+  y el [plazo de espera aceptado](decisiones/aceptado/espera-por-saturacion-de-medios.md).
 - [Descomposición del sistema](decisiones/propuesta/descomposicion-del-sistema.md).
   Confirmar los límites entre núcleo clínico y medios, los componentes que
   se despliegan por separado y cómo intercambian eventos y datos.
 - [Despliegue geográfico y continuidad](decisiones/propuesta/despliegue-geografico-y-continuidad.md).
   Revisar el despliegue en los sitios acordados, los nodos regionales y la
-  ubicación del testigo de quórum.
+  [ubicación acordada para el testigo](decisiones/aceptado/ubicacion-del-testigo-de-quorum.md).
   Dimensionar la reserva nacional ante la caída de un sitio y definir qué
   operaciones siguen disponibles durante la recuperación.
 - [Orquestación y despliegue](decisiones/propuesta/orquestacion-y-despliegue.md).
   Elegir herramientas de operación y acordar cómo actualizar y revertir
-  versiones con el menor impacto sobre las llamadas en curso.
+  versiones con el menor impacto sobre las llamadas en curso. Aplicar
+  los [plazos de drenaje acordados](decisiones/aceptado/plazos-de-drenaje-de-medios.md).
 
 ### Videollamadas
 

@@ -60,7 +60,7 @@ El desborde IaaS nacional es opcional.
 | **Núcleo A** | AMBA, operador 1 | Patroni, Keycloak, núcleo clínico, NATS, OpenBao, HSM, MinIO, sellador, señalización, SFU/TURN base, PowerDNS |
 | **Núcleo B** | Córdoba, operador 2, otro tránsito | Lo mismo que A |
 | **Bordes** | Candidatos en NOA, NEA, Cuyo y Patagonia, sujetos a medición | SFU/TURN y *leaf node* NATS de la cuenta de medios |
-| **Testigo etcd** | VM en un sitio independiente en Cuyo como candidato preferido | Un votante etcd que mantiene solo estado de coordinación |
+| **Testigo etcd** | Colocation candidato en Gran Mendoza (Cuyo), independiente de AMBA y Córdoba | Dos VMs separadas, una por clúster etcd, con estado de coordinación |
 | **Desborde** | Solo Argentina. Proveedor y capacidad pendientes de verificación | SFU/TURN |
 
 Con AMBA fuera de servicio y luego con Córdoba fuera de servicio, la
@@ -83,10 +83,11 @@ seguridad (S):
     o un corte de fibra en el AMBA tumba los dos a la vez y deja el país en
     solo lectura por **una** falla. Además, la Local Zone depende del plano
     de control de su región padre, en el exterior.
-  - *Resolución para el borrador:* evaluar Cuyo y verificar independencia
-    frente a los dos núcleos. La instalación puede coincidir con un borde
-    si cumple los criterios de operación. Si no se consigue un tercer
-    dominio independiente se reevalúan la ubicación y la promoción.
+  - *Resolución aceptada:* buscar el tercer colocation en Gran Mendoza
+    (Cuyo) según la
+    [decisión de ubicación](../aceptado/ubicacion-del-testigo-de-quorum.md).
+    La instalación puede coincidir con un borde si cumple los criterios
+    de operación.
 - **Confirmación clínica tras perder un sitio.** Se confirma una escritura
   clínica después de persistirla en ambos sitios. Tras perder la copia
   remota, las nuevas operaciones quedan pendientes hasta restablecerla.
@@ -189,10 +190,11 @@ Cómo funciona cada pieza:
    token de consulta y el JWKS en caché.
 8. El chequeo de salud retira A de PowerDNS. El relay de B republica el
    outbox pendiente y los consumidores deduplican por ID.
-9. Si la ocupación supera el umbral preventivo (70 % como supuesto), se
-   enciende el desborde con credenciales emitidas por adelantado
-   (vigencia ≥ 24 h), sin depender de OpenBao. Mientras arranca, rige la
-   prioridad de admisión indicada arriba.
+9. Se solicita el desborde según el
+   [umbral y la previsión de capacidad](../aceptado/activacion-del-desborde-de-medios.md).
+   Mientras arranca, rige la prioridad de admisión indicada arriba.
+   El alta sigue el mecanismo de
+   [credenciales por nodo](orquestacion-y-despliegue.md#elección).
 10. **Failback manual en horario valle:** A vuelve como réplica
     (`pg_rewind`), se verifica la cadena Merkle completa y recién entonces se
     devuelve el primario.
@@ -217,8 +219,6 @@ Cómo funciona cada pieza:
 - **Testigo y etcd.** El árbol de Patroni en etcd no guarda secretos (se
   verifica en CI). El testigo usa mTLS y WireGuard, con solo los puertos de
   etcd abiertos hacia los núcleos.
-- **Ubicación del testigo.** Cuyo requiere verificar rutas físicas,
-  operadores, energía y acceso operativo antes de cerrar el despliegue.
 - **Respaldo.** pgBackRest con archivo continuo de WAL hacia MinIO con
   *object lock* en el otro sitio y credenciales distintas de las del DBA;
   copia cifrada fuera de línea semanal, con la clave en el HSM; restauración
@@ -246,6 +246,14 @@ Cómo funciona cada pieza:
   observaciones y recetas. Si el sobreviviente pierde también el testigo,
   la promoción automática queda bloqueada.
 
+### Ubicación y validación del testigo
+
+La [decisión de ubicación](../aceptado/ubicacion-del-testigo-de-quorum.md)
+fija el emplazamiento y las pruebas para elegir el establecimiento.
+En el ensayo clínico se mide además el tiempo de promoción cuando
+queda accesible el testigo y se verifica que la promoción automática
+se bloquee si el sobreviviente también pierde el testigo.
+
 ## Verificación
 
 | Qué | Umbral | Origen |
@@ -253,6 +261,7 @@ Cómo funciona cada pieza:
 | Simulacro trimestral: apagar A en hora pico con carga sintética | 0 escrituras clínicas confirmadas perdidas y 0 nuevas confirmaciones sin copia remota. Medir promoción, tiempo de recuperación de medios y cierres por desconexión | PR-001, p. 2; supuesto |
 | Apagar A con IaaS indisponible y demanda sostenida dentro de la carga cubierta por la reserva nacional | Medir la recuperación de las consultas activas contra los mismos objetivos de medios. Si se agota la capacidad de admisión, se encolan nuevos ingresos | regla de la [plataforma](plataforma-de-infraestructura.md#capacidad-de-medios-y-admisión-en-picos) |
 | Partición A–B con el testigo visible solo desde B | Un solo primario en todo momento. Como máximo una asignación de médico por pedido | alcance de atención bajo demanda |
+| Caída separada de AMBA, Córdoba y del testigo | En cada caso quedan dos votos alcanzables por clúster. Con caída de un núcleo se miden p95 ≤ 10 s y máximo de 30 s sin medios para las llamadas afectadas dentro del escenario cubierto | [carga y recuperación](../../requisitos-de-producto.md#carga-de-referencia-y-recuperación) |
 | Switchover planificado de Patroni | Mensual, en horario valle | supuesto |
 | `COMMIT` síncrono A–B | p95 < 20 ms | supuesto |
 | p95 de `api-clinica` desde el sitio sin primario | < 300 ms | supuesto |

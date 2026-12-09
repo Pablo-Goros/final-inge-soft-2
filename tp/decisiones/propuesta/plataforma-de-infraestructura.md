@@ -181,16 +181,13 @@ cuando se verifiquen el inventario, la capacidad y el tiempo de alta.
 Ante la caída de AMBA o Córdoba, se dimensiona el sitio sobreviviente y
 los nodos nacionales disponibles para sostener y recuperar **hasta 200
 consultas activas** con la reserva propia de medios. Ambos núcleos
-cursan video en operación normal. Se solicita el alta del desborde nacional
-antes de agotar el margen de admisión y con tiempo para que esté operativo.
-Si la capacidad asignable se agota, se priorizan las consultas activas y
-sus reconexiones. Los nuevos ingresos quedan en espera.
+cursan video en operación normal.
 
-Quedan por dimensionar la reserva en servidores y ancho de banda y por
-acordar el umbral de activación, el tiempo de reconexión, las condiciones
-de red cubiertas y la espera admisible. El detalle corresponde al
-[despliegue y continuidad](despliegue-geografico-y-continuidad.md) y a la
-[carga acordada](../../requisitos-de-producto.md#carga-de-referencia-y-recuperación).
+La [decisión de activación](../aceptado/activacion-del-desborde-de-medios.md)
+fija el umbral y el disparador anticipado del desborde. En caso de
+saturación se preserva la prioridad de las consultas activas y sus
+reconexiones, y se aplica el
+[plazo de espera aceptado](../aceptado/espera-por-saturacion-de-medios.md).
 
 ### Candidata IaaS para desborde
 
@@ -229,12 +226,12 @@ propios cubre la recuperación acordada.
   capacidad propia, se evalúa agregar un nodo de borde. La demora boca a
   oído se mide por separado en
   [adaptación a conectividad limitada](adaptacion-a-conectividad-limitada.md).
-- **Testigo de quórum.** Se prefiere ubicarlo en un sitio nacional
-  independiente de los dos núcleos, con Cuyo como ubicación candidata.
-  Si ese sitio no es viable, se reevalúa la ubicación por su
-  independencia de fallas y se revisa el esquema de promoción. El
-  testigo participa en las votaciones de etcd y usa mTLS y un túnel
-  propio. No aloja PostgreSQL ni almacena información clínica.
+- **Testigo de quórum.** El tercer colocation se busca en Gran
+  Mendoza (Cuyo), con un votante por clúster etcd en VMs separadas.
+  La [decisión de ubicación](../aceptado/ubicacion-del-testigo-de-quorum.md)
+  fija los criterios para elegir el establecimiento.
+  Los votantes usan mTLS y un túnel propio y almacenan estado de
+  coordinación. PostgreSQL y los datos clínicos quedan en los núcleos.
 - **Pérdida de quórum.** Si cae un sitio núcleo y el sobreviviente pierde
   acceso al testigo, la base queda en solo lectura. La propuesta de
   [validación en farmacias](registro-y-validacion-de-recetas.md#fallas)
@@ -309,8 +306,8 @@ propios cubre la recuperación acordada.
 | Fracción mensual del egreso de medios servida desde IaaS | ≤ 10 % | supuesto (control de costo) |
 | Tiempo de alta de un SFU de desborde (de la imagen a la sala asignable) | ≤ 5 min | supuesto |
 | Simulacro de corte de los enlaces internacionales con carga habitual | 0 consultas activas en servidores nacionales interrumpidas por el corte. Si el testigo es externo, se registra la pérdida del voto y se comprueba el quórum | derivado de PR-001, p. 2 y de la elección |
-| Pico de medios con desborde disponible | El alta se solicita antes de agotar la capacidad nacional. Los nuevos ingresos se asignan al desborde una vez listo | regla de la elección |
-| Pico de medios con IaaS demorada o indisponible | 0 consultas en curso interrumpidas por admitir nuevas. Al agotarse la capacidad de admisión, los nuevos ingresos quedan en espera | regla de la elección |
+| Pico de medios con desborde disponible | Se ensayan los dos disparadores del alta | [activación del desborde](../aceptado/activacion-del-desborde-de-medios.md) |
+| Pico de medios con IaaS demorada o indisponible | 0 consultas en curso interrumpidas por admitir nuevas. En saturación se verifica el cierre de los pedidos a los 15 min sin confirmación por falta de medios | [espera por saturación](../aceptado/espera-por-saturacion-de-medios.md) |
 | Caída de AMBA o Córdoba con 200 consultas activas y desborde de video indisponible | Se recuperan las salas afectadas con la reserva de los sitios propios. Las nuevas esperan si se agota el margen de admisión. Se mide el tiempo de reconexión contra el objetivo que acuerde el equipo | carga y recuperación acordadas |
 | Política en CI sobre el plan de OpenTofu: rechaza cualquier recurso IaaS fuera de la lista (VM, disco de bloque, red virtual, IP pública, grupo de seguridad) | 0 recursos fuera de la lista | PR-001, p. 1 |
 | Escaneo de volúmenes IaaS en busca de datos clínicos | 0 | regla de la elección |

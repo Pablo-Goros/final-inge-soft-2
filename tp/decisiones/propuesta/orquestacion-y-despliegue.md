@@ -175,6 +175,9 @@ reserva. El control de capacidad y la
 si el lote puede avanzar. Las migraciones de datos deben conservar la
 compatibilidad con la versión anterior durante el cambio y la reversión.
 
+Para cada nodo de medios se aplican los
+[plazos de drenaje aceptados](../aceptado/plazos-de-drenaje-de-medios.md).
+
 El desarrollo se organiza por iteraciones que resuelven escenarios
 observables. El pipeline comprueba fronteras de módulos, compatibilidad
 de contratos y políticas de acceso, y emite imágenes versionadas para
@@ -187,7 +190,7 @@ y datos sintéticos (EXT-001, «Attribute Driven Design» · PR-001, p. 1).
 
 | Unidad | Despliegue | Reposición ante falla |
 |---|---|---|
-| SFU mediasoup / coturn | **Drenaje:** las salas activas pueden terminar en su nodo y las nuevas van a destinos elegibles. Solo se retira el lote si cada núcleo todavía puede cubrir 200 consultas por sí solo. Se comprueba primero el canario. La migración por drenaje largo requiere acordar un procedimiento | El orquestador reasigna y el cliente hace ICE restart ([asignación](asignacion-de-servidores-de-medios.md)); OpenTofu repone la VM en IaaS |
+| SFU mediasoup / coturn | **Drenaje:** las salas activas pueden terminar en su nodo y las nuevas van a destinos elegibles. Solo se retira el lote si cada núcleo todavía puede cubrir 200 consultas por sí solo. Se comprueba primero el canario y se aplican los [plazos de alerta y reprogramación](../aceptado/plazos-de-drenaje-de-medios.md) | El orquestador reasigna y el cliente hace ICE restart ([asignación](asignacion-de-servidores-de-medios.md)); OpenTofu repone la VM en IaaS |
 | Señalización, orquestador de salas | *Rolling* por lotes; el cliente reconecta el WebSocket y la asignación sigue en el etcd de medios | Instancias N+1; HAProxy saca la caída |
 | `api-clinica`, `relay-outbox`, Keycloak | **Azul-verde** detrás de HAProxy (par con keepalived); migraciones de esquema *expand/contract* | N+1 por sitio; para volver atrás se mueve el peso en HAProxy |
 | `validacion` (DMZ) | Azul-verde detrás de su propio HAProxy, con credenciales de pipeline de la DMZ | Igual |
@@ -203,7 +206,8 @@ y datos sintéticos (EXT-001, «Attribute Driven Design» · PR-001, p. 1).
 | `api-clinica`, `relay-outbox`, Keycloak, frente de estudios | VM libvirt | 2 colocation | núcleo |
 | `validacion` + HAProxy de la DMZ | VM libvirt en hosts propios | 2 colocation | DMZ |
 | `firma` + HSM | VM libvirt en hosts propios + HSM físico | 2 colocation | HSM |
-| PostgreSQL, NATS, MinIO, OpenBao, registro de imágenes | bare metal o VM libvirt | 2 colocation. Ubicación del testigo por decidir | datos |
+| PostgreSQL, NATS, MinIO, OpenBao, registro de imágenes | bare metal o VM libvirt | AMBA y Córdoba | datos |
+| etcd clínico y etcd de medios | VMs separadas por clúster | Un votante por clúster en AMBA, Córdoba y [Gran Mendoza](../aceptado/ubicacion-del-testigo-de-quorum.md) | coordinación |
 | *Leaf node* NATS (cuenta de medios) | contenedor en el nodo SFU | borde | medios |
 
 ## Justificación
@@ -255,7 +259,8 @@ y datos sintéticos (EXT-001, «Attribute Driven Design» · PR-001, p. 1).
 | Qué | Umbral | Origen |
 |---|---|---|
 | Despliegue azul-verde del núcleo con 200 consultas activas | 0 consultas cortadas; 0 respuestas 5xx en el cambio | PR-001, p. 2 |
-| Drenaje de un SFU en hora pico | 0 salas cortadas; medios recuperados < 3 s en cada migración forzada | [topología](topologia-de-transmision-de-video.md) |
+| Drenaje planificado de un SFU en hora pico, con una sala que supera 60 min de drenaje | Alerta a los 30 min, lote suspendido a los 60 min y 0 salas cortadas | [decisión de drenaje](../aceptado/plazos-de-drenaje-de-medios.md) |
+| Migración anticipada por intervención urgente | Registrar autorización y medir el tiempo de recuperación contra el objetivo de la topología | [topología](topologia-de-transmision-de-video.md) |
 | Rotación completa de los SFU de una región por drenaje | ≤ 12 h | supuesto, consistente con el parche de CVE |
 | Parche de una CVE crítica, del aviso a producción | ≤ 72 h en modo normal; ≤ 4 h en modo de emergencia | supuesto |
 | Vuelta atrás del núcleo | ≤ 5 min | supuesto |

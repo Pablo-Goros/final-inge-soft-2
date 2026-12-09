@@ -399,37 +399,52 @@ integración federada requieren confirmación del bloque de datos.
 
 ## Despliegue con consultas activas
 
-Ante una actualización planificada, operaciones comprueba que retirar
-las instancias del lote todavía permite recuperar el pico si cae uno
-de los núcleos. Si el margen es insuficiente, se aplaza el lote. El
-control de salas marca el nodo de medios en drenaje y deja de asignarle
-salas nuevas. Se conservan los transportes activos hasta que terminen
-las llamadas. Primero se actualiza un nodo y se observan los resultados
-de una sonda de consulta y las métricas de los clientes antes de avanzar.
+Una actualización planificada debe conservar las llamadas en curso y
+la reserva para recuperar el pico si cae un sitio. Antes de drenar el
+primer nodo de medios y antes de retirarlo, operaciones comprueba que
+cada núcleo conserve capacidad útil para 200 consultas a 720p30 con el
+lote fuera de servicio. Si falta margen o se pierde durante el drenaje,
+se suspende el retiro y se rehabilita el nodo si está sano.
 
-Reiniciar todos los nodos del lote en el acto terminaría sus
-transportes y causaría una ráfaga de reconexiones. Migrar cada
-sala antes de actualizar reduciría la duración de la ventana de
-mantenimiento, a costa de interrumpir brevemente llamadas sanas.
-El drenaje elige esperar su cierre normal y solo inicia el cambio
-si los nodos restantes mantienen la capacidad útil requerida.
-El canario permite detenerse si las sondas o las métricas del
-cliente empeoran. El costo del drenaje se acepta para cambios
-planificados. En una urgencia, el costo de posponer la corrección
-puede justificar una migración controlada y medida.
+[Diagrama de secuencia del despliegue](../recursos/despliegue-con-consultas-activas.md).
 
-Para el núcleo, un reemplazo simultáneo simplificaría la operación
-y consumiría toda la ventana clínica si la versión falla. La
-propuesta prefiere una publicación gradual con versiones compatibles.
-Una variante azul-verde permite volver a encaminar solicitudes a la
-versión anterior y exige capacidad para mantener dos versiones
-durante el cambio. Si la nueva versión falla, el ingreso redirige
-a la versión anterior y los reintentos conservan su identificador de
-operación. Una prueba de despliegue con 200 activas comprueba que el
-mantenimiento planificado no cierre ni interrumpa llamadas y que una
-regresión detenga el avance. Ante un incidente urgente, operaciones
-puede autorizar la migración anticipada de salas a su reserva y mide
-el corte y la tasa de recuperación. Se ensaya esa rama por separado.
-Queda por acordar el tiempo de espera y escalamiento de un drenaje
-largo sin urgencia.
+El orquestador excluye al nodo en drenaje de las nuevas asignaciones y
+conserva las salas y los relays TURN activos hasta que terminen. Una
+vez vacío, se actualiza como canario y se comprueba una llamada
+sintética. Si la sonda falla, se repone la imagen anterior y se
+comprueba antes de reincorporarla. Si las métricas de los clientes
+empeoran después de habilitar el canario, se vuelve a drenar antes de
+revertir. Se detiene el resto del despliegue en ambos casos. El
+drenaje evita la reconexión masiva de un reinicio simultáneo y el corte
+de una migración anticipada, a costa de extender el mantenimiento.
+Si quedan salas o relays activos a los **30 minutos** desde el inicio
+del drenaje, se avisa a operaciones. Si siguen activos a los **60
+minutos**, se suspende el lote planificado, se rehabilita el nodo si
+es apto para operar y se reprograma para una franja de menor demanda.
+Se verifican los plazos con consultas largas y uso de TURN.
+[Decisión de drenaje](../decisiones/aceptado/plazos-de-drenaje-de-medios.md).
+
+La API clínica se despliega por separado mediante un cambio azul-verde.
+Se aplica primero una ampliación de esquema compatible con ambas
+versiones. HAProxy deriva una fracción del tráfico a la nueva versión
+y aumenta su peso si los flujos clínicos pasan las comprobaciones. La
+versión anterior sigue lista para recibir tráfico. Si hay una regresión,
+se restaura su peso y los reintentos conservan el identificador de
+operación para evitar efectos duplicados. La eliminación de campos o
+contratos antiguos se difiere hasta cerrar la ventana de reversión.
+El esquema exige capacidad para ejecutar las dos versiones durante
+la transición. La señalización se actualiza por lotes. Los clientes
+pueden reconectar la WSS y recuperar la misma asignación de etcd
+mientras los transportes sanos siguen activos.
+
+En preproducción se ensaya mantenimiento con 200 consultas activas y
+operaciones clínicas concurrentes. Se verifica que ninguna llamada se
+cierre ni sufra un corte atribuible al cambio, que la reserva se
+conserve y que una regresión inyectada detenga el avance. Se mantiene
+una sala y su relay activos durante más de 60 minutos para verificar
+la alerta y la suspensión del lote sin corte. En la reversión
+se comprueba que cada escritura reintentada produzca un solo efecto.
+Para una intervención urgente, operaciones puede autorizar y registrar
+la migración anticipada a la reserva. Esa rama se prueba por separado y
+se mide el corte de medios y la proporción de salas recuperadas.
 [Propuesta de despliegue](../decisiones/propuesta/orquestacion-y-despliegue.md) · [Propuesta de monitoreo](../decisiones/propuesta/monitoreo-y-verificacion-operativa.md) · PR-001, pp. 1–2.
