@@ -76,6 +76,21 @@ hora sin cierres, pueden demandarse unas 83 plazas en los cinco
 minutos de arranque supuestos. En ese caso se anticipa el alta.
 La reserva de reconexión se protege aun con el desborde demorado.
 
+El umbral de 140 salas cae dentro de la carga de diseño, así que en un
+pico de 200 consultas el desborde se solicita igual. Es un disparador
+anticipado, no una condición para atender el pico: los 200 lugares
+propios alcanzan sin él, y cada núcleo puede sostenerlos solo tras la
+caída del otro. El desborde se pide con tiempo para que, si la demanda
+supera los 200 o un sitio cae durante el pico, haya capacidad adicional
+cuando la admisión llegue al límite. Los 83, 167 y 250 de la
+sección~\ref{sec:sup-carga} son personas en espera, no salas activas.
+Sin el desborde, el techo efectivo es de 200 consultas activas y los
+pedidos adicionales esperan hasta 15~minutos. Si el pico de diseño
+resultara un caso frecuente y no excepcional, conviene medir si la
+activación al 70\,\% genera un costo variable que justifique elevar el
+umbral. El criterio se verifica con el proveedor indisponible: las
+admisiones nuevas esperan y no consumen la reserva de recuperación.
+
 Si un pedido sigue sin confirmarse por falta de capacidad de medios
 a los 15 minutos desde su entrada a la cola, se lo cierra
 sin atención y avisar el motivo al paciente. El límite se verifica
@@ -106,8 +121,13 @@ dimensionar la red con \(N=200\) en cualquiera de los núcleos.
   \end{tabular}
 \end{table}
 
-El enlace se dimensiona en ambos sentidos. Se agrega audio, capas
-adicionales, retransmisiones y sobrecarga de protocolos. Cuando coturn
+El bitrate de referencia del diseño es de 2~Mbps de video por
+participante y sentido. El audio Opus, las retransmisiones, SRTP, SFrame y
+la sobrecarga de transporte se suman con un margen supuesto de 15\,\%,
+de modo que el nivel~0 de la adaptación exige una estimación de 2,5~Mbps
+o más (sección~\ref{sec:pc-video}) y cada núcleo se dimensiona con unos
+0,9~Gbps por sentido en el pico, no con los 800~Mbps de video solo. El
+margen se mide con VP8 y SFrame antes de contratar. Cuando coturn
 y el SFU corren en hosts distintos, también se mide el trayecto
 interno del relay. Las pruebas incluyen una mezcla de rutas directas
 y por TURN/TLS, y tráfico de estudios concurrente. Aparte se
@@ -200,6 +220,55 @@ cuatro horas requiere un ensayo con volumen representativo. Se mide
 también el último punto recuperable. La restauración de objetos de
 estudios se ensaya por separado.
 
+\subsection{Objetivos de continuidad por plano}
+\label{sec:vf-rto-rpo}
+
+Cada plano se recupera de forma distinta y por eso tiene su propio RTO
+(cuánto tarda en volver) y RPO (cuánto puede perder). Los valores son
+objetivos propuestos y se verifican con los ensayos de cada sección.
+
+\begin{table}[H]
+  \centering
+  \caption{RPO y RTO propuestos por plano ante la caída de un sitio.}
+  \label{tab:rto-rpo}
+  \small
+  \begin{tabularx}{\textwidth}{@{}
+    >{\raggedright\arraybackslash}p{0.22\textwidth}
+    >{\raggedright\arraybackslash}p{0.22\textwidth}
+    >{\raggedright\arraybackslash}X@{}}
+    \toprule
+    \textbf{Plano} & \textbf{RPO} & \textbf{RTO} \\
+    \midrule
+    Medios (SFU, TURN) & No aplica; la sala se recrea & $p_{95}\leq10$~s y máximo de 30~s para las salas del sitio caído \\
+    Señalización y orquestador & No aplica; el cliente reconstruye & 5~s o menos (supuesto) \\
+    Admisión (cola y consulta) & Unos segundos de transiciones; se reconstruyen con el latido y JetStream & Promoción de Patroni en 60~s o menos (supuesto) \\
+    Historia clínica, recetas y auditoría & 0 para lo confirmado & Lectura tras 60~s o menos; escrituras nuevas solo con copia remota \\
+    Estudios & 0 para lo incorporado & Lectura en 60~s o menos (supuesto) \\
+    Eventos (JetStream) & Se republica desde el \emph{outbox} & Atraso de 2~min o menos (supuesto) \\
+    Secretos (OpenBao) & 0 & Hasta 30~min con recuperación manual si cae el sitio con los votantes \\
+    Corrupción lógica (PITR) & 1~min o menos & 4~h o menos \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+Con la copia remota caída, el sistema elige consistencia sobre
+disponibilidad de escritura: no confirma escrituras clínicas nuevas, ni la
+aceptación de una receta para firmar, hasta que vuelva la segunda copia.
+El máximo tolerable es de 24~horas desde el cierre de la consulta: dentro
+de ese plazo las observaciones y la firma pendientes se incorporan al
+volver la copia, y pasado el plazo se avisa al médico y el seguimiento
+pasa a una atención posterior (secciones~\ref{sec:pc-escrituras}
+y~\ref{sec:pc-firma}). La consulta no se corta y el médico puede seguir
+atendiendo, pero la receta se emite más tarde. Se prefiere así porque
+perder una observación confirmada o duplicar una receta tiene un costo
+clínico y legal mayor que demorar la emisión unas horas, y el corte de un
+sitio es un evento raro. La disponibilidad de las escrituras clínicas es
+inferior a la del ingreso a la consulta, porque depende de ambos sitios a
+la vez. Los RTO y RPO de la tabla son supuestos a ensayar; el de OpenBao
+refleja su topología asimétrica, con tres votantes en AMBA y dos no
+votantes en Córdoba, que es un riesgo aceptado frente a la simetría de los
+demás planos.
+
 \subsection{Observación y alertas}
 \label{sec:vf-observacion}
 Cada núcleo conserva sus métricas operativas y se propone usar
@@ -211,6 +280,31 @@ para observar reconexiones, cierres y degradaciones sin incluir
 contenido ni identificadores clínicos. El ensayo aísla cada núcleo
 y comprueba desde qué ubicaciones se puede detectar el fallo,
 cuánto tarda la alerta y qué evidencia sigue disponible.
+
+\subsection{Dimensionamiento inicial supuesto}
+\label{sec:vf-dimensionamiento}
+
+Los números siguientes son un punto de partida con un supuesto declarado,
+a confirmar con las mediciones de la sección~\ref{sec:vf-video}.
+
+\begin{itemize}[nosep]
+  \item \textbf{Medios, por núcleo:} tres hosts de SFU con 100 salas útiles
+        cada uno, de modo que se puede retirar uno y sostener 200 salas;
+        al menos dos instancias de coturn.
+  \item \textbf{Ingreso y datos, por núcleo:} dos HAProxy; dos nodos
+        PostgreSQL con Patroni; tres nodos de NATS JetStream; un votante
+        de cada clúster etcd, más dos VMs en el testigo de Gran Mendoza.
+  \item \textbf{Seguridad:} dos HSM por sitio; OpenBao con tres votantes en
+        AMBA y dos no votantes en Córdoba.
+  \item \textbf{Almacenamiento de estudios:} unos 315~TB útiles por sitio
+        a 10~años (630~TB con las dos copias), según la estimación de la
+        sección~\ref{sec:arq-estudios}; el tamaño del clúster Ceph
+        surge de ese valor.
+  \item \textbf{Red por sitio:} unos 0,9~Gbps de video por sentido en el
+        pico más al menos 1~Gbps de egreso de estudios, de modo que cada
+        sitio necesita un enlace de internet de al menos 2~Gbps
+        (supuesto), a lo que se suma el tráfico de TURN.
+\end{itemize}
 
 \subsection{Inventario de despliegue por zona}
 \label{sec:vf-inventario}
@@ -250,7 +344,7 @@ cuánto tarda la alerta y qué evidencia sigue disponible.
   mTLS desde servicios autorizados. Las claves de plataforma
   permanecen bajo custodia del HSM. \\
   Datos, hosts o VMs KVM &
-  PostgreSQL/Patroni, NATS/JetStream, almacén de objetos y OpenBao &
+  PostgreSQL/Patroni, NATS/JetStream, Ceph RGW y OpenBao &
   SQL y replicación por TLS. Enlaces privados entre núcleos para
   WAL y el espejo de eventos. \\
   Coordinación, VMs de tres sitios &

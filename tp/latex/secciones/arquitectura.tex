@@ -418,7 +418,14 @@ responde a la devolución de un antecedente que no la detallaba
         mediasoup son código propio.
   \item Hay que integrar SFrame y MLS en los clientes y bloquear los que
         no los soporten. Si el cifrado por cuadro no resulta viable en
-        los clientes objetivo, se reabre la decisión hacia B.
+        los clientes objetivo, se reabre la decisión hacia B. La
+        condición de reapertura es concreta: en la matriz de dispositivos
+        y navegadores objetivo, SFrame con VP8 y la reconexión con MLS
+        deben pasar los ensayos de la tabla~\ref{tab:video-verificacion}.
+        Si un perfil soportado falla, ese perfil pasa a P2P con relay TURN
+        (B), con DTLS-SRTP de punta a punta y sin SFU, y pierde la
+        medición desde el servidor. LiveKit OSS es la segunda opción de
+        SFU (sección~\ref{sec:riesgos}).
   \item Falta verificar que mediasoup reconozca los cuadros clave VP8
         cifrados con SFrame. Si no alcanza, se deja visible y autenticado
         el prefijo del cuadro VP8.
@@ -555,7 +562,8 @@ queda para cuando haya nodos de borde regionales.
         de salida no indica la provincia del paciente. El RTT medido en
         la prueba previa sí refleja su tramo, que es el que fluctúa.
   \item \textbf{Ante una falla ya se sabe adónde ir.} La detección cuesta
-        hasta 2~s y el resto es un ICE restart, sin renegociar claves.
+        hasta 2~s y el resto es crear transportes nuevos (ICE y DTLS), sin
+        renegociar las claves SFrame.
         Si el latido venciera a los 3~s, la detección sola consumiría el
         objetivo de 3~s ante la caída de un host. Así se cumple el
         objetivo de \(p_{95}\leq10\)~s y un máximo de 30~s ante la

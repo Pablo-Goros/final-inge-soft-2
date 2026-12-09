@@ -320,7 +320,7 @@ Todos los umbrales son supuestos, salvo que se indique otro origen.
     republicar el outbox con consumidores idempotentes.
 - **Claim-check:** escaneo periódico de streams y KV buscando DNI, CUIR o
   texto clínico. Umbral: 0 coincidencias.
-- **Validación de farmacias:** p95 < 1 s con el pico de validación
+- **Validación de farmacias:** p95 < 2 s con el pico de validación
   concurrente con la API del médico, sin degradar la p95 de esta. Es un
   supuesto para "al instante".
 - **Fronteras de módulos:** una prueba de arquitectura en CI (Spring Modulith

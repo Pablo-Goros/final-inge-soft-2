@@ -141,6 +141,18 @@ cuya confirmación se perdió vuelve a confirmarse con el evento
 obliga al paciente a volver a pedir atención. No se pierde ningún dato
 clínico, porque esos siguen exigiendo la copia remota.
 
+El RPO de la admisión es entonces de unos segundos de transiciones de
+cola, no cero. La garantía de conservación cubre los datos clínicos y las
+recetas aceptadas, no el estado de la cola. Una consulta que ya tiene a
+médico y paciente en llamada no se reconstruye como perdida: el evento
+\emph{establecida} sigue retenido en JetStream y el latido de ambos
+participantes la devuelve a \emph{Confirmada}. Solo un pedido que no
+llegó a confirmarse puede requerir que el paciente vuelva a pedir
+atención. Si cae el sitio del primario, no se admite hasta que Patroni
+promueve la réplica, en 60~s o menos (supuesto); las llamadas en curso
+no se cortan. «Se sigue admitiendo» vale entonces en forma inmediata
+solo cuando cae el sitio de la réplica.
+
 \begin{figure}[tbp]
   \centering
   \includegraphics[width=\textwidth,height=0.62\textheight,keepaspectratio]{estados-consulta.png}
@@ -170,7 +182,7 @@ El evento \emph{establecida} llega con la reserva vencida & El médico ve que el
 Cae el orquestador o se pierde el quórum del etcd de medios & «Admisiones suspendidas momentáneamente» & Se libera la reserva y el pedido sigue en la cola; no se ofrecen tomas; las reconexiones tienen prioridad al volver la autoridad \\
 La base pierde el quórum & El paciente nuevo ve que las admisiones están suspendidas y que sigue en espera & El alta recibe 503 con \texttt{Retry-After}; los plazos no corren y se corren por la duración del corte; las llamadas en curso siguen \\
 Cae una instancia de \comp{api-clinica} & Un aviso demorado hasta el próximo latido & El cliente reabre SSE en otra instancia y el latido devuelve el estado actual \\
-Cae un sitio & Avisos demorados; las llamadas en el otro núcleo siguen; se sigue admitiendo & Los clientes se reconectan al sitio sobreviviente; la admisión confirma con \texttt{synchronous\_commit = local} y el barrido sigue \\
+Cae un sitio & Avisos demorados; las llamadas en el otro núcleo siguen; se sigue admitiendo si cayó el sitio de la réplica, o tras la promoción (60~s o menos, supuesto) si cayó el del primario & Los clientes se reconectan al sitio sobreviviente; la admisión confirma con \texttt{synchronous\_commit = local} y el barrido sigue \\
 Se pierde el primario con transiciones sin replicar & Un pedido reciente puede desaparecer & El latido devuelve el estado del nuevo primario; la confirmación se rehace con el evento retenido; el paciente vuelve a pedir atención si su pedido se perdió \\
 15~minutos sin capacidad de medios & «No pudimos atenderte»; puede volver a pedir atención & Se cierra el pedido sin atención, se registra la causa y se libera la reserva \\
 El paciente pierde la conexión en la cola & Al volver, conserva su lugar & 2~minutos de antigüedad; la cola avanza con los conectados \\
@@ -287,6 +299,19 @@ dentro de los 30~s desde la reserva
   \label{fig:secuencia-establecimiento-llamada}
 \end{figure}
 
+\emph{Presupuesto de latencia.} Los 150~ms de boca a oído se reparten,
+como cálculo estimativo con valores típicos y no medidos, en captura y
+codificación Opus de unos 30~ms, red del emisor al SFU, reenvío en el SFU
+de 3~ms, red del SFU al receptor, \emph{jitter buffer} de 30~ms,
+decodificación y reproducción de 20~ms y SFrame de 5~ms. Con RTT de 40~ms
+en ambos tramos, cada tramo aporta 20~ms y el total es de unos 128~ms, con
+margen. En una ruta de desborde con 80~ms de RTT en un participante, ese
+tramo aporta 40~ms y el total sube a unos 148~ms: sin margen. Por eso el
+objetivo de \(p_{95}\leq150\)~ms rige para la ruta nominal y para la que
+tiene RTT de 40~ms o menos; en el desborde con RTT mayor se acepta un
+objetivo de 200~ms, dentro del rango que G.114 considera aceptable con
+conciencia de la demora, y el ensayo mide ambos casos.
+
 \emph{Adaptación por sentido.} Cada emisor recorre su propia escalera
 (tabla~\ref{tab:escalera}). Baja de nivel en cuanto se cumple la
 condición y sube solo después de 10~s estables, para evitar oscilaciones
@@ -309,8 +334,8 @@ Nivel & Condición de entrada & Qué se envía & Audio & Boca a oído \(p_{95}\)
 Nivel & Condición de entrada & Qué se envía & Audio & Boca a oído \(p_{95}\) \\
 \midrule
 \endhead
-0 & Estimación de 2~Mbps o más & 720p30; 1080p si hay margen & Opus, paquetes de 20~ms & 150~ms \\
-1 & Entre 0,4 y 2~Mbps & 360p & Igual & 150~ms \\
+0 & Estimación de 2,5~Mbps o más & 720p30; 1080p si hay margen & Opus, paquetes de 20~ms & 150~ms \\
+1 & Entre 0,4 y 2,5~Mbps & 360p & Igual & 150~ms \\
 2 & Entre 150 y 400~kbps, o pérdida mayor que 5\,\% & 180p a 15 cuadros por segundo & Con redundancia RED & 150~ms \\
 3 & Menos de 150~kbps, o pérdida mayor que 10\,\% durante 5~s & Solo audio; el video se pausa & Paquetes de 40~ms, DTX y RED & 300~ms \\
 4 & Más de 2~s sin medios & ICE restart por UDP, ICE-TCP o TURN sobre TLS~443 & Se conservan la sala y las claves & --- \\
@@ -379,7 +404,7 @@ Cambio de red, por ejemplo de Wi-Fi a 4G & Un congelamiento breve & ICE restart 
 UDP bloqueado & Ninguna diferencia al establecer la llamada & ICE-TCP al SFU o TURN sobre TLS~443 \\
 Cae una instancia de coturn & Los clientes que usaban ese relay pierden medios unos segundos & El cliente hace ICE restart con otra instancia del núcleo \\
 Pérdida total de la conexión IP & «Reconectando» y, a los 30~s, «Consulta en pausa» & Nivel~4 y luego pausa; se retoma dentro de 5~min desde el corte o se registra el cierre por falta de conexión \\
-Cae un \emph{worker} de mediasoup & Un corte breve en las salas de ese \emph{worker} & El agente lo reinicia y los clientes hacen ICE restart en el mismo host, en menos de 2~s (supuesto) \\
+Cae un \emph{worker} de mediasoup & Un corte breve en las salas de ese \emph{worker} & El agente lo reinicia; el estado DTLS y los transportes se perdieron, así que los clientes crean transportes nuevos en el mismo host (no alcanza un ICE restart) y las claves SFrame no cambian; objetivo de menos de 2~s (supuesto) \\
 Cae un nodo de señalización & Ninguna diferencia en los medios & El cliente reconecta el WSS a otro nodo y relee los mensajes desde su secuencia \\
 Cliente sin cifrado por cuadro & La prueba previa pide actualizar el navegador o usar la aplicación & Nunca se conecta sin cifrar \\
 Cae un host SFU o un núcleo & Un corte de pocos segundos & Conmutación a la reserva (sección~\ref{sec:pc-control-salas}) \\
@@ -473,6 +498,16 @@ El aviso al segundo sin RTP sirve para corroborar la caída. Si el SFU
 sigue vivo, a los 2~s el cliente intenta el ICE restart contra el mismo
 SFU, como en cualquier corte de red. Si la señalización publica un
 destino nuevo, el cliente abandona ese intento y va al destino vigente.
+
+Los tiempos de esta sección y de la sección~\ref{sec:pc-video} miden
+cosas distintas y se aplican en este orden: a 1~s sin RTP el cliente
+solo informa y corrobora; a 2~s sin medios (nivel~4) intenta el ICE
+restart; el SFU se considera caído cuando deja de enviar su latido
+(2~s); a los 10~s sin tráfico por el WSS, aunque haya RTP, el cliente
+lo da por caído y reconecta; y a los 30~s sin medios la consulta pasa a
+pausa. El ping del WSS cada 5~s distingue una señalización caída de un
+medio caído.
+
 Tras la caída de un núcleo, las salas recuperadas quedan sin reserva
 hasta que vuelva: el núcleo sobreviviente sostiene las 200 consultas,
 pero una segunda falla de un SFU las llevaría a otro SFU con margen o a
@@ -542,6 +577,7 @@ Cae una réplica del orquestador & Nada & Otra réplica atiende; las escrituras 
 Caen todas las réplicas o el etcd de medios pierde el quórum & Las llamadas siguen; los pacientes nuevos ven las admisiones suspendidas & \emph{Sin autoridad}: altas congeladas, medios sanos intactos; al volver, reconexiones primero \\
 Cae un nodo de señalización & Nada en los medios & El cliente reconecta el WSS a otro nodo y relee la asignación y los mensajes MLS \\
 Cae un host SFU & Un corte de pocos segundos & Conmutación a la reserva preasignada, \(p_{95}<3\)~s (supuesto) \\
+Cae un borde regional & Las salas alojadas en ese borde pierden los medios, igual que ante la caída de un host SFU & Se recuperan en la reserva preasignada del núcleo, \(p_{95}<3\)~s (supuesto); el borde no tiene datos clínicos ni claves \\
 Cae un núcleo completo & Un corte de hasta 30~s & Lista autenticada de ingresos y conmutación de hasta 200 salas al otro núcleo, \(p_{95}\leq10\)~s \\
 Caen el principal y la reserva de una sala & Un corte mayor o «Consulta en pausa» & Otro SFU con latido y margen, con generación nueva; sin candidatos, pausa hasta 5~min \\
 Cae un SFU que era reserva de salas sanas & Nada & El orquestador asigna otra reserva a esas salas \\
@@ -839,6 +875,18 @@ La entrega del medicamento y su registro corresponden a la farmacia
 \end{figure}
 
 \paragraph{Comportamiento ante fallas.}
+La validación no es de solo lectura: antes de mostrar el resultado
+escribe la auditoría y un evento de outbox en una misma transacción. En
+operación normal esa transacción espera el acuse de la copia remota, como
+cualquier escritura clínica (sección~\ref{sec:pc-escrituras}). Si falta
+la copia remota o el quórum de Patroni, el \texttt{COMMIT} no se confirma
+y la validación pasa al modo degradado: se acepta como evidencia de la
+auditoría el acuse de dos de las tres réplicas locales de JetStream, y el
+evento se republica desde el outbox al volver la copia remota. Si tampoco
+hay acuse de JetStream, se deniega. Así la farmacia puede validar con un
+sitio caído sin que quede una consulta sin registrar, y el objetivo de
+\(p_{95}<2\)~s (sección~\ref{sec:qa-rendimiento}) rige para ambos modos.
+
 Si la base queda en solo lectura, el portal puede seguir comprobando la
 firma con el PDF y la evidencia disponibles. Para responder, la
 auditoría debe quedar confirmada por dos de las tres réplicas locales de

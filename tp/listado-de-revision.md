@@ -14,17 +14,17 @@ La fuente canónica del informe es [LaTeX](latex/informe.tex). El [índice de tr
 
 ## P1 — Coherencia técnica
 
-- [ ] **P1-01** Documentar RTO y RPO por plano y el máximo tolerable de indisponibilidad de escrituras clínicas. Explicitar y justificar desde el negocio la prioridad de consistencia sobre disponibilidad (CP sobre AP) cuando falta la copia remota, incluido el impacto sobre la prescripción.
-- [ ] **P1-02** Revisar la base y el umbral de activación del desborde. El 70 % de 200 equivale a 140 salas y cae por debajo del pico de referencia de 167 citado por la revisión. Alinear el disparador con el carácter opcional del desborde y con la reserva de recuperación.
-- [ ] **P1-03** Documentar el RPO de admisión con `synchronous_commit=local`. Precisar qué transiciones pueden perderse al caer el sitio primario y qué operaciones confirmadas cubre la garantía clínica.
-- [ ] **P1-04** Describir las escrituras de auditoría y del *outbox* en la validación de farmacia. Definir cuándo se puede responder si falta la copia remota o el quórum requerido.
-- [ ] **P1-05** Unificar el objetivo de validación en farmacia y el escenario de medición. La revisión encontró valores de p95 de 1 y 2 segundos.
-- [ ] **P1-06** Unificar el bitrate de referencia de video (2 frente a 2,5 Mbps por sentido) y revisar el margen del umbral de entrada al nivel 0, actualmente de 2 Mbps o más.
-- [ ] **P1-07** Alinear los tiempos de detección de pérdida de RTP (1, 2 y 10 segundos en distintos pasajes). Distinguir los disparadores que correspondan a fallas diferentes.
-- [ ] **P1-08** Desglosar el presupuesto de latencia boca a oído de 150 ms por sentido para una ruta de desborde con 80 ms de RTT.
-- [ ] **P1-09** Documentar la verificación de SFrame, MLS y mediasoup, y la condición para reabrir la alternativa P2P con TURN si falla la compatibilidad de extremo a extremo.
-- [ ] **P1-10** Cuantificar la vista física con cantidad de hosts, ancho de banda por sitio y capacidad útil de Ceph (aproximadamente 315 TB según la estimación citada). Revisar que el inventario identifique HSM, OpenBao y Ceph, y explicar la asimetría de OpenBao entre sitios.
-- [ ] **P1-11** Corregir la recuperación ante la caída de un *worker* de mediasoup para describir la creación de nuevos transportes. Precisar el corte que sufren las salas alojadas en un borde que cae.
+- [x] **P1-01** Documentar RTO y RPO por plano y el máximo tolerable de indisponibilidad de escrituras clínicas. Explicitar y justificar desde el negocio la prioridad de consistencia sobre disponibilidad (CP sobre AP) cuando falta la copia remota, incluido el impacto sobre la prescripción.
+- [x] **P1-02** Revisar la base y el umbral de activación del desborde. El 70 % de 200 equivale a 140 salas y cae por debajo del pico de referencia de 167 citado por la revisión. Alinear el disparador con el carácter opcional del desborde y con la reserva de recuperación.
+- [x] **P1-03** Documentar el RPO de admisión con `synchronous_commit=local`. Precisar qué transiciones pueden perderse al caer el sitio primario y qué operaciones confirmadas cubre la garantía clínica.
+- [x] **P1-04** Describir las escrituras de auditoría y del *outbox* en la validación de farmacia. Definir cuándo se puede responder si falta la copia remota o el quórum requerido.
+- [x] **P1-05** Unificar el objetivo de validación en farmacia y el escenario de medición. La revisión encontró valores de p95 de 1 y 2 segundos.
+- [x] **P1-06** Unificar el bitrate de referencia de video (2 frente a 2,5 Mbps por sentido) y revisar el margen del umbral de entrada al nivel 0, actualmente de 2 Mbps o más.
+- [x] **P1-07** Alinear los tiempos de detección de pérdida de RTP (1, 2 y 10 segundos en distintos pasajes). Distinguir los disparadores que correspondan a fallas diferentes.
+- [x] **P1-08** Desglosar el presupuesto de latencia boca a oído de 150 ms por sentido para una ruta de desborde con 80 ms de RTT.
+- [x] **P1-09** Documentar la verificación de SFrame, MLS y mediasoup, y la condición para reabrir la alternativa P2P con TURN si falla la compatibilidad de extremo a extremo.
+- [x] **P1-10** Cuantificar la vista física con cantidad de hosts, ancho de banda por sitio y capacidad útil de Ceph (aproximadamente 315 TB según la estimación citada). Revisar que el inventario identifique HSM, OpenBao y Ceph, y explicar la asimetría de OpenBao entre sitios.
+- [x] **P1-11** Corregir la recuperación ante la caída de un *worker* de mediasoup para describir la creación de nuevos transportes. Precisar el corte que sufren las salas alojadas en un borde que cae.
 
 ## P2 — Justificación y cobertura
 

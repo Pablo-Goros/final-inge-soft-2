@@ -58,10 +58,9 @@ Cuántos sitios hay y en qué modo opera cada uno se resuelve en
   duración media y 200 consultas activas simultáneas en el pico. Cada
   consulta tiene un paciente y un médico. La espera se cuenta por separado.
   [Carga de referencia](../../requisitos-de-producto.md#carga-de-referencia-y-recuperación).
-- **Ejemplo de dimensionamiento.** Con 2,5 Mbps por sentido como supuesto,
+- **Ejemplo de dimensionamiento.** Con 2,5 Mbps por sentido (2 Mbps de video de referencia más un margen supuesto de 15 % para audio y protocolo, ya incluido),
   los SFU envían 5 Mbps por consulta, alrededor de **1 Gbps de egreso** para
-  200 consultas activas antes de sumar el tráfico adicional del protocolo,
-  audio y retransmisiones. A esa tasa durante toda la duración media de
+  200 consultas activas con audio, protocolo y retransmisiones ya dentro de ese margen. A esa tasa durante toda la duración media de
   todas las consultas, serían unos **262,5 TB de egreso de video al año**.
   Todavía hay que validar el perfil de video, su bitrate y la proporción
   efectiva de tráfico que pasaría por IaaS.
