@@ -102,8 +102,8 @@ validación asistencial.
 
 | Nivel | Entrada (BWE del tramo) | Qué se envía | Audio | Boca-oído p95 |
 |---|---|---|---|---|
-| 0 | ≥ 2 Mbps (supuesto, coherente con la [vista física](../../informe/vista-fisica.md)) | 720p30 por sentido, 1080p con margen | `ptime` 20, sin DTX | ≤ 150 ms |
-| 1 | 0,4–2 Mbps | 360p | igual | ≤ 150 ms |
+| 0 | ≥ 2,5 Mbps (supuesto con margen, según la [vista física](../../latex/secciones/vista-fisica.tex)) | 720p30 por sentido, 1080p con margen | `ptime` 20, sin DTX | ≤ 150 ms |
+| 1 | 0,4 a menos de 2,5 Mbps | 360p | igual | ≤ 150 ms |
 | 2 | 150–400 kbps o pérdida > 5 % | 180p15 + RED de audio | igual | ≤ 150 ms |
 | 3 | < 150 kbps o pérdida > 10 % durante 5 s | **solo audio**, video pausado | `ptime` 40, DTX, RED | ≤ 300 ms (G.114 tolera hasta 400 ms; conocimiento general) |
 | 4 | sin medios > 2 s | ICE restart UDP → ICE-TCP → TURN/TLS 443, con la sala y las claves retenidas | — | — |

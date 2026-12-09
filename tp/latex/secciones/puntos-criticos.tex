@@ -6,9 +6,7 @@ La consigna pide detallar cómo se resuelven los puntos críticos, con
 justificación y, si hace falta, UML de la implementación. Acá viven las
 vistas de procesos y de escenarios de 4+1: cada punto lleva al menos un
 diagrama de secuencia o de estados hecho con la plantilla común de Mateo.
-Manuel revisa que todos los diagramas usen los mismos nombres.
-Fuente: \texttt{tp/informe/puntos-criticos.md}, que ya tiene los ocho
-puntos escritos en prosa.}
+Manuel revisa que todos los diagramas usen los mismos nombres.}
 
 % ---------------------------------------------------------------------------
 % PLANTILLA POR PUNTO CRÍTICO:
@@ -725,7 +723,9 @@ diferida. El rol de la aplicación solo tiene \texttt{INSERT} y
 y un motivo, y la original sigue visible como corregida. La auditoría y
 el evento de outbox van en la misma transacción que la entrada. Los
 eventos de auditoría se sellan cada 60~s en una raíz Merkle guardada en
-almacenamiento WORM. El evento de outbox \emph{entrada.confirmada} lleva
+el \emph{bucket} WORM de Ceph RGW del otro sitio
+(sección~\ref{sec:arq-identidad}). El evento de outbox
+\emph{entrada.confirmada} lleva
 solo referencias (identificador, consulta, profesional y hash), sin datos
 clínicos, y se retiene 7~días en JetStream (supuesto). Los aportes del
 paciente y su perfil declarado tienen tablas propias. Los archivos
@@ -864,8 +864,10 @@ coincidan con el registro, y aplica la política de la jurisdicción.
 Antes de mostrar el resultado, el sistema registra quién consultó,
 desde qué farmacia, qué receta, cuándo, el resultado y la versión de la
 política aplicada. El aviso al paciente se publica desde la plataforma.
-La entrega del medicamento y su registro corresponden a la farmacia
-(figura~\ref{fig:validacion-farmacias}).
+La entrega del medicamento y su registro corresponden a la farmacia.
+Si la misma receta se presenta dos veces, la plataforma registra dos
+validaciones. Para acreditar una entrega se consulta el registro de
+dispensa de la farmacia (figura~\ref{fig:validacion-farmacias}).
 
 \begin{figure}[H]
   \centering

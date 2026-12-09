@@ -67,6 +67,22 @@ verificar cuotas, rutas, tiempo de alta y dependencia del plano de
 control del proveedor. Si se usa nube pública, el alcance se limita
 a IaaS \cite[p.~1]{PR-001}.
 
+\paragraph{Candidata para el desborde.}
+Se evalúa la zona local de AWS en Buenos Aires
+(\texttt{us-east-1-bue-1a}). La configuración propuesta usa instancias
+EC2 con disco de arranque EBS gp2, una subred pública de VPC con salida
+local a Internet y una IPv4 pública por nodo. El DNS y la asignación de
+salas siguen en los núcleos propios
+\cite[Sudamérica, Buenos Aires]{aws-zonas-locales}
+\cite{aws-servicios-zonas-locales,aws-salida-local}.
+El \emph{Internet Gateway} traduce la IPv4 pública a la privada del
+nodo \cite[IP addresses and NAT]{aws-gateway-vpc}. La admisión de esta
+candidata depende de verificar que el mapeo fijo permita anunciar los
+candidatos ICE y establecer medios por UDP y por TURN/TLS. Se ensaya
+también el alta de nodos al perder acceso al plano de control de la
+región padre \texttt{us-east-1}. La reserva propia cubre la recuperación
+aunque el proveedor no pueda habilitar nodos nuevos.
+
 Se solicita el desborde cuando las salas activas en
 capacidad propia más las reservas temporales alcancen el 70\,\%
 del límite propio de admisión, o antes si la demanda neta prevista
@@ -123,15 +139,18 @@ dimensionar la red con \(N=200\) en cualquiera de los núcleos.
 
 El bitrate de referencia del diseño es de 2~Mbps de video por
 participante y sentido. El audio Opus, las retransmisiones, SRTP, SFrame y
-la sobrecarga de transporte se suman con un margen supuesto de 15\,\%,
-de modo que el nivel~0 de la adaptación exige una estimación de 2,5~Mbps
-o más (sección~\ref{sec:pc-video}) y cada núcleo se dimensiona con unos
-0,9~Gbps por sentido en el pico, no con los 800~Mbps de video solo. El
-margen se mide con VP8 y SFrame antes de contratar. Cuando coturn
-y el SFU corren en hosts distintos, también se mide el trayecto
-interno del relay. Las pruebas incluyen una mezcla de rutas directas
-y por TURN/TLS, y tráfico de estudios concurrente. Aparte se
-dimensionan la cola de espera y la ráfaga de reconexiones WSS.
+la sobrecarga de transporte se suman con un margen supuesto de 15\,\%.
+Con ese margen, el pico por núcleo requiere unos 0,9~Gbps por sentido.
+El nivel~0 de la adaptación exige una estimación de 2,5~Mbps o más para
+cada tramo (sección~\ref{sec:pc-video}). El margen se mide con VP8 y
+SFrame antes de contratar.
+
+Cada ruta que deba seguir funcionando ante una falla se dimensiona en
+ambos sentidos. Cuando coturn y el SFU corren en hosts distintos, también
+se mide el trayecto interno del relay. Las pruebas incluyen rutas
+directas, la proporción máxima de relays TURN/TLS que se pretende soportar
+y tráfico de estudios concurrente. Aparte se dimensionan la cola de
+espera y la ráfaga de reconexiones WSS.
 
 La capacidad útil de un host se mide por \emph{worker} con CPU,
 paquetes por segundo, ancho de banda y calidad de recepción. Si un
@@ -202,7 +221,9 @@ otro en Córdoba y un tercero en un colocation de Gran Mendoza (Cuyo).
 El tercer sitio aloja dos VMs, con redes y credenciales
 separadas. Se exige independencia de rutas físicas, tránsito, energía
 y operación respecto de ambos núcleos. Cada mayoría requiere dos votos
-\cite{etcd-quorum}. La promoción clínica exige además
+\cite{etcd-quorum}. Con un voto en cada núcleo, la promoción exigiría
+que ambos estuviesen disponibles. Concentrar dos votos en un núcleo
+solo cubriría la caída del otro. La promoción clínica exige además
 una réplica elegible y evidencia de que el primario anterior quedó
 aislado. Si el sobreviviente pierde también al testigo se bloquea
 la promoción automática. Se ensaya por separado la caída de cada
@@ -211,9 +232,11 @@ depende de conservar el quórum y cumplir los objetivos de recuperación.
 
 El espejo asíncrono de JetStream entre núcleos puede quedar
 atrasado. Se republican desde el \emph{outbox} los eventos confirmados
-que falten y los consumidores deduplican por identificador. Los
-respaldos de PostgreSQL y el archivo continuo de WAL permiten
-restaurar un punto previo a una corrupción. Se propone una copia
+que falten y los consumidores deduplican por identificador. pgBackRest
+conserva los respaldos de PostgreSQL y archiva el WAL en un \emph{bucket}
+de Ceph RGW con \emph{Object Lock} en el otro sitio para restaurar un
+punto previo a una corrupción. El respaldo usa credenciales distintas
+de las del administrador de la base. Se propone una copia
 cifrada aislada para recuperar también cuando las credenciales
 operativas estén comprometidas. El objetivo de restauración de
 cuatro horas requiere un ensayo con volumen representativo. Se mide
@@ -272,14 +295,21 @@ demás planos.
 \subsection{Observación y alertas}
 \label{sec:vf-observacion}
 Cada núcleo conserva sus métricas operativas y se propone usar
-Prometheus y Alertmanager para recolectarlas y alertar. Sondas externas
-ejercitan ingreso, asignación, audio y video. Una comprobación de
-puerto podría responder aunque el usuario no lograra establecer una
-ruta ICE. Se agregan estadísticas de clientes por sitio y por ruta
-para observar reconexiones, cierres y degradaciones sin incluir
-contenido ni identificadores clínicos. El ensayo aísla cada núcleo
-y comprueba desde qué ubicaciones se puede detectar el fallo,
-cuánto tarda la alerta y qué evidencia sigue disponible.
+Prometheus para recolectarlas y Alertmanager para agrupar los avisos de
+una misma falla. Las sondas fuera de ambos núcleos usan cuentas de prueba
+y llamadas sintéticas para ejercitar ingreso, asignación, audio y video.
+Una comprobación de puerto podría responder aunque el usuario no lograra
+establecer una ruta ICE. Se agregan estadísticas de clientes por sitio y
+por ruta para observar reconexiones, cierres y degradaciones sin incluir
+contenido ni identificadores clínicos.
+
+La devolución de Campañas SMS señaló que las métricas de disponibilidad
+debían permitir evaluar el nivel de servicio \cite[devolución]{PR-007}.
+En el ensayo se provoca por separado una pérdida de medios y una pérdida
+del acuse remoto de escrituras, manteniendo HTTPS disponible. También se
+aísla cada núcleo y se verifica que el aviso llegue aunque su colector
+quede aislado. Se mide cuánto tarda la alerta y qué evidencia permite
+distinguir la función afectada.
 
 \subsection{Dimensionamiento inicial supuesto}
 \label{sec:vf-dimensionamiento}
@@ -345,7 +375,8 @@ a confirmar con las mediciones de la sección~\ref{sec:vf-video}.
   permanecen bajo custodia del HSM. \\
   Datos, hosts o VMs KVM &
   PostgreSQL/Patroni, NATS/JetStream, Ceph RGW y OpenBao &
-  SQL y replicación por TLS. Enlaces privados entre núcleos para
+  SQL y replicación por TLS. Ceph RGW expone la API S3 para archivos
+  clínicos, auditoría y respaldos. Enlaces privados entre núcleos para
   WAL y el espejo de eventos. \\
   Coordinación, VMs de tres sitios &
   Un votante de cada clúster etcd por sitio &

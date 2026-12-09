@@ -32,4 +32,4 @@ al cambio planificado. El escenario urgente se ensaya por separado y
 se mide el corte y la proporción de salas recuperadas. La media de diez
 minutos de consulta se usa para estimar carga. La distribución observada
 del tiempo hasta el último transporte permite evaluar los plazos.
-[Punto crítico de despliegue](../../informe/puntos-criticos.md#despliegue-con-consultas-activas).
+[Despliegue con consultas activas en Puntos críticos](../../latex/secciones/puntos-criticos.tex).

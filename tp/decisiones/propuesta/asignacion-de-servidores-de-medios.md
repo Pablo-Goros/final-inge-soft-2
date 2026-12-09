@@ -33,7 +33,7 @@ protocolo y dónde vive el estado.
 - **Carga acordada:** 200 consultas activas simultáneas. Con 720p30 a
   unos 2 Mbps por sentido, cada sala suma 4 Mbps de ingreso y 4 Mbps de
   egreso en el SFU: unos 800 Mbps en cada dirección para las 200 salas,
-  como en la [vista física](../../informe/vista-fisica.md), antes de audio,
+  como en la [vista física](../../latex/secciones/vista-fisica.tex), antes de audio,
   retransmisiones y sobrecarga. La fracción TURN, el bitrate medido de
   720p30 y el tamaño de la cola quedan por validar.
 

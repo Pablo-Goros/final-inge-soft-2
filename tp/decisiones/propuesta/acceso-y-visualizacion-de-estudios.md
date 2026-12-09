@@ -185,8 +185,9 @@ evolución. Los veredictos del debate que siguen valiendo, y los ajustes:
     (R); `no-store`, `no-referrer`, CSP estricta y tasa por token (S).
 11. **Retención:** todo lo que el paciente aportó y no fue rechazado se
     guarda **10 años** como parte de la HC (Ley 26.529, art. 18), con
-    *object lock governance*. Reemplaza al borrado a los 90 días de lo nunca
-    abierto: se guarda lo que llegó a una consulta y el médico pudo revisar.
+    *Object Lock* en modo *compliance*. Reemplaza al borrado a los 90 días
+    de lo nunca abierto: se guarda lo que llegó a una consulta y el médico
+    pudo revisar.
     Lo del bus no se copia: caché efímera, como en la HC.
 12. **Residencia (S):** sin estudios ni caché en el borde ni en la IaaS.
 13. **Almacenamiento de objetos: Ceph RGW en lugar de MinIO** (9/12): se
@@ -312,12 +313,11 @@ con el cambio de DNS del frente.
   DICOMweb estático, HMAC del frente); CPU de transcodificación (supuesto:
   una TC de 500 cortes en 1–2 min con 8 núcleos); almacenamiento de
   ≈ 31,5 TB/año que crece hasta ≈ 315 TB (630 TB con la copia).
-- **[Despliegue](despliegue-geografico-y-continuidad.md)** replica los
-  estudios en forma asíncrona (RPO ≤ 15 min) "porque se pueden volver a
-  pedir al origen". Lo que sube el paciente ya no se puede pedir a otro
-  lado y es HC por 10 años: la etapa definitiva tiene que confirmar la copia
-  en los dos sitios. El tránsito puede seguir siendo asíncrono. Hay que
-  acordarlo con Infraestructura, junto con el volumen.
+- **[Despliegue](despliegue-geografico-y-continuidad.md)** distingue el
+  tránsito local de los estudios incorporados a la HC. Si cae el sitio
+  durante el tránsito, el paciente puede tener que repetir la subida. La
+  etapa definitiva confirma la copia en ambos sitios antes de informar
+  que el estudio quedó incorporado.
 - **Riesgo aceptado:** un paciente con mala conexión puede no llegar a subir
   una TC antes del cierre, y en ese caso no se guarda. Se acepta para
   proteger el video y porque solo se guarda lo que el médico pudo revisar.
@@ -328,10 +328,10 @@ con el cambio de DNS del frente.
   (LGPL, API S3 y *object lock*). Su replicación entre sitios es
   asíncrona, así que la copia confirmada en los dos sitios la hace el
   trabajador de cierre de la ingesta, que escribe en el clúster de cada
-  sitio. El cambio afecta también a los *buckets* WORM de auditoría
+  sitio. Ceph RGW aloja también los *buckets* protegidos de auditoría
   ([identidad](identidad-y-control-de-acceso.md)) y de respaldo
-  ([despliegue](despliegue-geografico-y-continuidad.md)), que deben
-  actualizarse. Orthanc guarda en su disco local durante la ingesta, así
+  ([despliegue](despliegue-geografico-y-continuidad.md)). Orthanc guarda
+  en su disco local durante la ingesta, así
   que no se usa su *plugin* de almacenamiento de objetos; el cifrado del
   lado del servidor con claves en OpenBao queda por definir con RGW.
 - **Evolución:** la federación con los PACS de cada institución (O3) queda
@@ -354,6 +354,7 @@ con el cambio de DNS del frente.
 | Egreso sostenido del frente por sitio | ≥ 1 Gbps con TTFB p99 ≤ 200 ms | cálculo de carga con margen |
 | Aporte rechazado o sin terminar al cierre | No llega al almacenamiento definitivo | elección |
 | Aporte guardado tras la caída de un sitio | Presente y con el mismo SHA-256 | RPO 0 de la HC |
+| Borrado de una versión protegida o reducción de su plazo de retención | Ceph RGW rechaza ambas operaciones durante el plazo, incluso con credenciales administrativas del *bucket* | *Object Lock* en modo *compliance* |
 | Puertos de Orthanc o Ceph RGW alcanzables desde Internet | 0 | elección |
 | Corpus de DICOM malformados y políglotas (*fuzzing*) | 0 llegan a Orthanc; 0 caídas fuera del *sandbox* | elección |
 | DICOM con otro `PatientID` | Se muestra con el aviso en el 100 % de los casos | elección |

@@ -6,7 +6,7 @@ PR-001, pp. 1–2, exige justificar la continuidad y la estabilidad y
 describir la operación durante fallas. EXT-001, «Calidad», propone medir
 operaciones que completan su función. En la devolución de Campañas SMS,
 PR-007 señala que faltó cuantificar la disponibilidad. Las
-[metas del informe](../../informe/atributos-de-calidad.md) separan los
+[metas del informe](../../latex/secciones/atributos-de-calidad.tex) separan los
 niveles de servicio de cada función.
 
 ## Alternativas

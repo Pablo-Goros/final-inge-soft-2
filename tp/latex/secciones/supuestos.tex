@@ -13,7 +13,7 @@ supuestos de su bloque; Lucas los redacta con una voz.
         REFES y ReNaPDiS, certificadores) y los de operación.
   \item Los parámetros sin verificar y los umbrales que Manuel no cierre en
         atributos se listan acá como preguntas abiertas.
-  \item Fuente: \texttt{tp/informe/supuestos.md} y
+  \item Para la estimación de demanda, consultar
         \texttt{tp/referencias-de-carga.md}.
 \end{itemize}}
 
@@ -86,8 +86,34 @@ por año, cada partición es chica y la purga después de 10 años se hace por
 partición completa. Si el volumen real fuera muy distinto, cambia solo el
 tamaño de la partición.
 
+\paragraph{Independencia de los sitios.}
+Se supone que pueden contratarse colocations en AMBA, Córdoba y Gran
+Mendoza con energía, rutas físicas, tránsito y operación independientes.
+Si cae un núcleo, el voto del testigo debe seguir al alcance del núcleo
+sobreviviente para conservar el quórum de ambos clústeres. Antes de
+contratar se revisan las dependencias físicas y se ensaya el aislamiento
+de cada núcleo. Si el candidato comparte un punto de falla con alguno de ellos,
+se cambia su conectividad o se busca otro sitio nacional
+(sección~\ref{sec:vf-persistencia}).
 
-\pendiente{supuestos de Pablo}
+\paragraph{Alta del desborde de medios.}
+Para calcular con cuánta anticipación solicitar capacidad adicional, se
+supone que una VM de IaaS nacional puede recibir salas en hasta 5~minutos
+desde la solicitud. Se mide el alta con la imagen prevista, las cuotas
+disponibles y las comprobaciones de conectividad. Si el alta demora más,
+se anticipa el pedido de capacidad o se amplía la capacidad propia. Si se
+agota el margen, los pedidos nuevos esperan y las reconexiones conservan
+la prioridad (sección~\ref{sec:vf-bordes}).
+
+\paragraph{Duración del drenaje.}
+Se supone que se pueden completar las rotaciones planificadas sin cortar
+llamadas y conservando en cada núcleo capacidad para recuperar hasta
+200~consultas. La media de 10~minutos se usa para estimar la carga. Para
+evaluar los plazos operativos de 30 y 60~minutos se mide cuánto tarda en
+cerrarse el último transporte de un nodo, incluidos los relays TURN.
+Si todavía quedan transportes activos a los 60~minutos, se suspende el
+lote y se reprograma para una franja de menor demanda
+(sección~\ref{sec:pc-despliegue}).
 
 % Videollamadas (Mateo). Lucas: unificar formato y voz con el resto.
 Los supuestos de la videollamada condicionan el dimensionamiento de los
@@ -115,7 +141,6 @@ Pocas consultas necesitan el relay TURN & La mayoría de las redes permite UDP o
 
 \subsection{Parámetros pendientes de verificar}
 \label{sec:sup-pendientes}
-\pendiente{preguntas abiertas de los otros bloques}
 
 % Videollamadas (Mateo).
 De la videollamada quedan por medir en una implementación futura:
@@ -146,9 +171,9 @@ Dato o pregunta & Qué condiciona y qué falta \\
 \endhead
 Bitrate para 720p30, fracción de relay TURN y rutas desde las redes cubiertas & Capacidad de medios, reserva por sitio y ubicación de bordes \\
 Condiciones de red del ensayo de recuperación y validación asistencial de los plazos de reconexión (2 y 5 minutos) & Detección, readmisión y reintentos de reconexión \\
-Independencia de energía, tránsito y control de los sitios candidatos & Recuperación entre sitios y ubicación del testigo \\
-Tipo de VM, cuotas y tiempo de alta de una IaaS nacional & Viabilidad del desborde opcional \\
 Capacidad útil por servidor y RPO recuperable de los respaldos & Número de hosts y capacidad de red y almacenamiento \\
+Acceso a los servicios de identidad y registros & Confirmar el acceso a Mi Argentina o RENAPER para el alta de pacientes, a REFEPS para verificar matrículas y a REFES para verificar farmacias. Definir el alta y la baja del personal del portal \\
+Certificados de servicios y túneles entre sitios & Ensayar el margen de renovación si OpenBao deja de emitir, el tiempo hasta que se rechaza un certificado revocado y la conmutación ante la caída de una ruta \\
 Inscripción en la Red Nacional y lectura de IPS & Completar la inscripción como dominio, confirmar cobertura, perfiles FHIR y si un dominio puede leer IPS de otros sin aportar los suyos; probar la federación y la entrega del IPS en el entorno de pruebas del Ministerio \\
 Plazo de 30~s de la reserva & Condiciona la disponibilidad medida y cuánto tiempo quedan retenidos el médico y la capacidad. Falta medir el tiempo de establecimiento con relay TURN en redes móviles para confirmar el valor \\
 Autenticación del bus ante el dominio & Condiciona el adaptador de la entrada del conector FHIR. No está documentada; se adopta JWT con las claves publicadas por la red (JWKS), introspección o mTLS según lo que defina la inscripción \\

@@ -50,8 +50,7 @@
 - Editá el informe en `latex/secciones/` y las referencias en
   `latex/bibliografia.bib`. Mantené una sección principal por archivo.
   Definí el orden en `latex/informe.tex` y sincronizá `indice.md` cuando
-  cambien el orden, los títulos o las rutas. Consultá `informe/` para
-  cotejar los borradores previos durante la revisión de P0-05.
+  cambien el orden, los títulos o las rutas.
 - Coordiná los cambios a archivos compartidos y usá los mismos términos
   en el texto, las decisiones y los diagramas.
 - Guardá las figuras en `recursos/` y usá enlaces relativos. Cuando la

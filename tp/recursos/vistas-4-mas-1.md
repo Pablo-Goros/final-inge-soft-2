@@ -89,6 +89,7 @@ El esquema de zonas se repite en AMBA y Córdoba. El ingreso HTTPS y WSS
 y el destino asignado de WebRTC son trayectos distintos.
 
 ```mermaid
+%% salida: vista-fisica-nucleo.png
 flowchart TB
     publico["Accesos públicos<br/>Consultas y farmacias"]
     ingreso["Ingreso clínico<br/>HAProxy · VMs KVM"]
@@ -105,7 +106,7 @@ flowchart TB
     ingreso -->|HTTPS| app
     ingreso -->|WSS| control
     control -->|Control de sala| sfus
-    app ---->|SQL/TLS| datos
+    app ---->|"SQL/TLS<br/>S3 sobre TLS"| datos
     dmz ---->|SQL/TLS limitado| datos
     app -->|mTLS| hsm
     classDef medios fill:#edf6f3,stroke:#49756d

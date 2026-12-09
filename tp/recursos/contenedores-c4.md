@@ -63,7 +63,8 @@ flowchart TB
         estudios["Ingesta y frente<br/>de estudios<br/>[tus, nginx]<br/>Subida y DICOMweb"]
         validacion["validacion<br/>[Java, EU DSS]<br/>DMZ de farmacias"]
         pg[("PostgreSQL/<br/>Patroni<br/>HC, recetas,<br/>auditoría, outbox")]
-        orthanc[("Orthanc y MinIO<br/>Estudios en<br/>ambos sitios")]
+        orthanc["Orthanc<br/>Ingesta DICOM"]
+        rgw[("Ceph RGW<br/>Objetos clínicos<br/>Clúster en cada núcleo")]
         firma["firma<br/>[Java, EU DSS]<br/>Zona de firma"]
         relay["relay-outbox<br/>[Java]<br/>Publica eventos"]
         hsm[("HSM y OpenBao<br/>Claves y PKI")]
@@ -81,7 +82,8 @@ flowchart TB
     portal -->|"CUIR y hash<br/>HTTPS"| validacion
     api -->|"SQL/TLS"| pg
     validacion -->|"Funciones<br/>de recetas"| pg
-    estudios -->|"DICOM<br/>y S3"| orthanc
+    estudios -->|"DICOM"| orthanc
+    estudios -->|"S3 sobre mTLS"| rgw
     api -->|"Pide la firma<br/>mTLS"| firma
     relay -->|"Lee el outbox"| pg
     firma -->|"PKCS#11"| hsm
@@ -98,7 +100,7 @@ flowchart TB
     classDef restringida fill:#f5eef8,stroke:#715881
     class farmaceutico persona
     class certificadores,registros,red externo
-    class cliente,portal,api,estudios,pg,orthanc,relay,conector clinico
+    class cliente,portal,api,estudios,pg,orthanc,rgw,relay,conector clinico
     class nats medios
     class validacion,firma,hsm restringida
     style plataforma fill:#f7f9fc,stroke:#8297a9

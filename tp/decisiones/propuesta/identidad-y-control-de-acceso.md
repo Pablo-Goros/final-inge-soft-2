@@ -440,8 +440,8 @@ un historial incompleto, a cambio de suspender el acceso durante la falla.
 - **Auditoría:**
   - El rol de la aplicación solo tiene `INSERT` y un *trigger* rechaza los
     `UPDATE` y `DELETE`.
-  - Hay un proceso sellador por sitio y un *bucket* MinIO con bloqueo de
-    objetos en modo *compliance* en el otro colocation, con credenciales
+  - Hay un proceso sellador por sitio y un *bucket* WORM de Ceph RGW con
+    *Object Lock* en modo *compliance* en el otro colocation, con credenciales
     propias. Si la [historia clínica](historia-clinica-alcance-y-persistencia.md)
     elige otro motor, la fila de auditoría debe seguir yendo en la misma
     transacción.
@@ -462,7 +462,8 @@ un historial incompleto, a cambio de suspender el acceso durante la falla.
   - [Registro y validación de recetas](registro-y-validacion-de-recetas.md):
     autorización de la cuenta del portal y auditoría de la verificación.
   - [Acceso y visualización de estudios](acceso-y-visualizacion-de-estudios.md):
-    las URL firmadas y MinIO.
+    las URL firmadas y la elección de Ceph RGW para el almacenamiento de
+    objetos.
 
 ## Verificación
 

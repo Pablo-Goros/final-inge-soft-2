@@ -135,9 +135,10 @@ usuario. El cliente da prioridad a los medios durante la consulta.
 La figura~\ref{fig:c4-contenedores-nucleo} muestra el resto del núcleo.
 El portal de farmacias envía la CUIR y el hash del PDF al rol
 \comp{validacion}, que verifica la firma en la DMZ de farmacias. Los
-estudios entran por la ingesta y se sirven por DICOMweb desde Orthanc y
-MinIO. El rol \comp{firma} es el único que usa el HSM y habla con los
-certificadores. \comp{relay-outbox} lee el outbox de PostgreSQL y publica
+estudios DICOM se procesan durante la ingesta con Orthanc. El frente
+sirve por DICOMweb los objetos que guarda Ceph RGW. El rol \comp{firma}
+es el único que usa el HSM y habla con los certificadores.
+\comp{relay-outbox} lee el outbox de PostgreSQL y publica
 en JetStream los eventos que el conector FHIR envía a la Red Nacional.
 Cada función sensible corre en su propio rol, con credenciales y red
 propias (sección~\ref{sec:arq-vision}). Todos los servicios obtienen sus
@@ -2066,8 +2067,9 @@ guardar datos clínicos durante 10 años en un producto sin correcciones de
 seguridad no es aceptable. Otras opciones libres, como SeaweedFS o Garage,
 se descartan porque su soporte de \emph{object lock} con retención es
 parcial o inexistente (conocimiento general, a verificar). Se elige Ceph
-RGW (LGPL), con comunidad y
-versiones activas (conocimiento general), API S3 y \emph{object lock} con retención. Su
+RGW (LGPL), con comunidad y versiones activas (conocimiento general), API
+S3 y retención mediante \emph{Object Lock}
+\cite[\emph{Put Bucket Object Lock}]{ceph-rgw-object-lock}. Su
 replicación entre sitios es asíncrona, así que no alcanza para dar por
 guardado un estudio: la copia en los dos sitios la hace la plataforma, que
 escribe en el clúster de cada sitio y confirma ambos antes de marcar el
@@ -2095,7 +2097,7 @@ subió el paciente. Después del cierre, en segundo plano, lo aceptado (el
 original saneado y sus derivados) se copia al \emph{bucket}
 \texttt{estudios} y se confirma en los dos sitios antes de darlo por
 guardado, con el mismo RPO cero que el resto de la historia clínica, y se
-conserva 10 años con \emph{object lock} en modo \emph{compliance}, que
+conserva 10 años con \emph{Object Lock} en modo \emph{compliance}, que
 ningún usuario, ni siquiera un administrador, puede acortar. Los objetos
 se cifran en reposo con claves guardadas en OpenBao
 (sección~\ref{sec:sup-pendientes}). Hasta esa confirmación, lo
@@ -2383,8 +2385,9 @@ pedido por urgencia.
 En operación normal, el sistema inserta un registro de auditoría en la misma
 transacción y confirma la operación antes de devolver el resultado. Un
 proceso aparte sella lotes con un árbol de Merkle y guarda la raíz firmada
-en almacenamiento inmutable (WORM) del otro sitio, con
-credenciales independientes de las de la base. Si la base clínica queda en
+en un \emph{bucket} WORM de Ceph RGW del otro sitio, con \emph{Object
+Lock} en modo \emph{compliance} y credenciales independientes de las de la
+base. Si la base clínica queda en
 solo lectura, el médico asignado puede ver el historial del paciente en la
 plataforma si conserva el permiso y dos de las tres réplicas locales de
 JetStream confirman la auditoría antes de la entrega. La interfaz indica
@@ -2612,6 +2615,11 @@ quórum también cubre el trabajo durable. NATS con JetStream reúne ambas
 modalidades en una plataforma autooperada y separa los permisos de
 medios y clínica mediante cuentas. Operar un broker con estado agrega
 replicación, respaldo y monitoreo \cite{nats-jetstream}.
+Con 200 consultas simultáneas, una duración media de 10~minutos y el
+supuesto de 10 eventos de negocio por consulta, se estiman unos
+200~eventos por minuto en régimen sostenido. La elección responde a las
+garantías de entrega y aislamiento. La capacidad se verifica con las
+ráfagas de cierre y reentrega.
 
 La API guarda el dato clínico y una entrada de \emph{outbox} en la misma
 transacción de PostgreSQL. El proceso \comp{relay-outbox} publica en
@@ -2621,7 +2629,9 @@ los consumidores autorizados consultan los datos por su canal. El
 espejo asíncrono puede atrasarse. El estado que autoriza un destino de
 sala se conserva en el etcd de medios. El ensayo corta JetStream tras
 confirmar una escritura, lo repone y comprueba que se recuperen los
-eventos pendientes con un solo efecto por identificador.
+eventos pendientes. También se pierde el acuse de publicación y se
+detiene un consumidor después de guardar su efecto. Al reanudar, cada
+identificador debe producir un solo efecto de negocio.
 
 \paragraph{Persistencia y plataforma.}
 PostgreSQL con Patroni mantiene un primario único y confirma las

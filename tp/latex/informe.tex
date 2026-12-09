@@ -6,8 +6,8 @@
 %
 % Cada sección vive en secciones/ y se edita por separado. Los recuadros
 % «Encargo» describen qué debe cubrir cada parte y quién la escribe.
-% Para ocultarlos en la versión que se entrega, cambiar \encargostrue
-% por \encargosfalse.
+% Se ocultan en la versión de entrega. Para verlos durante la edición,
+% usar \encargostrue.
 
 \documentclass[11pt,a4paper]{article}
 
@@ -76,7 +76,7 @@
 
 % --- Macros del equipo ---
 \newif\ifencargos
-\encargostrue % \encargosfalse para la versión final
+\encargosfalse
 
 % \encargo{Responsable}{Qué hay que escribir}
 \newcommand{\encargo}[2]{%

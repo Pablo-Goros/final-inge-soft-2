@@ -6,11 +6,11 @@ La fuente canónica del informe es [LaTeX](latex/informe.tex). El [índice de tr
 
 ## P0 — Bloqueantes de entrega
 
-- [x] **P0-01** Incorporar en LaTeX la [introducción](informe/introduccion.md) y la [conclusión](informe/conclusion.md), que ya tienen texto en Markdown.
-- [ ] **P0-02** Configurar `\encargosfalse` en `latex/informe.tex` y resolver las seis marcas `\pendiente` detectadas en la revisión. La carátula también se comprueba en P0-03.
-- [ ] **P0-03** Completar la carátula con el apellido de Manuel, los legajos de Manuel, Mateo y Pablo, y la fecha de entrega confirmada. **Avance:** la carátula de LaTeX ya incluye los nombres completos y los legajos de todo el equipo. Falta la fecha exacta de entrega.
-- [ ] **P0-04** Unificar la tecnología elegida para objetos como Ceph RGW. Revisar `puntos-criticos.md`, `arquitectura.tex`, `contenedores-c4.md`, `identidad-y-control-de-acceso.md` y `orquestacion-y-despliegue.md`. Volver a generar `c4-contenedores-nucleo.png` y `vista-fisica-nucleo.png`.
-- [ ] **P0-05** Definir una fuente canónica para el informe. Alinear el orden de secciones de la versión de entrega con `tp/indice.md` y resolver la divergencia entre LaTeX y Markdown. **Avance:** LaTeX es la fuente canónica y el índice sigue el orden de compilación. Queda cotejar los borradores Markdown, integrar en LaTeX el contenido vigente que falte y actualizar las referencias a los borradores que se retiren.
+- [x] **P0-01** Incorporar al informe en LaTeX la [introducción](latex/secciones/introduccion.tex) y la [conclusión](latex/secciones/conclusion.tex) de los borradores Markdown.
+- [x] **P0-02** Configurar `\encargosfalse` en `latex/informe.tex` y resolver las seis marcas `\pendiente` detectadas en la revisión. La carátula también se comprueba en P0-03.
+- [x] **P0-03** Verificar los nombres completos y los legajos del equipo en la carátula e incorporar la fecha de entrega confirmada, 9 de diciembre de 2026.
+- [x] **P0-04** Unificar Ceph RGW como almacenamiento de objetos en el informe y las decisiones. Regenerar los diagramas del núcleo en [C4](recursos/c4-contenedores-nucleo.png) y en la [vista física](recursos/vista-fisica-nucleo.png), y verificarlos en el PDF compilado.
+- [x] **P0-05** Consolidar el informe en [LaTeX](latex/informe.tex) y verificar que el [índice](indice.md) siga el orden de compilación. Se integró el contenido vigente de los borradores, se actualizaron las referencias y se archivaron los [12 borradores Markdown](borradores-del-informe/).
 
 ## P1 — Coherencia técnica
 

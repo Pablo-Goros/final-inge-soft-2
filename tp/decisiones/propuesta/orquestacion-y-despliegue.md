@@ -195,7 +195,8 @@ y datos sintéticos (EXT-001, «Attribute Driven Design» · PR-001, p. 1).
 | `api-clinica`, `relay-outbox`, Keycloak | **Azul-verde** detrás de HAProxy (par con keepalived); migraciones de esquema *expand/contract* | N+1 por sitio; para volver atrás se mueve el peso en HAProxy |
 | `validacion` (DMZ) | Azul-verde detrás de su propio HAProxy, con credenciales de pipeline de la DMZ | Igual |
 | `firma` (zona del HSM) | **Una instancia por vez** (son dos), con aprobación de dos personas | La otra instancia atiende |
-| PostgreSQL/Patroni, etcd, NATS, MinIO, OpenBao | Una réplica por vez; `switchover` antes de tocar el primario; nunca se pierde el quórum | Mecanismos propios de cada producto |
+| PostgreSQL/Patroni, etcd, NATS, OpenBao | Una réplica por vez; `switchover` antes de tocar el primario; nunca se pierde el quórum | Mecanismos propios de cada producto |
+| Ceph RGW | Actualizar por lotes, comprobando la salud de Ceph y el acceso a los *buckets* de estudios, auditoría y respaldos antes de avanzar | Retirar la instancia afectada del servicio y verificar que las demás sigan atendiendo la API S3 |
 
 ### Unidad → vista física
 
@@ -206,7 +207,7 @@ y datos sintéticos (EXT-001, «Attribute Driven Design» · PR-001, p. 1).
 | `api-clinica`, `relay-outbox`, Keycloak, frente de estudios | VM libvirt | 2 colocation | núcleo |
 | `validacion` + HAProxy de la DMZ | VM libvirt en hosts propios | 2 colocation | DMZ |
 | `firma` + HSM | VM libvirt en hosts propios + HSM físico | 2 colocation | HSM |
-| PostgreSQL, NATS, MinIO, OpenBao, registro de imágenes | bare metal o VM libvirt | AMBA y Córdoba | datos |
+| PostgreSQL, NATS, Ceph RGW, OpenBao, registro de imágenes | bare metal o VM libvirt | AMBA y Córdoba | datos |
 | etcd clínico y etcd de medios | VMs separadas por clúster | Un votante por clúster en AMBA, Córdoba y [Gran Mendoza](../aceptado/ubicacion-del-testigo-de-quorum.md) | coordinación |
 | *Leaf node* NATS (cuenta de medios) | contenedor en el nodo SFU | borde | medios |
 

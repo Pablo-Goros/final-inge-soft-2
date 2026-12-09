@@ -44,7 +44,7 @@ RUTAS_REQUERIDAS = (
     "tp/AGENTS.md",
     "tp/indice.md",
     "tp/consigna.md",
-    "tp/informe",
+    "tp/latex/informe.tex",
     "tp/decisiones",
     "tp/recursos",
     "herramientas/extraer_office.py",
