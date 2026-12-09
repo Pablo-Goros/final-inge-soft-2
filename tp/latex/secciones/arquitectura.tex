@@ -500,7 +500,9 @@ clínicos ni claves de cifrado. El proceso completo es el siguiente:
         la señalización, nunca el SFU.
   \item \textbf{Prueba previa.} El cliente comprueba que soporta el
         cifrado por cuadro y mide el RTT por STUN contra los coturn de
-        ambos núcleos. Los RTT no se guardan.
+        ambos núcleos. El servidor no guarda los RTT: el cliente los
+        conserva durante la consulta y los reenvía al admitir y al
+        reconectar.
   \item \textbf{Espera.} El cliente abre el WSS. Mientras el paciente
         espera, no recibe la IP de ningún SFU.
   \item \textbf{Asignación al admitir.} Cuando el médico admite al
@@ -523,7 +525,11 @@ clínicos ni claves de cifrado. El proceso completo es el siguiente:
         lee la misma clave y llega al mismo SFU.
   \item \textbf{Conmutación.} Si cae el SFU o su núcleo, el orquestador
         comprueba que la reserva siga con latido y cambia el destino con
-        la generación siguiente, también con quórum. Los clientes
+        la generación siguiente, también con quórum. Si la reserva
+        tampoco tiene latido, elige otro SFU con margen en cualquier
+        núcleo; si no hay ninguno, la consulta pasa a pausa. Si cae un
+        SFU que era reserva de salas sanas, el orquestador les asigna otra
+        reserva sin mover los medios. Los clientes
         negocian ICE y DTLS con la reserva y conservan las claves de
         cuadro (sección~\ref{sec:pc-control-salas}).
   \item \textbf{Drenado y cierre.} Durante un despliegue, el SFU deja de
@@ -533,8 +539,10 @@ clínicos ni claves de cifrado. El proceso completo es el siguiente:
 \end{enumerate}
 Si se pierde la autoridad sobre la asignación, porque caen todas las
 réplicas del orquestador o el etcd de medios pierde el quórum, las
-llamadas en curso siguen. Las admisiones nuevas esperan y se priorizan
-las reconexiones hacia una reserva que siga vigente. La cascada entre SFU
+llamadas en curso siguen. Las admisiones nuevas esperan. Las
+reconexiones van al destino vigente, sin cambio de generación; una sala
+que necesite cambiar de SFU pasa a pausa hasta que vuelva la autoridad
+(sección~\ref{sec:pc-control-salas}). La cascada entre SFU
 queda para cuando haya nodos de borde regionales.
 
 \paragraph{Razones de la elección.}
@@ -1020,18 +1028,19 @@ afecta la regla, porque la confirmación siempre verifica el plazo exacto.
         \texttt{SseEmitter} de Spring MVC para los avisos y
         \texttt{EventSource}, la interfaz estándar del navegador.
   \item \textbf{Modelo}: una tabla de pedidos con paciente, marca de
-        llegada (la antigüedad, que nunca cambia), estado (\emph{en cola},
-        \emph{desconectado}, \emph{reservado}, \emph{asignado} o
-        \emph{cerrado}, este último por abandono o vencimiento), médico que
-        lo reservó, identificador de intento y \texttt{vence\_en}; una
-        tabla de consultas con estado (\emph{en curso}, \emph{en pausa} o
-        \emph{cerrada}), sala y \texttt{vence\_en}; la consulta se crea en
-        curso al confirmarse, y los eventos de medios la mueven entre esos
-        estados. Un
-        índice parcial por antigüedad cubre los pedidos en cola.
+        llegada (la antigüedad, que nunca cambia), estado (\emph{En
+        espera}, \emph{Desconectado}, \emph{Reservada} o \emph{Cerrada},
+        esta última por abandono, ausencia o saturación, con su causa),
+        médico que lo reservó, identificador de intento y
+        \texttt{vence\_en}; una tabla de consultas con estado
+        (\emph{Confirmada}, \emph{En pausa}, \emph{Cerrada} o \emph{Cerrada
+        por falta de conexión}), sala y \texttt{vence\_en}; la consulta se
+        crea \emph{Confirmada} y los eventos de medios la mueven entre esos
+        estados. Un índice parcial por antigüedad cubre los pedidos en
+        espera.
   \item \textbf{Toma del pedido}: \texttt{SELECT \ldots{} FOR UPDATE SKIP
         LOCKED} ordenado por antigüedad y \texttt{UPDATE} a
-        \emph{reservado}, con \texttt{vence\_en} a 30~segundos y un intento
+        \emph{Reservada}, con \texttt{vence\_en} a 30~segundos y un intento
         nuevo, en la misma transacción que la auditoría. Un índice único
         parcial admite una sola reserva activa por médico, así que, si el
         médico repite la toma, recibe la reserva que ya tiene en lugar de
@@ -1076,6 +1085,16 @@ afecta la regla, porque la confirmación siempre verifica el plazo exacto.
         trata como margen agotado: libera la reserva, el pedido sigue en la
         cola con su antigüedad y no se ofrecen tomas hasta que el
         orquestador vuelva a aceptar. Las reconexiones tienen prioridad.
+        Si un pedido sigue sin confirmarse por falta de capacidad de
+        medios a los 15~minutos desde su ingreso, se cierra sin atención,
+        con su causa y un aviso al paciente (decisión aceptada de espera
+        por saturación).
+  \item \textbf{Durabilidad de la admisión}: las transacciones de
+        admisión (alta, toma, reserva, confirmación, pausa y cierre, con su
+        auditoría) usan \texttt{synchronous\_commit = local}, así que no
+        esperan la copia del otro sitio y se sigue admitiendo con un sitio
+        caído. Las escrituras clínicas mantienen la copia remota
+        obligatoria (sección~\ref{sec:pc-escrituras}).
 \end{enumerate}
 
 \paragraph{Razones de la elección.}
@@ -1116,7 +1135,10 @@ afecta la regla, porque la confirmación siempre verifica el plazo exacto.
         conexiones SSE y los clientes se reconectan al otro sitio, donde
         leen el estado de la base replicada. Las reservas en vuelo del
         sitio caído vencen o se confirman según los eventos que lleguen;
-        el barrido sigue en el sitio sobreviviente.
+        el barrido sigue en el sitio sobreviviente. Como la admisión se
+        confirma en el primario, perderlo puede borrar las últimas
+        transiciones sin replicar; se reconstruyen con el latido y los
+        eventos de medios retenidos (sección~\ref{sec:pc-admision}).
   \item Los plazos de 2 y 5~minutos requieren validación asistencial
         (sección~\ref{sec:sup-pendientes}).
 \end{itemize}
@@ -1157,7 +1179,8 @@ sobreviven a la caída de la instancia o del sitio que los atendía.
 \textbf{Escalabilidad} (sección~\ref{sec:qa-escalabilidad}): si el
 orquestador responde que se agotó el margen de admisión, la reserva se
 libera y el pedido sigue en la cola con su antigüedad, sin volver a
-ofrecerse hasta que haya margen; como admitir nunca toca una sala activa,
+ofrecerse hasta que haya margen y como máximo 15~minutos desde su
+ingreso; como admitir nunca toca una sala activa,
 las llamadas en curso no se interrumpen. La secuencia de admisión, los
 estados de la consulta y la reconexión se desarrollan en la
 sección~\ref{sec:pc-admision}.
@@ -1478,8 +1501,10 @@ Alteración por un superusuario & La detecta la verificación contra la raíz Me
 \bottomrule
 \end{xltabular}}
 
-Las dos primeras filas se desarrollan con su secuencia en la
-sección~\ref{sec:pc-escrituras}, con los mismos estados.
+Las dos primeras filas se desarrollan en la
+sección~\ref{sec:pc-escrituras}, con los mismos estados: la escritura
+pendiente con su secuencia y la lectura degradada en el caso de la caída
+del primario.
 
 \paragraph{Verificación.}
 \begin{itemize}[nosep]
@@ -2287,7 +2312,7 @@ sección~\ref{sec:arq-identidad}.
 
 \paragraph{Atributos que resuelve.}
 \textbf{Rendimiento} (sección~\ref{sec:qa-rendimiento}): la precarga
-durante la cola, el HTJ2K progresivo y el presupuesto de descarga que fija
+desde que el médico toma el pedido, el HTJ2K progresivo y el presupuesto de descarga que fija
 la señalización dan la primera imagen útil sin quitarle ancho de banda al
 video. \textbf{Seguridad} (sección~\ref{sec:qa-seguridad}): la firma HMAC
 por serie, la revocación al cierre y la cuarentena impiden leer estudios
@@ -2297,8 +2322,9 @@ se confirma en los dos sitios antes de darlo por guardado.
 \textbf{Auditabilidad} (sección~\ref{sec:qa-auditabilidad}): cada lectura y
 cada aceptación o rechazo queda auditada. \textbf{Usabilidad}
 (sección~\ref{sec:qa-usabilidad}): el visor se abre junto a la llamada y
-avisa cuando un estudio está incompleto o no coincide con el paciente. Los flujos de ingesta y lectura, el
-presupuesto de descarga por nivel y las fallas se desarrollan en la
+avisa cuando un estudio está incompleto o no coincide con el paciente. La ingesta se describe en esta sección; el
+flujo de lectura, el presupuesto de descarga por nivel y las fallas
+durante la consulta se desarrollan en la
 sección~\ref{sec:pc-estudios}.
 
 \paragraph{Referencias.}

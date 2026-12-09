@@ -61,6 +61,17 @@ Durante una saturación se aplica el
 Si también vence la retención por desconexión, se registra la causa del
 primer cierre confirmado.
 
+### Durabilidad de la admisión
+
+Las transacciones de admisión (alta, toma, reserva, confirmación, pausa y
+cierre, con su auditoría) usan `synchronous_commit = local`: se confirman
+con el WAL del primario y se replican de forma asíncrona. Con un sitio
+caído se sigue admitiendo. Si se pierde el primario, las últimas
+transiciones sin replicar se reconstruyen con el latido del cliente y los
+eventos de medios retenidos en JetStream; un pedido perdido obliga a volver
+a pedir atención. Las escrituras clínicas mantienen la copia remota
+obligatoria.
+
 ## Verificación
 
 Se prueban dos médicos tomando el mismo pedido, caída del orquestador

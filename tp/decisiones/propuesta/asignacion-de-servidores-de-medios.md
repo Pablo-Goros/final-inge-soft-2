@@ -200,8 +200,9 @@ operación y se prueban durante el alta y la reconexión.
    minimiza el RTT del paciente con el del médico ≤ 80 ms, y una reserva en
    el otro núcleo si el principal está en AMBA o Córdoba. Para salas
    de borde se asigna un núcleo en otro dominio de falla. Escribe con **crear si no existe
-   (CAS)**: si dos réplicas compiten, gana una y la otra lee. Los RTT se
-   descartan.
+   (CAS)**: si dos réplicas compiten, gana una y la otra lee. El servidor
+   descarta los RTT; el cliente los conserva durante la consulta y los
+   reenvía si hace falta elegir otro SFU.
 6. **Alta en el SFU.** La señalización pide por `sfu.<id>.ctl` los
    transportes del participante. El SFU devuelve IP, puerto, credenciales
    ICE por transporte y la huella DTLS.
@@ -223,7 +224,13 @@ operación y se prueban durante el alta y la reconexión.
     transporte anterior y negocia ICE y DTLS-SRTP con el destino de
     reserva. El SFU autoriza nuevos transportes para la asignación
     vigente. Si falta el quórum se conserva cualquier medio sano y se
-    pausa la conmutación que necesite nueva autorización. Las claves de
+    pausa la conmutación que necesite nueva autorización. Si la reserva
+    tampoco tiene latido, el orquestador elige otro SFU con latido y carga
+    menor al 70 %, en cualquier núcleo, con la misma escritura con quórum.
+    Si no hay ninguno, la consulta pasa a pausa. Cuando cae un SFU que
+    era reserva de salas cuyo principal sigue sano, el orquestador les
+    asigna una reserva nueva con la misma escritura, sin mover los medios.
+    Las claves de
     cuadro no cambian, porque viven en los clientes. La secuencia completa
     está en el [diagrama de recuperación de medios](../../recursos/recuperacion-de-medios.md).
 11. **Drenado y cierre.** Al desplegar, el SFU sigue atendiendo sus salas
@@ -233,6 +240,11 @@ operación y se prueban durante el alta y la reconexión.
     la asignación cuando ya no puede reusarse el intento.
 
 ### Modo degradado (sin autoridad de asignación)
+
+La autoridad pasa por tres estados: *Con autoridad*, *Sin autoridad* y
+*Recuperando*. Al volver una réplica y el quórum, se atienden primero las
+reconexiones y conmutaciones pendientes y después se reabren las
+admisiones ([diagrama](../../recursos/control-de-salas.md)).
 
 Si no puede confirmarse de forma consistente el turno o su servidor,
 los nuevos pedidos permanecen en espera y los medios sanos continúan.
@@ -247,6 +259,8 @@ registro con quórum mantiene una sola asignación autorizada.
 |---|---|---|
 | Cae un *worker* de mediasoup | Se cortan las salas de ese núcleo | El agente reinicia el *worker* y se hace ICE restart en el mismo host (< 2 s) |
 | Cae una VM o un host SFU | Se cortan sus salas | Reserva preasignada e ICE restart (< 3 s) |
+| Cae un SFU que era reserva de salas sanas | Ninguno para los medios | El orquestador asigna otra reserva a esas salas con generación nueva |
+| Caen el principal y la reserva de una sala | Se cortan sus medios | Otro SFU con latido y margen, con generación nueva; sin destino, pausa y cierre a los 5 min |
 | SFU aislado del control con medios sanos | Ninguno para las salas en curso | No se migra. No recibe salas nuevas. El agente cierra las salas vencidas. Alerta si el aislamiento supera 5 min |
 | Cae una réplica del orquestador | Ninguno | Otra réplica atiende |
 | Caen todas las réplicas, o el etcd de medios pierde el quórum | Las salas en curso siguen intactas | Se suspenden las admisiones. Se priorizan las reconexiones con una reserva que siga autorizada y disponible |

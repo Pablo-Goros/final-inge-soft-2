@@ -45,7 +45,7 @@ protocolo tus.
   predominantemente aguda, probablemente sea menor). Radiografía 10–30 MB,
   TC 100–500 MB, RM 50–300 MB; promedio de 150 MB (conocimiento general).
 - **Egreso:** sin precarga, si los 60 bajan en 2 min, 60 × 150 MB × 8 /
-  120 s ≈ **0,6 Gbps**. Con la precarga durante la cola, menos. Un enlace
+  120 s ≈ **0,6 Gbps**. Con la precarga desde la reserva, menos. Un enlace
   de 10 GbE por sitio sobra.
 - **En cuántas consultas el bus no tiene el estudio (*f*).** Se estima como
   *f* = 1 − *c* × *p*, con *c* la cobertura efectiva de la red y *p* la
@@ -178,7 +178,8 @@ evolución. Los veredictos del debate que siguen valiendo, y los ajustes:
    descarta del tránsito, nunca llega al almacenamiento definitivo y solo
    queda la auditoría (quién, cuándo, motivo y hash).
 8. **Prioridad del video:** la tabla por nivel de R. En el nivel 3, solo a
-   pedido explícito (ambos). La precarga se hace **durante la cola**.
+   pedido explícito (ambos). Durante la cola se procesan los aportes en el servidor; el visor del médico
+   precarga **desde la reserva** del pedido.
 9. **Paciente (R):** una imagen clave fija; ni video ni descarga.
 10. **Dispositivo del médico:** caché solo en memoria y borrada al cierre
     (R); `no-store`, `no-referrer`, CSP estricta y tasa por token (S).
@@ -267,7 +268,7 @@ paciente durante la consulta usa el mismo mecanismo en su app.
 
 | Nivel | Presupuesto de estudios | Qué se descarga |
 |---|---|---|
-| En la cola, antes del video | hasta 20 Mbps | Informe, vistas previas y la serie principal |
+| Reservada, antes del video | hasta 20 Mbps | Informe, vistas previas y la serie principal |
 | 0 | BWE − 2,5 Mbps, tope 20 Mbps | Todo, en orden de visualización |
 | 1 | BWE − 1 Mbps, sin descarga de fondo | Solo la serie abierta |
 | 2 | ≤ 15 % del BWE | Vistas previas y un corte a pedido |
@@ -275,7 +276,9 @@ paciente durante la consulta usa el mismo mecanismo en su app.
 | 4–5 | 0 | — |
 
 El informe (texto) llega primero. Mientras el paciente espera en la cola, el
-visor precarga en memoria si el nivel es 0 o 1. Al paciente se le manda la
+servidor procesa sus aportes; no hay visor todavía. Desde que un médico toma
+el pedido, el visor precarga en memoria hasta que empieza el video, y después
+sigue solo en los niveles 0 o 1. Al paciente se le manda la
 imagen clave fija (≈ 100–300 KB, por HTTP), sin pasar por el SFU.
 
 ### Continuidad y fallas

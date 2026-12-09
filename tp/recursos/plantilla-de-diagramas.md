@@ -101,7 +101,7 @@ classDef restringida fill:#f5eef8,stroke:#715881
 | OpenBao, HSM | Secretos, PKI interna y claves de la plataforma | Custodia y firma |
 | PostgreSQL/Patroni | Base clínica, registro de recetas y *outbox* | Descomposición |
 | Ingesta de estudios, Frente de estudios | Subida por tus y entrega DICOMweb con nginx | [Estudios](../decisiones/propuesta/acceso-y-visualizacion-de-estudios.md) |
-| Orthanc, MinIO | Ingesta DICOM y almacenamiento de objetos | Estudios |
+| Orthanc, Ceph RGW | Ingesta DICOM y almacenamiento de objetos | Estudios |
 | HAProxy, PowerDNS | Ingreso HTTPS y WSS, y DNS autoritativo propio | [Balanceo](../decisiones/propuesta/balanceo-de-senalizacion.md) |
 | Señalización | Nodos WSS intercambiables: ingreso, sala y mensajes MLS | Balanceo |
 | Orquestador de salas | Único escritor de la asignación de cada sala | [Asignación](../decisiones/propuesta/asignacion-de-servidores-de-medios.md) |
@@ -119,8 +119,9 @@ classDef restringida fill:#f5eef8,stroke:#715881
 
 | Elemento | Estados | Propuesta |
 |---|---|---|
-| Pedido y consulta | En espera, Reservada, Confirmada, En pausa, Cerrada, Cerrada por falta de conexión | [Admisión](../decisiones/propuesta/admision-y-recuperacion-de-consultas.md) |
+| Pedido y consulta | En espera, Desconectado, Reservada, Confirmada, En pausa, Cerrada, Cerrada por falta de conexión | [Admisión](../decisiones/propuesta/admision-y-recuperacion-de-consultas.md) |
 | Receta | Redactada, Pendiente de firma, Firma en verificación, Vencida sin emitir, Emitida | Custodia y firma |
 | Receta en el registro | Emitida, Anulada, Vencida, Suspendida | Recetas |
 | Nivel de la llamada | Nivel 0 (video nominal) a Nivel 5 (pausa) | [Adaptación](../decisiones/propuesta/adaptacion-a-conectividad-limitada.md) |
 | Asignación de sala | Principal, Reserva, Generación | Asignación |
+| Autoridad de asignación de medios | Con autoridad, Sin autoridad, Recuperando | Asignación |

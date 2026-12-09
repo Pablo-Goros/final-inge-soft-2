@@ -57,7 +57,7 @@ El desborde IaaS nacional es opcional.
 
 | Sitio | Ubicación (supuesto) | Qué corre |
 |---|---|---|
-| **Núcleo A** | AMBA, operador 1 | Patroni, Keycloak, núcleo clínico, NATS, OpenBao, HSM, MinIO, sellador, señalización, SFU/TURN base, PowerDNS |
+| **Núcleo A** | AMBA, operador 1 | Patroni, Keycloak, núcleo clínico, NATS, OpenBao, HSM, Ceph RGW, sellador, señalización, SFU/TURN base, PowerDNS |
 | **Núcleo B** | Córdoba, operador 2, otro tránsito | Lo mismo que A |
 | **Bordes** | Candidatos en NOA, NEA, Cuyo y Patagonia, sujetos a medición | SFU/TURN y *leaf node* NATS de la cuenta de medios |
 | **Testigo etcd** | Colocation candidato en Gran Mendoza (Cuyo), independiente de AMBA y Córdoba | Dos VMs separadas, una por clúster etcd, con estado de coordinación |
@@ -92,9 +92,17 @@ seguridad (S):
   clínica después de persistirla en ambos sitios. Tras perder la copia
   remota, las nuevas operaciones quedan pendientes hasta restablecerla.
   Activar un escritor local adelantaría la confirmación, con riesgo de
-  perder sus operaciones si también falla el sitio sobreviviente. Queda
-  por elegir cómo el motor y la aplicación imponen el requisito de acuse
-  remoto bajo particiones y cambios de primario.
+  perder sus operaciones si también falla el sitio sobreviviente.
+  Mecanismo propuesto: las réplicas del mismo sitio que el primario llevan
+  la etiqueta `nosync` de Patroni, así que el conjunto síncrono solo tiene
+  réplicas del otro sitio, con `synchronous_mode_strict`. Como PostgreSQL
+  hace visible un `COMMIT` local antes del acuse remoto, al encontrar una
+  entrada existente por su clave de idempotencia `api-clinica` comprueba en
+  `pg_stat_replication` que una réplica remota ya persistió esa posición del
+  WAL antes de responder «confirmada»; si no, responde pendiente.
+  Las transacciones de admisión usan `synchronous_commit = local` y no
+  esperan la copia remota, para seguir admitiendo con un sitio caído
+  ([admisión](admision-y-recuperacion-de-consultas.md)).
 - **Respaldo y restauración.** El borrador usa archivado continuo de WAL,
   copia cifrada aislada y restauración ensayada con objetivo inicial de
   4 h para la base clínica. La implementación candidata usa pgBackRest
@@ -124,7 +132,7 @@ El modo se eligió por plano, según su estado.
 | HC, recetas, consentimiento, auditoría | Primario único propuesto, con confirmación clínica condicionada a copia remota | 0 para escrituras clínicas confirmadas ante la pérdida de un sitio | < 30 s, supuesto | Promoción ≤ 60 s como supuesto. Nueva confirmación tras recuperar la copia remota |
 | Validación de farmacias | Portal propio. La respuesta depende de la evidencia de firma y del registro de auditoría | Pendiente para auditoría degradada | Por medir | Por acordar según la política de evidencia y auditoría durante la promoción |
 | Identidad (Keycloak) | Activo-activo sobre la misma base | 0 | < 30 s | Logins ≤ 60 s; consultas en curso: 0 |
-| Estudios (Orthanc + MinIO, propuestos) | Tránsito local y copia definitiva en ambos sitios para confirmar | 0 para aportes incorporados, según la propuesta de estudios. El tránsito puede requerir otra subida | Por validar | Lectura ≤ 60 s, supuesto |
+| Estudios (Orthanc + Ceph RGW, propuestos) | Tránsito local y copia definitiva en ambos sitios para confirmar | 0 para aportes incorporados, según la propuesta de estudios. El tránsito puede requerir otra subida | Por validar | Lectura ≤ 60 s, supuesto |
 | Eventos (NATS JetStream) | Un clúster R=3 por sitio, *gateways* y espejo asíncrono | Recuperación desde el outbox retenido; medir atraso del espejo | atraso < 5 s | atraso ≤ 2 min |
 | Secretos (OpenBao) | 3 votantes en A y 2 no votantes en B | 0 | < 30 s | ≤ 30 min, recuperación manual sin cortar consultas |
 | Firma (HSM) | Dos HSM por sitio | según [custodia](custodia-de-claves-y-firma-de-recetas.md) | — | — |
@@ -219,7 +227,7 @@ Cómo funciona cada pieza:
 - **Testigo y etcd.** El árbol de Patroni en etcd no guarda secretos (se
   verifica en CI). El testigo usa mTLS y WireGuard, con solo los puertos de
   etcd abiertos hacia los núcleos.
-- **Respaldo.** pgBackRest con archivo continuo de WAL hacia MinIO con
+- **Respaldo.** pgBackRest con archivo continuo de WAL hacia Ceph RGW con
   *object lock* en el otro sitio y credenciales distintas de las del DBA;
   copia cifrada fuera de línea semanal, con la clave en el HSM; restauración
   de prueba mensual (Ley 25.326, art. 9; conocimiento general).

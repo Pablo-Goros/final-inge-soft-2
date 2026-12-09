@@ -287,6 +287,12 @@ otros sin aportar los suyos y si existe una guía nacional más reciente
 - **Acceso:** índice `(paciente_id, hora_recepcion DESC)`, de modo que el
   resumen es un *range scan*. RLS con `paciente_id` tomado del token mediante
   `SET LOCAL`, con fallo cerrado.
+- **Conciliación ante restauración:** cada entrada publica por el outbox un
+  evento `entrada.confirmada` con identificador, consulta, profesional y
+  hash, sin datos clínicos, retenido 7 días en JetStream (supuesto). Tras
+  una restauración a un punto en el tiempo (WAL archivado con
+  `archive_timeout` de 60 s, RPO ≤ 1 min, supuesto), los identificadores
+  que faltan se informan al médico que los registró.
 - **Retención:** particionado temporal (supuesto: mensual). No se purga nada
   antes de 10 años. La purga es un procedimiento con doble control y queda
   auditada; ningún rol de la aplicación puede hacerla.

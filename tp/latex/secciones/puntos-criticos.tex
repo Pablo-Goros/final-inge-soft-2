@@ -26,19 +26,216 @@ puntos escritos en prosa.}
 
 \subsection{Atención bajo demanda y reconexión}
 \label{sec:pc-admision}
-\encargo{Lucas}{%
-\begin{itemize}[nosep]
-  \item Problema: asignar a cada paciente un único médico con 200 consultas
-        concurrentes, sin duplicar salas, y retomar la misma consulta tras
-        un corte.
-  \item Solución: cola en el núcleo, asignación única, confirmación de la
-        consulta (que es lo que habilita la lectura de la historia
-        clínica), ventanas de reconexión de 2 y 5 minutos.
-  \item Diagramas: secuencia de admisión y diagrama de estados de la
-        consulta (en cola, asignada, confirmada, en curso, pausada,
-        cerrada).
-  \item Fuente: \texttt{admision-y-recuperacion-de-consultas.md}.
-\end{itemize}}
+\paragraph{Problema.}
+La atención es bajo demanda: el paciente pide atención, espera en una cola
+por orden de llegada y lo atiende el primer médico disponible. Con 200
+consultas concurrentes y entre 83 y 250 personas esperando
+(sección~\ref{sec:sup-carga}), varios médicos pueden tomar el mismo pedido
+a la vez. Si se confirman dos, se duplican la sala y el acceso a la
+historia clínica. Además, la toma atraviesa tres componentes, el núcleo,
+la señalización y el orquestador de salas, y cualquiera puede fallar o
+perder una respuesta a mitad del proceso. Por último, el paciente rural
+pierde la conexión con frecuencia, y un corte breve no debe costarle el
+lugar en la cola ni la consulta ya iniciada. La consigna pide además
+operación continua ante fallas \cite{PR-001}, también cuando cae un sitio.
+
+\paragraph{Solución.}
+El pedido y la consulta se guardan en dos tablas de la base clínica
+(sección~\ref{sec:arq-admision}) y recorren un mismo ciclo de estados
+(figura~\ref{fig:estados-consulta}). El pedido está \emph{En espera},
+\emph{Desconectado} o \emph{Reservada}. Al confirmarse nace la consulta,
+que está \emph{Confirmada} o \emph{En pausa} hasta quedar \emph{Cerrada} o
+\emph{Cerrada por falta de conexión}. Cada transición es un
+\texttt{UPDATE} condicional sobre su fila, así que dos eventos que
+compiten, por ejemplo una confirmación y un vencimiento, no pueden
+aplicarse ambos. Los tres plazos se guardan en la columna
+\texttt{vence\_en} y se miden con el reloj del primario de la base
+(sección~\ref{sec:arq-admision}).
+
+\emph{Toma y reserva.} El médico toma el primer pedido elegible. El núcleo
+lo bloquea con \texttt{SELECT \ldots{} FOR UPDATE SKIP LOCKED}, lo pasa a
+\emph{Reservada} con un identificador de intento nuevo y un plazo de
+30~s, y registra la auditoría en la misma transacción. Un segundo médico
+salta la fila bloqueada y toma el pedido siguiente. Si el mismo médico
+repite la toma, un índice único parcial le devuelve la reserva que ya
+tiene.
+
+\emph{Preparación y confirmación.} El cliente del médico admite al
+paciente por la señalización, que pide la sala al orquestador con la
+consulta y el intento. Los medios se establecen como muestra la
+figura~\ref{fig:secuencia-establecimiento-llamada}. Cuando hay medios
+cifrados en ambos sentidos, la señalización publica el evento
+\emph{establecida} en JetStream. \comp{api-clinica} lo consume y confirma
+solo si la reserva sigue vigente y el intento coincide. Recién entonces
+el médico puede leer la historia clínica del paciente
+(figura~\ref{fig:secuencia-admision-consulta}). Si el intento falla o
+vence, el pedido vuelve a \emph{En espera} con su marca de llegada
+original, y el núcleo pide por el outbox que se libere la sala. Si el
+orquestador rechaza la asignación por falta de autoridad o de margen, el
+cliente del médico se lo informa al núcleo, que libera la reserva de la
+misma manera.
+
+\emph{Saturación de medios.} Si un pedido sigue sin confirmarse por falta
+de capacidad de medios a los 15~minutos desde su ingreso a la cola, se
+cierra sin atención, se registra la causa, se avisa al paciente y se
+libera cualquier reserva. El cierre y la confirmación compiten sobre la
+misma fila, así que el resultado es uno solo. El plazo es una decisión
+aceptada del equipo que requiere validación asistencial
+(sección~\ref{sec:sup-pendientes}).
+
+\begin{figure}[tbp]
+  \centering
+  \includegraphics[width=\textwidth,height=0.80\textheight,keepaspectratio]{secuencia-admision-consulta.png}
+  \caption{Toma de un pedido, preparación de los medios y confirmación de la consulta.}
+  \label{fig:secuencia-admision-consulta}
+\end{figure}
+
+\emph{Ausencia en la cola.} Si el núcleo deja de recibir el latido del
+paciente, que llega cada unos 20~s, el pedido pasa a \emph{Desconectado}
+por 2~minutos. Mientras tanto, los médicos atienden a los pedidos
+conectados que siguen en la cola. Si el paciente vuelve a tiempo,
+recupera su antigüedad entre los que todavía esperan. Si no, el pedido se
+cierra.
+
+\emph{Reconexión de una consulta confirmada.} A los 30~s sin medios la
+consulta pasa a \emph{En pausa} y conserva su identidad y su asignación
+durante 5~minutos desde la hora de interrupción que informa el evento de
+medios. El participante reabre el WSS con el mismo token y una prueba
+DPoP nueva. El token está emitido para esa consulta y ese rol, así que la
+señalización comprueba que sea un participante asignado sin consultar al
+núcleo. Después lee en el etcd de medios el destino y la generación
+vigentes. Si el orquestador movió la sala al SFU de reserva mientras
+tanto, el cliente se conecta al destino nuevo, no al anterior
+(sección~\ref{sec:pc-control-salas}). Con los medios restablecidos, la
+señalización publica el evento \emph{reconectada}. \comp{api-clinica} lo
+consume y, con un \texttt{UPDATE} condicional, anula el
+\texttt{vence\_en} solo si la consulta sigue \emph{En pausa}: la consulta
+vuelve a \emph{Confirmada} (figura~\ref{fig:secuencia-reconexion-consulta}).
+Si el evento llega tarde y la consulta ya se cerró, el núcleo pide liberar
+la sala y el cliente recibe el aviso de cierre. Las reconexiones se atienden antes que las
+admisiones nuevas. El transporte de los medios durante la reconexión se
+muestra en la figura~\ref{fig:secuencia-reconexion-paciente}. Si pasan los
+5~minutos, el núcleo registra \emph{Cerrada por falta de conexión} y
+libera la sala. Las operaciones clínicas ya confirmadas se conservan.
+
+\begin{figure}[tbp]
+  \centering
+  \includegraphics[width=\textwidth,height=0.60\textheight,keepaspectratio]{secuencia-reconexion-consulta.png}
+  \caption{Reconexión de una consulta en pausa: verificación del participante, destino vigente y anulación del plazo.}
+  \label{fig:secuencia-reconexion-consulta}
+\end{figure}
+
+\emph{Admisión con un sitio caído.} La base confirma las escrituras
+clínicas solo con copia en el otro sitio
+(sección~\ref{sec:pc-escrituras}). Las transacciones de admisión, en
+cambio, usan \texttt{synchronous\_commit = local}: se confirman con el
+WAL persistido en el primario y se replican de forma asíncrona. Son el
+alta y la toma del pedido, la reserva, la confirmación, la pausa y el
+cierre de la consulta, junto con su auditoría. Así, con un sitio caído,
+el sitio sobreviviente sigue admitiendo consultas. El costo es que, si
+se pierde el nodo primario, pueden perderse las últimas transiciones de
+admisión que no llegaron a replicarse. En ese caso el latido del cliente
+devuelve el estado que conoce el nuevo primario. Una consulta en curso
+cuya confirmación se perdió vuelve a confirmarse con el evento
+\emph{establecida}, que sigue retenido en JetStream, y un pedido perdido
+obliga al paciente a volver a pedir atención. No se pierde ningún dato
+clínico, porque esos siguen exigiendo la copia remota.
+
+\begin{figure}[tbp]
+  \centering
+  \includegraphics[width=\textwidth,height=0.62\textheight,keepaspectratio]{estados-consulta.png}
+  \caption{Estados del pedido y de la consulta, con los plazos de 30~s, 2~min y 5~min.}
+  \label{fig:estados-consulta}
+\end{figure}
+
+\needspace{10\baselineskip}
+\paragraph{Comportamiento ante fallas.}
+La tabla~\ref{tab:admision-fallas} resume qué ve cada participante y cómo
+responde el sistema.
+
+{\small
+\begin{xltabular}{\textwidth}{>{\raggedright\arraybackslash}p{3.3cm}>{\raggedright\arraybackslash}p{4.2cm}X}
+\caption{Fallas durante la admisión y la reconexión.}\label{tab:admision-fallas}\\
+\toprule
+Falla & Qué ve el usuario & Respuesta del sistema \\
+\midrule
+\endfirsthead
+\toprule
+Falla & Qué ve el usuario & Respuesta del sistema \\
+\midrule
+\endhead
+Dos médicos toman el mismo pedido & Cada uno recibe un pedido distinto & \texttt{SKIP LOCKED} hace que el segundo tome el siguiente pedido en espera \\
+Se pierde la respuesta del orquestador & El médico ve que la sala se está preparando & Antes de reintentar se consulta el estado del intento; no se crea otra sala \\
+El evento \emph{establecida} llega con la reserva vencida & El médico ve que el intento no prosperó & El \texttt{UPDATE} condicional no confirma; el pedido ya volvió a la cola con su antigüedad \\
+Cae el orquestador o se pierde el quórum del etcd de medios & «Admisiones suspendidas momentáneamente» & Se libera la reserva y el pedido sigue en la cola; no se ofrecen tomas; las reconexiones tienen prioridad al volver la autoridad \\
+La base pierde el quórum & El paciente nuevo ve que las admisiones están suspendidas y que sigue en espera & El alta recibe 503 con \texttt{Retry-After}; los plazos no corren y se corren por la duración del corte; las llamadas en curso siguen \\
+Cae una instancia de \comp{api-clinica} & Un aviso demorado hasta el próximo latido & El cliente reabre SSE en otra instancia y el latido devuelve el estado actual \\
+Cae un sitio & Avisos demorados; las llamadas en el otro núcleo siguen; se sigue admitiendo & Los clientes se reconectan al sitio sobreviviente; la admisión confirma con \texttt{synchronous\_commit = local} y el barrido sigue \\
+Se pierde el primario con transiciones sin replicar & Un pedido reciente puede desaparecer & El latido devuelve el estado del nuevo primario; la confirmación se rehace con el evento retenido; el paciente vuelve a pedir atención si su pedido se perdió \\
+15~minutos sin capacidad de medios & «No pudimos atenderte»; puede volver a pedir atención & Se cierra el pedido sin atención, se registra la causa y se libera la reserva \\
+El paciente pierde la conexión en la cola & Al volver, conserva su lugar & 2~minutos de antigüedad; la cola avanza con los conectados \\
+Se corta una consulta en curso & «Reconectando» y, a los 30~s, «Consulta en pausa» & Se retoma la misma consulta dentro de 5~minutos desde el corte, o se cierra por falta de conexión \\
+\bottomrule
+\end{xltabular}}
+
+\paragraph{Justificación.}
+Confirmar cuando el médico acepta simplificaría los estados, pero dejaría
+una consulta confirmada, con acceso a la historia clínica, aunque falle
+la preparación del SFU. Preparar la sala antes de reservar el pedido
+permitiría que dos médicos consuman capacidad de medios para el mismo
+paciente. La reserva temporal permite comprobar los medios antes de
+confirmar, a costa de reconciliar el pedido y la sala ante un vencimiento
+o una respuesta perdida. La ventana de 30~s libera al médico y la
+capacidad si el intento queda huérfano. Una ventana menor haría vencer
+las conexiones que deben pasar por un relay TURN.
+
+Ante la ausencia en la cola, bloquear la cola hasta que vuelva el
+paciente dejaría médicos disponibles sin atender a nadie, y mandarlo al
+final castigaría cortes breves. Saltar el pedido conservando su marca de
+llegada permite avanzar sin perder la antigüedad. La consulta confirmada
+tiene un plazo mayor, 5~minutos, porque ya compromete al médico y a una
+atención iniciada. Una retención más larga reduciría la disponibilidad
+del profesional. Ambos plazos son supuestos que se contrastan con las
+reconexiones observadas y la dotación médica
+(sección~\ref{sec:sup-pendientes}).
+
+Exigir copia remota también a la admisión haría que la caída de un sitio
+suspendiera todas las consultas nuevas hasta su recuperación, lo que va
+contra la operación continua que pide la consigna. Confirmar la admisión
+en el primario acepta perder, en el peor caso, unos segundos de estados
+de la cola, que se reconstruyen con el latido y los eventos de medios,
+mientras los datos clínicos conservan su RPO cero.
+
+\needspace{10\baselineskip}
+\paragraph{Verificación.}
+Las pruebas inyectan las fallas en los puntos de la
+figura~\ref{fig:secuencia-admision-consulta}
+(tabla~\ref{tab:admision-verificacion}).
+
+{\small
+\begin{xltabular}{\textwidth}{>{\raggedright\arraybackslash}p{6.2cm}X}
+\caption{Verificación de la admisión y la reconexión.}\label{tab:admision-verificacion}\\
+\toprule
+Prueba & Criterio de aceptación \\
+\midrule
+\endfirsthead
+\toprule
+Prueba & Criterio de aceptación \\
+\midrule
+\endhead
+50 médicos toman pedidos a la vez sobre una cola de 250 & Cada pedido queda con a lo sumo una consulta confirmada; el orden de toma respeta la antigüedad \\
+Se hace llegar el evento \emph{establecida} después de que la reserva venció y el pedido pasó a otro médico & Solo se confirma el intento vigente \\
+Se descarta la respuesta del orquestador después de preparar la sala & Una sola sala por intento; ninguna capacidad sin liberar \\
+Se mata el orquestador entre la reserva y la confirmación & El pedido vuelve a la cola con su antigüedad original; 0 tomas en bucle \\
+Se corta el paciente en la cola a 1:50 y a 2:10 & En el primer caso recupera su lugar; en el segundo el pedido se cierra; la cola avanza en ambos \\
+Se corta la consulta 4:50 y 5:10 & En el primer caso se retoma la misma consulta; en el segundo se registra el cierre por falta de conexión y se libera la sala \\
+Se mueve la sala al SFU de reserva durante la pausa & El cliente se reconecta al destino de la generación vigente \\
+Se quita el quórum de la base durante 2~minutos & 0 admisiones nuevas, 0 llamadas cortadas; los pacientes desconectados conservan su lugar al volver el quórum \\
+Se apaga el sitio de la réplica remota con la cola llena & Se siguen tomando y confirmando consultas; las observaciones quedan pendientes \\
+Se mata el primario justo después de confirmar consultas & Cada consulta en curso termina confirmada una sola vez tras la promoción; ninguna entrada clínica perdida \\
+Se saturan los medios durante 16~minutos & Los pedidos con 15~minutos se cierran sin atención con su causa; ninguno queda a la vez confirmado y cerrado \\
+\bottomrule
+\end{xltabular}}
 
 \subsection{Transporte de video y adaptación de la llamada}
 \label{sec:pc-video}
@@ -238,32 +435,372 @@ Matar un \emph{worker} y un host SFU con llamadas activas & Medios restablecidos
 
 \subsection{Falla del control de salas}
 \label{sec:pc-control-salas}
-\encargo{Lucas}{%
-Qué pasa si cae la señalización, el orquestador o un SFU: los medios sanos
-siguen, el orquestador es el único escritor de la asignación, se usa el SFU
-de reserva preasignado, se suspenden admisiones nuevas si se pierde la
-autoridad y se priorizan las reconexiones. Secuencia de conmutación al SFU
-de reserva. Coordinar con Mateo los detalles de medios. Fuentes:
-\texttt{asignacion-de-servidores-de-medios.md} y
-\texttt{balanceo-de-senalizacion.md}.}
+\paragraph{Problema.}
+El control de salas decide a qué SFU va cada consulta. Lo forman cuatro
+piezas que fallan de manera distinta: los nodos de señalización, las
+réplicas del orquestador, el etcd de medios y los propios SFU, agrupados
+en dos núcleos. Si cae un SFU o un núcleo, hasta 200 salas necesitan un
+destino nuevo a la vez, y la consigna pide operación continua ante
+fallas \cite{PR-001}. El objetivo es restablecer los medios en
+\(p_{95}\leq10\)~s, con un máximo de 30~s, ante la caída de un núcleo
+(sección~\ref{sec:qa-tolerancia}). Si el control pierde la autoridad, el
+riesgo es el opuesto: que dos réplicas o dos sitios escriban destinos
+distintos y que el médico y el paciente terminen en SFU diferentes.
+
+\paragraph{Solución.}
+El principio es que los medios sanos no dependen del control. Un SFU
+reenvía los cuadros de sus salas aunque no lleguen a él ni el
+orquestador ni el etcd de medios. El control solo hace falta para
+admitir consultas y para mover salas. Cada operación de escritura pasa
+por un único escritor, el orquestador, y por el quórum del etcd de
+medios, con un votante en AMBA, otro en Córdoba y el testigo en Gran
+Mendoza (sección~\ref{sec:arq-medios-asignacion}).
+
+\emph{Cae un SFU o un núcleo.} Al admitir, el orquestador dejó registrados
+el principal, la reserva en el otro núcleo y la generación de la sala.
+Cuando un cliente pasa 1~s sin RTP, avisa por su WSS. Si cayó el núcleo,
+antes reconecta a la señalización del otro sitio con la lista autenticada
+de ingresos. La sala se mueve solo si el SFU dejó de enviar su latido o
+si la pérdida se corrobora con los dos clientes o con las estadísticas
+del SFU. El orquestador comprueba que la reserva siga con latido y
+escribe el nuevo destino con la generación siguiente. La señalización
+publica solo destinos confirmados con dos de los tres votos, así que
+ambos participantes llegan al mismo SFU. Los clientes negocian ICE y
+DTLS con la reserva y el SFU pide un cuadro clave a cada emisor. Las
+claves SFrame viven en los dispositivos y no cambian
+(figura~\ref{fig:recuperacion-de-medios} y sección~\ref{sec:pc-video}).
+El aviso al segundo sin RTP sirve para corroborar la caída. Si el SFU
+sigue vivo, a los 2~s el cliente intenta el ICE restart contra el mismo
+SFU, como en cualquier corte de red. Si la señalización publica un
+destino nuevo, el cliente abandona ese intento y va al destino vigente.
+Tras la caída de un núcleo, las salas recuperadas quedan sin reserva
+hasta que vuelva: el núcleo sobreviviente sostiene las 200 consultas,
+pero una segunda falla de un SFU las llevaría a otro SFU con margen o a
+pausa.
+
+\begin{figure}[tbp]
+  \centering
+  \includegraphics[width=\textwidth,height=0.80\textheight,keepaspectratio]{recuperacion-de-medios.png}
+  \caption{Conmutación de una sala a su SFU de reserva, con y sin quórum del etcd de medios.}
+  \label{fig:recuperacion-de-medios}
+\end{figure}
+
+\emph{Cae también la reserva.} Si la reserva no tiene latido, el
+orquestador aplica el filtro de la admisión: SFU con latido vigente, sin
+drenar, con CPU y egreso por debajo del 70\,\% y ubicado en Argentina,
+en cualquier núcleo. El cliente reenvía los RTT que midió en la prueba
+previa y se elige el candidato que minimiza el del paciente, con el del
+médico en 80~ms o menos. La escritura es la misma, con generación nueva
+y quórum. Si no hay candidatos, la consulta pasa a \emph{En pausa} y se
+retoma si aparece capacidad dentro de los 5~minutos desde el corte
+(sección~\ref{sec:pc-admision}). Para que este caso sea raro, cuando cae
+un SFU que era reserva de salas sanas, el orquestador les asigna otra
+reserva sin mover sus medios.
+
+\emph{Se pierde la autoridad.} Si caen todas las réplicas del orquestador
+o el etcd de medios pierde el quórum, el sistema pasa a \emph{Sin
+autoridad} (figura~\ref{fig:estados-autoridad-medios}). Las llamadas
+sanas siguen. Las admisiones se suspenden: los pedidos conservan su lugar
+en la cola, pero no se ofrecen tomas. Una sala que pierde sus medios en
+ese estado no puede cambiar de destino y pasa a pausa. Al volver una
+réplica y el quórum, el control pasa a \emph{Recuperando}: atiende
+primero las reconexiones y conmutaciones pendientes y recién después
+reabre las admisiones. En una partición entre AMBA y Córdoba, el lado
+que conserva el voto de Gran Mendoza sigue con autoridad. El otro mantiene
+sus medios sanos, pero no admite ni conmuta.
+
+\begin{figure}[tbp]
+  \centering
+  \includegraphics[width=\textwidth,height=0.50\textheight,keepaspectratio]{estados-autoridad-medios.png}
+  \caption{Estados de la autoridad de asignación de medios y qué admite cada uno.}
+  \label{fig:estados-autoridad-medios}
+\end{figure}
+
+\emph{Cae la señalización.} Si cae un nodo, el cliente reconecta el WSS
+a otro, revalida el token con una prueba DPoP nueva y relee la asignación
+en el etcd de medios. Los mensajes MLS se releen desde la última
+secuencia de JetStream. Los medios no se cortan, porque la señalización
+no está en su camino (sección~\ref{sec:arq-medios-senalizacion}).
+
+\needspace{10\baselineskip}
+\paragraph{Comportamiento ante fallas.}
+La tabla~\ref{tab:control-fallas} resume cada falla del control y su
+efecto sobre las llamadas.
+
+{\small
+\begin{xltabular}{\textwidth}{>{\raggedright\arraybackslash}p{3.3cm}>{\raggedright\arraybackslash}p{4.2cm}X}
+\caption{Fallas del control de salas y respuesta del sistema.}\label{tab:control-fallas}\\
+\toprule
+Falla & Qué ve el usuario & Respuesta del sistema \\
+\midrule
+\endfirsthead
+\toprule
+Falla & Qué ve el usuario & Respuesta del sistema \\
+\midrule
+\endhead
+Cae una réplica del orquestador & Nada & Otra réplica atiende; las escrituras son CAS y no se pisan \\
+Caen todas las réplicas o el etcd de medios pierde el quórum & Las llamadas siguen; los pacientes nuevos ven las admisiones suspendidas & \emph{Sin autoridad}: altas congeladas, medios sanos intactos; al volver, reconexiones primero \\
+Cae un nodo de señalización & Nada en los medios & El cliente reconecta el WSS a otro nodo y relee la asignación y los mensajes MLS \\
+Cae un host SFU & Un corte de pocos segundos & Conmutación a la reserva preasignada, \(p_{95}<3\)~s (supuesto) \\
+Cae un núcleo completo & Un corte de hasta 30~s & Lista autenticada de ingresos y conmutación de hasta 200 salas al otro núcleo, \(p_{95}\leq10\)~s \\
+Caen el principal y la reserva de una sala & Un corte mayor o «Consulta en pausa» & Otro SFU con latido y margen, con generación nueva; sin candidatos, pausa hasta 5~min \\
+Cae un SFU que era reserva de salas sanas & Nada & El orquestador asigna otra reserva a esas salas \\
+Partición entre AMBA y Córdoba & Nada en las llamadas sanas & El lado con el voto de Gran Mendoza conserva la autoridad; el otro no admite ni conmuta \\
+SFU aislado del control con medios sanos & Nada & No se migra ni recibe salas nuevas; alerta si el aislamiento supera 5~min \\
+Un cliente reporta pérdidas falsas & Nada para el otro participante & Sin corroboración no se migra; como máximo 2 migraciones cada 5~min por sala (supuesto) \\
+\bottomrule
+\end{xltabular}}
+
+\paragraph{Justificación.}
+Elegir el destino recién cuando ocurre la falla ahorraría apartar
+capacidad por sala, pero concentraría la selección y la verificación de
+capacidad en plena ráfaga de 200 reconexiones. Mantener transportes
+abiertos contra la reserva acortaría la negociación, a costa de duplicar
+el estado DTLS de cada consulta para cubrir un evento raro. La reserva
+preasignada sin transportes evita la búsqueda en la falla y solo paga la
+renegociación de ICE y DTLS. Su costo es que cada núcleo aparta capacidad
+para las salas del otro.
+
+Asignar con cachés locales permitiría seguir admitiendo sin autoridad,
+con el riesgo de que los participantes lleguen a destinos distintos o de
+que se consuma la capacidad reservada. Una copia asíncrona del registro
+podría hacer que el sitio sobreviviente leyera una generación anterior.
+El quórum permite confirmar un solo cambio de destino por generación y
+agrega la latencia entre los tres sitios a cada escritura
+\cite{etcd-garantias}. Separar el etcd de medios del clínico evita que
+mover una sala dependa de recuperar el primario de la base. Se prefiere
+suspender admisiones a arriesgar una sala partida. Documentar la
+asignación y la conmutación de punta a punta atiende la devolución de un
+antecedente que no explicaba el balanceo de los SFU \cite{PR-005}.
+
+\needspace{10\baselineskip}
+\paragraph{Verificación.}
+Las pruebas se hacen con 200 consultas activas y cifrado por cuadro
+(tabla~\ref{tab:control-verificacion}).
+
+{\small
+\begin{xltabular}{\textwidth}{>{\raggedright\arraybackslash}p{6.2cm}X}
+\caption{Verificación de la falla del control de salas.}\label{tab:control-verificacion}\\
+\toprule
+Prueba & Criterio de aceptación \\
+\midrule
+\endfirsthead
+\toprule
+Prueba & Criterio de aceptación \\
+\midrule
+\endhead
+Apagar un núcleo completo & Medios restablecidos en \(p_{95}\leq10\)~s y ninguna sala más de 30~s sin medios; cada sala con un único destino \\
+Matar un host SFU & Medios restablecidos en \(p_{95}<3\)~s en la reserva \\
+Matar el principal y la reserva de una sala & La sala pasa a otro SFU con margen o, sin candidatos, a pausa; nunca a un SFU al 70\,\% o más \\
+Matar un host que era reserva & Sus salas sanas reciben otra reserva sin corte de medios \\
+Detener todas las réplicas del orquestador & 0 llamadas sanas cortadas; 0 admisiones; al volver, las reconexiones se atienden antes que las altas \\
+Partir la red entre AMBA y Córdoba & Solo el lado con el voto de Gran Mendoza escribe; ninguna sala con dos destinos vigentes \\
+Dos réplicas conmutan la misma sala a la vez & Una sola generación nueva \\
+Matar un nodo de señalización & Reconexión del WSS en \(p_{95}<2\)~s sin corte de medios ni rotación de claves \\
+Captura de tráfico durante la conmutación & Ningún cuadro sin SFrame \\
+\bottomrule
+\end{xltabular}}
 
 \subsection{Escrituras clínicas durante la caída de un sitio}
 \label{sec:pc-escrituras}
-\encargo{Lucas}{%
-\begin{itemize}[nosep]
-  \item Problema: que una observación no se pierda ni se duplique si cae
-        un sitio o se pierde la respuesta.
-  \item Solución: identificador de reintento (idempotencia), confirmación
-        clínica solo con persistencia en ambos sitios, estado pendiente
-        visible para el médico, lectura degradada acotada al médico
-        asignado con permiso vigente.
-  \item Incluir el modelo de historia clínica (tablas principales) y la
-        recuperación ante corrupción o borrado.
-  \item Diagramas: secuencia de guardado con pérdida de respuesta antes y
-        después de confirmar.
-  \item Fuentes: \texttt{historia-clinica-alcance-y-persistencia.md} y
-        \texttt{tp/recursos/escritura-clinica-ante-falla.md}.
-\end{itemize}}
+\paragraph{Problema.}
+Una observación clínica que el médico da por guardada no puede perderse,
+aunque caiga un sitio un instante después, ni duplicarse, aunque el
+cliente la reenvíe porque no recibió la respuesta. La historia clínica se
+conserva al menos 10 años \cite{ley26529-2009}. Con 200 consultas activas, una
+caída de sitio encuentra decenas de escrituras en vuelo
+(tabla~\ref{tab:hc-carga}). El cliente no puede distinguir si una
+respuesta se perdió antes o después del \texttt{COMMIT}, y una réplica
+síncrona copia también una operación incorrecta, así que la replicación
+sola no protege ante corrupción o borrado.
+
+\paragraph{Solución.}
+Una observación pasa por tres momentos. En el dispositivo queda
+\emph{pendiente} en una bandeja cifrada, con una clave de idempotencia
+generada al guardar. En el servidor se inserta en una sola transacción
+con su auditoría, la clave y un evento de outbox. Se da por
+\emph{confirmada} recién cuando el \texttt{COMMIT} persistió en el
+primario y en una réplica síncrona del otro sitio. Solo entonces sale de
+la bandeja (figura~\ref{fig:secuencia-escritura-clinica}). La escritura
+viaja por HTTPS, fuera del camino de los medios, así que ninguna de estas
+esperas corta la llamada.
+
+\emph{Respuesta perdida.} Si se pierde antes del \texttt{COMMIT}, la
+transacción se revierte y el reintento la procesa por primera vez. Si se
+pierde después, el reintento con la misma clave choca con la restricción
+\texttt{UNIQUE} y recibe la entrada existente. En ambos casos queda
+registrada una sola vez.
+
+\emph{Cómo se impone la copia remota.} Las réplicas del mismo sitio que
+el primario llevan la etiqueta \texttt{nosync} de Patroni, así que el
+conjunto síncrono solo tiene réplicas del otro sitio, en modo estricto.
+PostgreSQL hace visible un \texttt{COMMIT} local antes de recibir el
+acuse remoto. Por eso, cuando el reintento encuentra una entrada
+existente, \comp{api-clinica} comprueba en \texttt{pg\_stat\_replication}
+que una réplica remota ya persistió esa posición del WAL. Recién entonces
+responde que está confirmada; si no, la deja pendiente. Así ninguna
+respuesta informa como confirmada una entrada sin copia remota.
+
+\emph{Cae el sitio de la réplica.} El \texttt{COMMIT} no recibe el acuse
+remoto y no se confirma. La API responde 503 con \texttt{Retry-After}. El
+médico sigue atendiendo, ve la observación como pendiente y el cliente la
+reenvía con la misma clave cuando vuelve la copia remota.
+
+\emph{Cae el sitio del primario.} Patroni promueve la réplica del otro
+sitio en 60~s o menos (supuesto), después de comprobar que conserva las
+escrituras confirmadas y que el primario anterior ya no puede escribir.
+El nuevo primario no tiene copia remota, así que las escrituras nuevas
+siguen pendientes. Mientras tanto, el médico asignado a una consulta
+confirmada y abierta puede leer el historial de las teleconsultas del
+paciente desde la réplica, con la auditoría confirmada en JetStream antes
+de entregar los datos y un aviso de hasta cuándo está actualizada la
+copia (sección~\ref{sec:arq-hc}).
+
+\begin{figure}[tbp]
+  \centering
+  \includegraphics[width=\textwidth,height=0.85\textheight,keepaspectratio]{secuencia-escritura-clinica.png}
+  \caption{Guardado de una observación: respuesta perdida antes y después del \texttt{COMMIT}, y caída de cada sitio.}
+  \label{fig:secuencia-escritura-clinica}
+\end{figure}
+
+\emph{Caída prolongada.} Mientras falte el segundo sitio, ninguna
+escritura clínica nueva se confirma. Lo mismo vale para la emisión de
+recetas (sección~\ref{sec:pc-firma}). Si el corte llega al cierre de la
+consulta, el médico puede enviar después las observaciones de la bandeja
+durante las 24~horas siguientes al cierre, con un permiso limitado a esa
+consulta (sección~\ref{sec:arq-identidad}). La entrada queda marcada como
+diferida, con su hora de autoría y de recepción. Por lo tanto, el corte
+máximo tolerable para no perder observaciones es de 24~horas desde el
+cierre de la consulta. Pasado ese plazo, la bandeja avisa al médico que
+la observación no se incorporó a la historia clínica, el borrador sigue
+cifrado en el dispositivo hasta que lo descarte, y el seguimiento se
+registra en una atención posterior. Restablecer la copia remota antes de
+ese plazo es una pregunta abierta para el plan de recuperación de sitio
+(sección~\ref{sec:sup-pendientes}).
+
+\paragraph{Modelo de la historia clínica.}
+Las entradas son de solo inserción en PostgreSQL
+(figura~\ref{fig:clases-historia-clinica}). \texttt{hc.entrada} guarda
+el cuerpo como recurso FHIR R4 en \texttt{jsonb}, junto con su hash, la
+clave de idempotencia, las horas de autoría y de recepción y la marca de
+diferida. El rol de la aplicación solo tiene \texttt{INSERT} y
+\texttt{SELECT}, y un \emph{trigger} rechaza \texttt{UPDATE} y
+\texttt{DELETE}. Una corrección es una fila nueva con \texttt{reemplaza\_a}
+y un motivo, y la original sigue visible como corregida. La auditoría y
+el evento de outbox van en la misma transacción que la entrada. Los
+eventos de auditoría se sellan cada 60~s en una raíz Merkle guardada en
+almacenamiento WORM. El evento de outbox \emph{entrada.confirmada} lleva
+solo referencias (identificador, consulta, profesional y hash), sin datos
+clínicos, y se retiene 7~días en JetStream (supuesto). Los aportes del
+paciente y su perfil declarado tienen tablas propias. Los archivos
+quedan en Ceph RGW y la fila guarda su clave y su SHA-256.
+
+\begin{figure}[tbp]
+  \centering
+  \includegraphics[width=\textwidth,height=0.55\textheight,keepaspectratio]{clases-historia-clinica.png}
+  \caption{Tablas principales de la historia clínica y su relación con la auditoría y el outbox.}
+  \label{fig:clases-historia-clinica}
+\end{figure}
+
+\paragraph{Recuperación ante corrupción o borrado.}
+Si un error de aplicación o de operación corrompe o borra datos, la
+réplica síncrona ya lo copió. pgBackRest archiva el WAL de forma continua
+con \texttt{archive\_timeout} de 60~s, así que el punto recuperable queda
+a un minuto o menos del incidente (RPO supuesto). Operaciones aísla la
+base afectada, elige un punto anterior al incidente y restaura en un
+entorno separado desde el respaldo y el WAL archivado. Antes de habilitar
+las escrituras, verifica la integridad contra las raíces Merkle, la
+auditoría, los permisos y la replicación. El objetivo es restablecer el
+servicio en 4~horas o menos desde que se declara la restauración
+(supuesto). Mientras dura, las escrituras quedan pendientes en las
+bandejas, como en la caída de un sitio.
+
+Con la restauración se pierde todo lo confirmado después del punto
+restaurado: lo previo al incidente y también lo registrado hasta que se
+detectó, que puede ser hasta 24~horas. Para no perderlas en silencio, se concilian
+con los eventos \emph{entrada.confirmada} retenidos en JetStream: cada
+identificador que falta en la base restaurada se informa al médico que
+la registró, con la consulta y la hora, para que la vuelva a registrar
+como entrada nueva. La verificación diaria de las raíces Merkle detecta
+una alteración dentro de las 24~horas, dentro de la retención de 7~días.
+
+\needspace{10\baselineskip}
+\paragraph{Comportamiento ante fallas.}
+La tabla~\ref{tab:escrituras-fallas} resume qué ve el médico en cada
+caso. Las fallas de la historia clínica que no dependen de un sitio, como
+la caída de la Red Nacional, están en la tabla~\ref{tab:hc-fallas}.
+
+{\small
+\begin{xltabular}{\textwidth}{>{\raggedright\arraybackslash}p{3.3cm}>{\raggedright\arraybackslash}p{4.2cm}X}
+\caption{Fallas durante el guardado de una escritura clínica.}\label{tab:escrituras-fallas}\\
+\toprule
+Falla & Qué ve el médico & Respuesta del sistema \\
+\midrule
+\endfirsthead
+\toprule
+Falla & Qué ve el médico & Respuesta del sistema \\
+\midrule
+\endhead
+Se pierde la respuesta antes del \texttt{COMMIT} & La observación sigue pendiente unos segundos & La transacción se revierte; el reintento la procesa una vez \\
+Se pierde la respuesta después del \texttt{COMMIT} & La observación pasa a confirmada al reintentar & \texttt{UNIQUE} de la clave devuelve la entrada existente \\
+Cae una instancia de \comp{api-clinica} & Nada, o un reintento & HAProxy envía el reintento a otra instancia \\
+Cae el sitio de la réplica & Observaciones pendientes; la llamada sigue & El \texttt{COMMIT} no se confirma sin acuse remoto; 503 con \texttt{Retry-After} \\
+Cae el sitio del primario & Escrituras pendientes; lectura con aviso de copia atrasada & Promoción en 60~s o menos (supuesto); sin copia remota no se confirma nada nuevo \\
+Se pierde la autoridad de Patroni & Escrituras pendientes; el médico asignado lee con aviso de copia atrasada & Sin quórum no se promueve y el primario anterior no puede escribir; la lectura degradada exige la auditoría confirmada en JetStream \\
+El corte supera las 24~h desde el cierre & Aviso de observación no incorporada & El borrador queda cifrado en el dispositivo; seguimiento en una atención posterior \\
+Se pierde el dispositivo con observaciones pendientes & Se pierden esas observaciones & El servidor nunca las recibió; la bandeja cifrada protege su contenido \\
+Corrupción o borrado lógico & Escrituras pendientes durante la restauración & PITR en 4~h o menos; conciliación con los eventos retenidos y aviso a cada médico \\
+Un superusuario altera una entrada & Nada & La verificación diaria contra la raíz Merkle lo detecta; \texttt{pgaudit} registra la sesión \\
+\bottomrule
+\end{xltabular}}
+
+\paragraph{Justificación.}
+Confirmar solo en el sitio sobreviviente acortaría la espera clínica,
+pero dejaría esas escrituras expuestas a una segunda caída. Una réplica
+asíncrona en el otro sitio no garantiza que el sitio promovido conserve
+lo confirmado. Una base multimaestro permitiría escribir en ambos sitios,
+a costa de resolver conflictos sobre datos clínicos. Se prefiere la
+durabilidad: lo confirmado sobrevive a la pérdida de un sitio, y el costo
+es que, mientras falte el segundo, las escrituras esperan en la bandeja
+del dispositivo. El costo en operación normal es el viaje entre sitios en
+cada \texttt{COMMIT}, con un objetivo de \(p_{95}<20\)~ms (supuesto).
+
+La clave de idempotencia en la misma transacción que la entrada resuelve
+la ambigüedad de la respuesta perdida sin un servicio aparte. Un servidor
+FHIR propio o una base documental darían historial de versiones o
+flexibilidad, pero separarían la entrada de su auditoría y de su clave
+(sección~\ref{sec:arq-hc}). La replicación protege ante la pérdida de un
+sitio, no ante un error lógico. Por eso se suman el WAL archivado, la
+restauración a un punto en el tiempo y la conciliación con eventos que no
+contienen datos clínicos.
+
+\needspace{10\baselineskip}
+\paragraph{Verificación.}
+Las pruebas cortan cada sitio en forma alternada, antes y después del
+\texttt{COMMIT} (tabla~\ref{tab:escrituras-verificacion}).
+
+{\small
+\begin{xltabular}{\textwidth}{>{\raggedright\arraybackslash}p{6.2cm}X}
+\caption{Verificación de las escrituras clínicas.}\label{tab:escrituras-verificacion}\\
+\toprule
+Prueba & Criterio de aceptación \\
+\midrule
+\endfirsthead
+\toprule
+Prueba & Criterio de aceptación \\
+\midrule
+\endhead
+Descartar la respuesta antes y después del \texttt{COMMIT} y reintentar & Cada observación registrada una sola vez \\
+Cortar el enlace entre sitios con las réplicas locales sanas & Ninguna escritura se informa como confirmada sin acuse remoto \\
+Apagar el sitio del primario con todas las escrituras en vuelo del pico & 0 confirmadas perdidas; promoción en 60~s o menos; 0 llamadas cortadas \\
+Promover con el primario anterior todavía accesible & El primario anterior no acepta escrituras \\
+Mantener un sitio caído 2~h y cerrar consultas durante el corte & Las observaciones de la bandeja entran como diferidas al volver la copia remota, con la hora de recepción correcta \\
+Enviar una observación diferida a las 24~h y 1~min del cierre & Se rechaza y el médico recibe el aviso de no incorporada \\
+Lectura degradada con JetStream sin confirmar la auditoría & Se niega la lectura \\
+Restaurar a un punto en el tiempo después de borrar entradas & Servicio en 4~h o menos; punto recuperable a 1~min o menos del incidente; cada entrada faltante informada a su médico \\
+\texttt{UPDATE} o \texttt{DELETE} sobre \texttt{hc.entrada} con el rol de la aplicación & 0 éxitos \\
+\bottomrule
+\end{xltabular}}
 
 \subsection{Validación de firma en farmacias}
 \label{sec:pc-validacion}
@@ -422,17 +959,172 @@ ellos, a costa de demorar nuevas emisiones mientras falte la segunda copia.
 
 \subsection{Estudios durante la consulta}
 \label{sec:pc-estudios}
-\encargo{Lucas}{%
-\begin{itemize}[nosep]
-  \item Problema: abrir una serie de alta resolución sin degradar la
-        videollamada; 60 visores en el pico y 0,6~Gbps de egreso.
-  \item Solución: subida tus en dos etapas, prioridad de medios en el
-        cliente, URL firmada por serie, DICOMweb estático desde nginx.
-  \item Diagramas: secuencia de subida y confirmación en ambos sitios, y
-        secuencia de apertura en el visor.
-  \item Fallas: subida incompleta, diferencia de DICOM, sitio caído.
-  \item Fuente: \texttt{acceso-y-visualizacion-de-estudios.md}.
-\end{itemize}}
+\paragraph{Problema.}
+La consigna pide que el médico vea estudios de alta resolución sin
+interrumpir la transmisión \cite{PR-001}, p.~2. El volumen no es el
+problema: en el pico hay unos 60 visores abiertos y un egreso cercano a
+0,6~Gbps, que un sitio absorbe solo (tabla~\ref{tab:est-carga}). El
+problema es el enlace del médico y del paciente. Descargar una tomografía
+de 150~MB es una ráfaga TCP que llena el enlace, y el control de
+congestión del video, basado en el retardo, le cede ancho de banda. Sin
+gobierno, abrir un estudio baja el nivel del video en la escalera de
+adaptación (tabla~\ref{tab:escalera}). Lo mismo pasa con la subida del
+paciente, que comparte el enlace con su propio video. Además, cada serie
+es un dato de salud: la descarga tiene que estar autorizada por consulta
+y dejar de valer al cerrarla.
+
+\paragraph{Solución.}
+La prioridad del video se impone en el cliente, porque la red del médico
+y la del paciente no son de la plataforma y el navegador no puede marcar
+el tráfico HTTP con DSCP. La descarga respeta un presupuesto atado al
+nivel del video, y el servidor solo entrega archivos ya preparados
+(figura~\ref{fig:secuencia-apertura-estudio}).
+
+\emph{Preparación durante la espera.} Mientras el paciente espera en la
+cola, el servidor reúne lo que hay: aportes anteriores, el bus si el
+paciente dio su consentimiento y lo que el paciente sube por tus. La
+cuarentena y la conversión generan los derivados DICOMweb en HTJ2K
+progresivo (sección~\ref{sec:arq-estudios}). En la cola todavía no hay
+médico asignado. Desde que un médico toma el pedido, su visor precarga el
+informe, las vistas previas y la serie principal hasta que empieza el
+video.
+
+\emph{Apertura.} Al abrir una serie, \comp{api-clinica} comprueba con OPA
+que el estudio sea del paciente de la consulta, registra la auditoría y
+devuelve una URL firmada con HMAC por serie, válida por 5~minutos, junto
+con el manifiesto de SHA-256. El frente de estudios, un nginx sin estado
+en la DMZ, verifica la firma sin llamar a nadie, consulta la lista local
+de consultas cerradas, limita la tasa y lee de Ceph RGW por mTLS. El
+visor muestra primero la imagen en baja resolución y después el detalle,
+y comprueba que recibió todas las instancias del manifiesto. Si falta
+alguna, muestra el estudio como incompleto.
+
+\emph{Presupuesto por nivel.} Cada 2~s la señalización le envía al visor
+un presupuesto calculado con el ancho de banda que el SFU estima hacia el
+médico. El visor lo aplica con un \emph{token bucket} sobre
+\texttt{fetch} y \texttt{ReadableStream}: si debe frenar, deja de leer el
+flujo y TCP frena al frente. El \texttt{limit\_rate} de nginx queda como
+respaldo (tabla~\ref{tab:estudios-presupuesto}). La subida del paciente
+durante la consulta usa el mismo mecanismo con el ancho de banda que
+estima WebRTC en su dispositivo, y se pausa si baja el nivel de su video.
+Al paciente solo se le envía una imagen clave fija, de 100 a 300~KB, sin
+pasar por el SFU.
+
+{\small
+\begin{xltabular}{\textwidth}{>{\raggedright\arraybackslash}p{3.4cm}>{\raggedright\arraybackslash}p{4.4cm}X}
+\caption{Presupuesto de descarga de estudios según el nivel del video.}\label{tab:estudios-presupuesto}\\
+\toprule
+Nivel del video & Presupuesto & Qué se descarga \\
+\midrule
+\endfirsthead
+\toprule
+Nivel del video & Presupuesto & Qué se descarga \\
+\midrule
+\endhead
+Reservada, antes del video & Hasta 20~Mbps & Informe, vistas previas y serie principal \\
+0 & Estimado menos 2,5~Mbps, con tope de 20~Mbps & Todo, en orden de visualización \\
+1 & Estimado menos 1~Mbps, sin descarga de fondo & Solo la serie abierta \\
+2 & 15\,\% del estimado como máximo & Vistas previas y un corte a pedido \\
+3 (solo audio) & 0 & Informe en texto; un corte a pedido explícito del médico, con aviso \\
+4 y 5 (reconexión y pausa) & 0 & Nada \\
+\bottomrule
+\end{xltabular}}
+
+\begin{figure}[tbp]
+  \centering
+  \includegraphics[width=\textwidth,height=0.85\textheight,keepaspectratio]{secuencia-apertura-estudio.png}
+  \caption{Apertura de una serie durante la consulta, con el presupuesto de descarga y el cierre.}
+  \label{fig:secuencia-apertura-estudio}
+\end{figure}
+
+\emph{Cierre.} Mientras la consulta sigue activa, el visor renueva la
+firma de cada serie abierta. Al cerrar la consulta, \comp{api-clinica}
+publica el evento de cierre por NATS y el frente rechaza las firmas de
+esa consulta en 1~s o menos. El visor borra su caché, que vive solo en
+memoria. Después del cierre, lo que el médico aceptó se copia al
+\emph{bucket} definitivo y se da por guardado cuando está confirmado en
+los dos sitios. Lo rechazado y lo que no terminó de subir no se guardan.
+
+\needspace{10\baselineskip}
+\paragraph{Comportamiento ante fallas.}
+La tabla~\ref{tab:estudios-fallas} resume qué ve cada participante y
+cómo responde el sistema.
+
+{\small
+\begin{xltabular}{\textwidth}{>{\raggedright\arraybackslash}p{3.3cm}>{\raggedright\arraybackslash}p{4.2cm}X}
+\caption{Fallas durante el uso de estudios en la consulta.}\label{tab:estudios-fallas}\\
+\toprule
+Falla & Qué ve el usuario & Respuesta del sistema \\
+\midrule
+\endfirsthead
+\toprule
+Falla & Qué ve el usuario & Respuesta del sistema \\
+\midrule
+\endhead
+El enlace del médico baja al nivel~2 o menos & El estudio tarda más; el video conserva su nivel & El presupuesto baja o queda en 0 en 2~s o menos \\
+La subida del paciente compite con su video & La subida se pausa & Se reanuda desde donde quedó cuando el video vuelve a subir de nivel \\
+Subida sin terminar al cierre & El paciente recibe un aviso & Se cancela y no se guarda \\
+Bus caído o sin el estudio & El paciente puede subirlo & La consulta sigue; la carga del paciente cubre lo que falta \\
+DICOM de otra persona & «Los datos del estudio no coinciden con el paciente» & El médico decide si lo usa o lo rechaza; el rechazo queda auditado \\
+DICOM malicioso & El estudio no aparece & Queda en cuarentena, nunca llega a Orthanc y genera una alerta \\
+Falta una instancia de la serie & El estudio aparece como incompleto & Nunca se muestra una serie parcial sin aviso \\
+Cae una VM del frente de estudios & Una espera breve & La otra VM del sitio atiende en menos de 30~s (supuesto) \\
+Cae un sitio con estudios guardados & Una espera breve & El otro sitio sirve lo guardado en 60~s o menos (supuesto) \\
+Cae el sitio con un aporte en tránsito & Se le pide al paciente volver a subirlo & El tránsito no se replica porque todavía no es historia clínica \\
+Cae un sitio durante la copia de cierre & Nada & El aporte no figura como guardado hasta estar confirmado en los dos sitios \\
+URL firmada filtrada & Nada & Vale para una serie, 5~minutos como máximo y solo mientras dure la consulta \\
+\bottomrule
+\end{xltabular}}
+
+\paragraph{Justificación.}
+Compartir el visor como una pista de video por el SFU no agrega
+componentes, pero la compresión con pérdida no sirve para diagnóstico y
+gasta el ancho de banda que la escalera reserva para la cara y el audio.
+Renderizar en el servidor evita que las imágenes lleguen al dispositivo,
+a costa de que cada ventaneo o desplazamiento espere un viaje de ida y
+vuelta por una red móvil. El visor en el navegador resuelve la
+interacción en el equipo del médico, y el presupuesto por nivel evita que
+la descarga compita con la llamada. Marcar prioridades en la red no es
+posible desde el navegador ni sobre una red ajena, por eso la prioridad
+se impone en el emisor y el frente limita la tasa como respaldo.
+
+La URL firmada por serie permite autorizar y auditar qué vio el médico sin
+consultar al núcleo por cada corte. Las URL prefirmadas del
+almacenamiento expondrían Ceph RGW a Internet y no se podrían revocar al
+cerrar la consulta. Precargar desde la reserva aprovecha los segundos
+previos al video, cuando todavía no hay competencia por el enlace. Esperar
+a la confirmación simplificaría el flujo, pero la primera imagen llegaría
+con la llamada ya en curso.
+
+\needspace{10\baselineskip}
+\paragraph{Verificación.}
+Las pruebas se hacen con el cifrado por cuadro activo y con red emulada
+en el enlace del médico y del paciente
+(tabla~\ref{tab:estudios-verificacion}).
+
+{\small
+\begin{xltabular}{\textwidth}{>{\raggedright\arraybackslash}p{6.2cm}X}
+\caption{Verificación de los estudios durante la consulta.}\label{tab:estudios-verificacion}\\
+\toprule
+Prueba & Criterio de aceptación \\
+\midrule
+\endfirsthead
+\toprule
+Prueba & Criterio de aceptación \\
+\midrule
+\endhead
+Abrir una tomografía con el enlace del médico limitado a 6~Mbps & 0 descensos de nivel del video y ningún congelamiento de más de 500~ms \\
+El paciente sube una tomografía durante la consulta & El video del paciente no baja de nivel; la subida se pausa y se retoma \\
+Bajar el ancho de banda del médico al nivel~2 durante una descarga & El presupuesto baja en 2~s o menos; el video conserva el nivel~2 \\
+Abrir una serie precargada desde la reserva & Primera imagen útil con \(p_{95}\leq2\)~s (supuesto) \\
+Abrir una radiografía sin precarga en el nivel~0 & Primera imagen con \(p_{95}\leq5\)~s (supuesto) \\
+60 visores abiertos a la vez sobre un solo sitio & Egreso de al menos 1~Gbps con TTFB \(p_{99}\leq200\)~ms (supuesto) \\
+Usar una URL firmada después del cierre & 403 en 1~s o menos; caché del visor vacía \\
+Pedir un estudio de otro paciente con un token válido de otra consulta & 403 siempre \\
+Cortar una instancia de la serie & El visor muestra el estudio como incompleto \\
+Apagar un sitio durante la copia de cierre & El aporte se da por guardado solo con el mismo SHA-256 en los dos sitios \\
+\bottomrule
+\end{xltabular}}
 
 \subsection{Despliegue con consultas activas}
 \label{sec:pc-despliegue}
