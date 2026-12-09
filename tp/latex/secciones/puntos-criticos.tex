@@ -80,20 +80,158 @@ de reserva. Coordinar con Mateo los detalles de medios. Fuentes:
 
 \subsection{Validación de firma en farmacias}
 \label{sec:pc-validacion}
-\encargo{Manuel}{%
-Flujo de punta a punta: lectura del QR, autenticación WebAuthn, consulta al
-rol de validación, verificación PAdES, resultado y auditoría; incluye el
-estado «Vigencia sin confirmar». Secuencia del flujo y tabla de resultados
-posibles. Coordinar con Lucas, que escribe el componente de recetas.
-Fuente: \texttt{registro-y-validacion-de-recetas.md}.}
+
+\paragraph{Problema.}
+La farmacia necesita comprobar en el mostrador quién firmó la receta, si
+el PDF se conservó íntegro y si la receta sigue vigente. Una firma válida
+puede corresponder a una receta que se anuló después de emitirse. Por eso,
+el portal muestra por separado el resultado de verificar la firma y el
+estado de la receta.
+
+\paragraph{Solución.}
+El farmacéutico entra al portal con WebAuthn y una cuenta vinculada a una
+farmacia habilitada. Escanea el QR que presenta el paciente. El portal
+envía la CUIR (identificador único de la receta) y el hash del PDF firmado
+al rol \comp{validacion}. Si el QR es ilegible, usa la CUIR y el DNI del
+paciente. \comp{validacion} busca el documento en la réplica local. Si no
+aparece, consulta una vez al primario. Solo abre el PDF que conserva la
+plataforma y comprueba que corresponda a la receta indicada.
+
+En el mismo proceso, EU DSS verifica la firma PAdES con los certificados
+de confianza locales y la evidencia incorporada en el PDF. La validación
+comprueba que el prescriptor del certificado y la receta del documento
+coincidan con el registro, y aplica la política de la jurisdicción.
+Antes de mostrar el resultado, el sistema registra quién consultó,
+desde qué farmacia, qué receta, cuándo, el resultado y la versión de la
+política aplicada. El aviso al paciente se publica desde la plataforma.
+La entrega del medicamento y su registro corresponden a la farmacia
+(figura~\ref{fig:validacion-farmacias}).
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth,height=0.70\textheight,keepaspectratio]{validacion-farmacias-secuencia.png}
+  \caption{Secuencia de validación cuando se encuentra el PDF en el registro.}
+  \label{fig:validacion-farmacias}
+\end{figure}
+
+\paragraph{Comportamiento ante fallas.}
+Si la base queda en solo lectura, el portal puede seguir comprobando la
+firma con el PDF y la evidencia disponibles. Para responder, la
+auditoría debe quedar confirmada por dos de las tres réplicas locales de
+JetStream. Si falta ese acuse, se deniega la validación. Una réplica
+atrasada puede conservar un estado anterior o todavía carecer del
+registro de la receta. En ambos casos, el portal informa el alcance de
+lo que pudo comprobar (tabla~\ref{tab:validacion-farmacias}).
+
+\begin{table}[H]
+  \centering
+  \captionsetup{position=top,skip=6pt}
+  \caption{Resultados de la validación en farmacia.}
+  \label{tab:validacion-farmacias}
+  \small
+  \begin{tabularx}{\textwidth}{@{}
+    >{\raggedright\arraybackslash\bfseries}p{0.35\textwidth}
+    @{\hspace{1.25em}}>{\raggedright\arraybackslash}X@{}}
+    \toprule
+    Resultado & \textbf{Cuándo se muestra} \\
+    \midrule
+    Vigente & La firma es válida, el estado está confirmado con datos
+    actualizados y la receta cumple la política aplicable. \\
+    \addlinespace[5pt]
+    Anulada, vencida o suspendida & El registro actualizado confirma
+    ese estado. \\
+    \addlinespace[5pt]
+    Firma digital verificada\newline\textnormal{Vigencia sin confirmar} &
+    La firma pudo verificarse y los datos disponibles son insuficientes
+    para confirmar el estado actual. \\
+    \addlinespace[5pt]
+    Vigencia sin confirmar & La receta está ausente de una réplica
+    atrasada y el primario está inaccesible. \\
+    \addlinespace[5pt]
+    No emitida & El primario confirma la ausencia de la receta. En el
+    ingreso manual se devuelve la misma respuesta si el DNI no coincide,
+    para proteger la privacidad del paciente. \\
+    \addlinespace[5pt]
+    Validación rechazada & La firma es inválida, falta evidencia exigida
+    por la política o la auditoría no se pudo confirmar. Una firma
+    inválida genera una alerta de seguridad. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\paragraph{Justificación.}
+El QR permite recuperar el ejemplar emitido con una consulta directa al
+registro. Pedir que la farmacia suba un PDF obligaría al portal a
+procesar documentos externos. Validar solo el estado en la base dejaría
+sin comprobar la autoría y la integridad del PDF. La verificación local
+con EU DSS permite responder con la evidencia disponible durante una
+caída del certificador. Cuando falta un estado actualizado, informar esa
+incertidumbre evita presentar como vigente una receta que pudo anularse.
 
 \subsection{Caída del prestador de firma digital}
 \label{sec:pc-firma}
-\encargo{Manuel}{%
-Certificador principal y de respaldo, receta pendiente de firma, plazo de
-24~h después del cierre, estados «Firma en verificación» y «Vencida sin
-emitir». Diagrama de estados de la receta y secuencia de la contingencia.
-Fuente: \texttt{custodia-de-claves-y-firma-de-recetas.md}.}
+
+\paragraph{Problema.}
+El certificador puede dejar de responder antes de firmar o después de
+haber firmado. Si se pierde la respuesta, repetir el pedido con otro
+prestador puede producir dos firmas para el mismo documento. El diseño
+debe resolver esa incertidumbre y permitir que el médico continúe o
+cierre la consulta mientras la receta sigue pendiente.
+
+\paragraph{Solución.}
+El núcleo registra el pedido, la huella del documento, un identificador
+para los reintentos y la auditoría. Solo acepta el pedido y lo envía al
+certificador cuando los dos sitios confirman que quedó guardado. Al
+reintentar con el mismo identificador se recupera el trámite existente.
+Si el pedido se envió y falta la respuesta, el rol \comp{firma} consulta
+el estado de ese trámite (figura~\ref{fig:contingencia-firma-secuencia}).
+Si ya se firmó, recupera la firma. Si el pedido
+nunca se envió o se confirma que terminó sin firma, puede ofrecer el
+segundo certificador al médico que ya tenga una credencial habilitada
+allí. El respaldo firma la misma huella, con autorización del médico.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth,height=0.70\textheight,keepaspectratio]{contingencia-firma-secuencia.png}
+  \caption{Secuencia ante una respuesta perdida del certificador principal.}
+  \label{fig:contingencia-firma-secuencia}
+\end{figure}
+
+\paragraph{Comportamiento ante fallas.}
+Si falta la segunda copia del pedido, la aplicación informa que todavía
+no fue aceptado y espera el acuse remoto antes de solicitar la firma.
+Si el prestador falla con el pedido ya aceptado, la receta queda pendiente
+y el médico puede cerrar la consulta. Durante las 24 horas siguientes al
+cierre registrado por el servidor, el prescriptor original puede retomar la
+firma con un permiso limitado al documento ya guardado.
+
+Al vencer el plazo se bloquean los nuevos intentos, incluso con el
+respaldo (figura~\ref{fig:contingencia-firma-estados}). Si el pedido nunca
+se envió o se confirmó que terminó sin firma,
+la receta pasa a \emph{Vencida sin emitir}. Si había un pedido enviado a
+tiempo y aún falta confirmar su resultado o guardar la emisión en ambos
+sitios, la receta queda \emph{Firma en verificación}. En este estado se
+resuelve el mismo trámite. La receta se entrega al paciente cuando se
+confirman la firma válida y el guardado de la emisión en ambos sitios.
+Al confirmarse la emisión o el vencimiento, la plataforma avisa al paciente
+y al prescriptor. La farmacia verifica las recetas emitidas por el flujo
+de la sección~\ref{sec:pc-validacion}.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth,height=0.55\textheight,keepaspectratio]{contingencia-firma-estados.png}
+  \caption{Estados de la receta y transiciones durante la contingencia.}
+  \label{fig:contingencia-firma-estados}
+\end{figure}
+
+\paragraph{Justificación.}
+Permitir el cierre con la receta pendiente mantiene la atención disponible
+durante una falla externa. Esperar la firma antes de cerrar haría depender
+el cierre del certificador. Los tiempos de espera acotados y el
+cortacircuitos limitan las solicitudes al prestador durante el corte.
+Consultar el trámite previo evita duplicar la firma. Exigir la copia en
+ambos sitios preserva los pedidos ya aceptados ante la caída de uno de
+ellos, a costa de demorar nuevas emisiones mientras falte la segunda copia.
 
 \subsection{Estudios durante la consulta}
 \label{sec:pc-estudios}
