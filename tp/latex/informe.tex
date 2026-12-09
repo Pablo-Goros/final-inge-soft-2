@@ -2,7 +2,6 @@
 %
 % Compilar desde esta carpeta (o subir la carpeta tp/latex a Overleaf):
 %   latexmk -pdf informe.tex
-% El documento usa biber para la bibliografía.
 %
 % Cada sección vive en secciones/ y se edita por separado. Los recuadros
 % «Encargo» describen qué debe cubrir cada parte y quién la escribe.
@@ -42,15 +41,6 @@
 
 % --- Recuadros de encargo ---
 \usepackage[most]{tcolorbox}
-
-% --- Referencias ---
-\usepackage[backend=biber,style=numeric,sorting=none]{biblatex}
-\addbibresource{bibliografia.bib}
-% Permite cortar las URL largas de la bibliografía.
-\setcounter{biburlnumpenalty}{9000}
-\setcounter{biburllcpenalty}{7000}
-\setcounter{biburlucpenalty}{8000}
-\usepackage[hidelinks]{hyperref}
 
 % Las figuras se guardan en tp/recursos, según las reglas del trabajo final.
 \graphicspath{{../recursos/}{figuras/}}
@@ -111,11 +101,5 @@
 \input{secciones/supuestos}
 \input{secciones/riesgos-no-riesgos-y-trade-offs}
 \input{secciones/conclusion}
-
-\clearpage
-\begingroup
-\setlength{\emergencystretch}{2em}
-\printbibliography[heading=bibintoc,title={Bibliografía}]
-\endgroup
 
 \end{document}

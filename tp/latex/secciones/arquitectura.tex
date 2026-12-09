@@ -1,10 +1,8 @@
 \section{Arquitectura candidata}
-\label{sec:arquitectura}
 
 El equipo acordó qué hacer cuando se satura la capacidad de medios,
 cuándo activar el desborde, qué plazos rigen el drenaje y dónde ubicar
-el testigo de quórum
-(secciones~\ref{sec:pc-admision}, \ref{sec:vf-plataforma} y~\ref{sec:vf-sitios}).
+el testigo de quórum.
 
 % ---------------------------------------------------------------------------
 % PLANTILLA POR COMPONENTE (copiar en cada subsección):
@@ -18,12 +16,10 @@ el testigo de quórum
 % \paragraph{Razones de la elección.} Requisito, restricción o atributo que
 %   la motiva, con cifras cuando haga falta.
 % \paragraph{Debilidades.} Qué se paga y cómo se mitiga.
-% \paragraph{Atributos que resuelve.} Referencia a la sección de atributos.
-% Citar las fuentes junto con las afirmaciones que fundamentan.
+% \paragraph{Atributos que resuelve.} Efectos del diseño sobre los atributos de calidad.
 % ---------------------------------------------------------------------------
 
 \subsection{Visión general y estilo arquitectónico}
-\label{sec:arq-vision}
 
 La plataforma separa el \textbf{núcleo clínico} del \textbf{plano de
 medios}. El núcleo organiza atención, historia clínica, recetas y
@@ -32,8 +28,7 @@ credenciales propias. En medios, la señalización intercambia mensajes
 con los clientes, el orquestador confirma la asignación de salas y los
 SFU reenvían audio y video cifrados. La llamada y las operaciones clínicas
 usan conexiones independientes. Si una versión de la API se reinicia,
-la sesión de medios puede continuar mientras sus transportes sigan sanos
-\cite[p.~2]{PR-001}.
+la sesión de medios puede continuar mientras sus transportes sigan sanos.
 
 Una aplicación que incluyera la señalización compartiría su ciclo de
 vida con la API clínica. Un microservicio por módulo clínico daría más
@@ -43,8 +38,7 @@ aislados. Así las operaciones clínicas pueden registrar sus cambios,
 la deduplicación y su auditoría dentro de una transacción local.
 La API comparte recursos entre sus módulos y requiere limitar las
 conexiones de integraciones lentas. Los roles separados agregan
-configuración de red, permisos y capacidad por zona
-\cite[unidad~2, «Estilos Arquitectónicos» y unidad~7, «Microservicios»]{EXT-001}.
+configuración de red, permisos y capacidad por zona.
 
 El núcleo comparte código y versión. La integración continua genera
 una imagen por rol y coordina los cambios de contratos y esquemas.
@@ -70,10 +64,8 @@ También se satura el portal de farmacias y se comprueba desde su zona
 que los permisos impidan acceder al historial clínico y al HSM.
 
 \subsection{Vistas C4}
-\label{sec:arq-c4}
 
-El modelo C4 describe el sistema en niveles de detalle creciente
-\cite{brown-c4}. El contexto muestra quién usa la plataforma y con
+El modelo C4 describe el sistema en niveles de detalle creciente. El contexto muestra quién usa la plataforma y con
 qué sistemas externos se integra. Los contenedores muestran las unidades
 que se despliegan y los protocolos que las unen. Los componentes detallan
 los dos contenedores cuya lógica interna sostiene los puntos críticos:
@@ -83,7 +75,6 @@ violeta las zonas restringidas de farmacias y firma, y el gris punteado
 los sistemas externos. La línea gruesa es el camino del audio y el video.
 
 \subsubsection{Contexto}
-\label{sec:c4-contexto}
 
 El paciente y el médico usan el cliente de consulta, en la web o en la
 aplicación nativa. El farmacéutico usa el portal de farmacias para
@@ -93,25 +84,20 @@ antecedentes en la Red Nacional de Salud Digital y le publica los
 documentos autorizados. En el alta valida identidades con RENAPER o
 Mi Argentina, matrículas con REFEPS y establecimientos con REFES. Los
 certificadores licenciados
-firman las recetas con la autorización del médico. La
-figura~\ref{fig:c4-contexto} identifica también la integración
-prevista con repositorios de receta e índice nacional para la
-puesta en producción (sección~\ref{sec:arq-marco-regulatorio}).
+firman las recetas con la autorización del médico. El diseño también prevé la integración con repositorios de receta e índice nacional para la
+puesta en producción.
 La farmacia realiza y registra la dispensa en su propio sistema.
 
 \begin{figure}[H]
   \centering
   \includegraphics[width=\textwidth,height=0.60\textheight,keepaspectratio]{c4-contexto.png}
   \caption{Contexto de la plataforma: usuarios y sistemas externos.}
-  \label{fig:c4-contexto}
 \end{figure}
 
 \subsubsection{Contenedores}
-\label{sec:c4-contenedores}
 
 La vista de contenedores se divide en dos figuras para que el texto
-conserve un tamaño legible. La figura~\ref{fig:c4-contenedores-consulta}
-muestra lo que ocurre durante la llamada. El cliente obtiene su identidad
+conserve un tamaño legible. El cliente obtiene su identidad
 de Keycloak. Opera los datos clínicos por HTTPS con DPoP contra
 \comp{api-clinica} y abre un WSS con la señalización. El audio y el video
 viajan directo al SFU asignado, o por coturn cuando la red solo permite
@@ -125,10 +111,8 @@ usuario. El cliente da prioridad a los medios durante la consulta.
   \centering
   \includegraphics[width=\textwidth,height=0.80\textheight,keepaspectratio]{c4-contenedores-consulta.png}
   \caption{Contenedores que intervienen en la consulta: datos clínicos, señalización y medios.}
-  \label{fig:c4-contenedores-consulta}
 \end{figure}
 
-La figura~\ref{fig:c4-contenedores-nucleo} muestra el resto del núcleo.
 El portal de farmacias envía la CUIR y el hash del PDF al rol
 \comp{validacion}, que verifica la firma en la DMZ de farmacias. Los
 estudios DICOM se procesan durante la ingesta con Orthanc. El frente
@@ -137,23 +121,19 @@ es el único que usa el HSM y habla con los certificadores.
 \comp{relay-outbox} lee el outbox de PostgreSQL y publica
 en JetStream los eventos que el conector FHIR envía a la Red Nacional.
 Cada función sensible corre en su propio rol, con credenciales y red
-propias (sección~\ref{sec:arq-vision}). Todos los servicios obtienen sus
+propias. Todos los servicios obtienen sus
 certificados mTLS de OpenBao; esas flechas se omiten. HAProxy y PowerDNS
-forman parte del ingreso y aparecen en la vista física
-(sección~\ref{sec:vista-fisica}).
+forman parte del ingreso.
 
 \begin{figure}[tbp]
   \centering
   \includegraphics[width=\textwidth,height=0.85\textheight,keepaspectratio]{c4-contenedores-nucleo.png}
   \caption{Contenedores del núcleo clínico, el portal de farmacias y la zona de firma.}
-  \label{fig:c4-contenedores-nucleo}
 \end{figure}
 
 \subsubsection{Componentes}
-\label{sec:c4-componentes}
 
-La figura~\ref{fig:c4-componentes-medios} detalla el control del plano de
-medios. En la señalización, el gestor de conexión valida el token y la
+ En la señalización, el gestor de conexión valida el token y la
 prueba DPoP, admite participantes y aplica las revocaciones. El
 secuenciador MLS ordena en JetStream los mensajes que cambian las claves.
 El cliente de asignación lee el destino de la sala, pide los transportes
@@ -163,18 +143,15 @@ emisor. En el orquestador, el monitor de salud sigue el latido de cada
 SFU y el asignador escribe principal, reserva y generación con una
 escritura condicionada (CAS). Los sujetos de NATS identifican cada
 intercambio: \texttt{orq.asignar}, \texttt{sfu-estado},
-\texttt{sfu.<id>.ctl} y \texttt{ds.<sala>}. La
-sección~\ref{sec:arq-medios} justifica estas piezas.
+\texttt{sfu.<id>.ctl} y \texttt{ds.<sala>}.
 
 \begin{figure}[tbp]
   \centering
   \includegraphics[width=\textwidth,height=0.80\textheight,keepaspectratio]{c4-componentes-medios.png}
   \caption{Componentes de la señalización y del orquestador de salas.}
-  \label{fig:c4-componentes-medios}
 \end{figure}
 
-La figura~\ref{fig:c4-componentes-api-clinica} muestra \comp{api-clinica}
-como un monolito modular con Spring Modulith. Un filtro común valida el
+\comp{api-clinica} se implementa como un monolito modular con Spring Modulith. Un filtro común valida el
 token, la prueba DPoP y la política OPA en el proceso, sin llamadas
 remotas por acceso. Atención, historia clínica, recetas y estudios
 escriben la auditoría, la clave de idempotencia y el outbox en la misma
@@ -186,28 +163,21 @@ continua.
   \centering
   \includegraphics[width=\textwidth,height=0.70\textheight,keepaspectratio]{c4-componentes-api-clinica.png}
   \caption{Componentes de \comp{api-clinica}.}
-  \label{fig:c4-componentes-api-clinica}
 \end{figure}
 
 \subsection{Vistas lógica y de desarrollo (4+1)}
-\label{sec:arq-4mas1}
 
 El modelo 4+1 organiza la descripción de la arquitectura en cuatro
-vistas relacionadas mediante escenarios \cite[pp.~42--43]{kruchten1995}.
+vistas relacionadas mediante escenarios.
 Las vistas lógica y de desarrollo describen las responsabilidades y
-dependencias de los módulos y la organización del código y su empaquetado
-(secciones~\ref{sec:vista-logica} y~\ref{sec:vista-desarrollo}).
-La vista física ubica los servicios en sitios, nodos y zonas de red
-(sección~\ref{sec:vista-fisica}). Los puntos críticos reúnen la vista
+dependencias de los módulos y la organización del código y su empaquetado.
+La vista física ubica los servicios en sitios, nodos y zonas de red. Los puntos críticos reúnen la vista
 de procesos y los escenarios que muestran cómo colaboran los
-componentes en operación normal y ante fallas
-(sección~\ref{sec:puntos-criticos}).
+componentes en operación normal y ante fallas.
 
 \subsubsection{Vista lógica}
-\label{sec:vista-logica}
 
-La figura~\ref{fig:vista-logica-4-mas-1} muestra las conexiones
-independientes del cliente para los datos clínicos, el control de la
+El cliente usa conexiones independientes para los datos clínicos, el control de la
 sala y los medios. En el núcleo, \comp{api-clinica} integra
 atención, historia clínica, recetas y estudios. Atención gestiona el
 pedido y la asignación del médico. Historia clínica conserva las
@@ -220,26 +190,21 @@ la operación.
   \centering
   \includegraphics[width=\textwidth,height=0.60\textheight,keepaspectratio]{vista-logica-4-mas-1.png}
   \caption{Responsabilidades y dependencias lógicas del núcleo, el portal y el plano de medios.}
-  \label{fig:vista-logica-4-mas-1}
 \end{figure}
 
 En el plano de medios, la señalización resuelve el ingreso y la
 reconexión. El orquestador mantiene la asignación de cada sala y su
 reserva en el etcd de medios. Los clientes intercambian audio y video con
-el SFU asignado, directamente o por TURN (sección~\ref{sec:arq-medios}).
+el SFU asignado, directamente o por TURN.
 El rol \comp{firma} integra al certificador y arma el PDF firmado.
 \comp{validacion} comprueba la firma y consulta la vigencia usando el
 registro de recetas. El publicador del outbox envía referencias de
 operaciones confirmadas a JetStream y el conector FHIR las usa para
-publicar el documento clínico autorizado
-(secciones~\ref{sec:arq-hc}, \ref{sec:arq-custodia}
-y~\ref{sec:arq-recetas}).
+publicar el documento clínico autorizado.
 
 \subsubsection{Vista de desarrollo}
-\label{sec:vista-desarrollo}
 
-La figura~\ref{fig:vista-desarrollo-4-mas-1} sigue una versión del
-núcleo desde el repositorio compartido hasta el despliegue. El pipeline
+ El pipeline
 de integración continua comprueba las dependencias entre módulos, los
 contratos y las políticas. Genera imágenes OCI independientes para cada
 rol del núcleo y cada unidad de medios. Las imágenes reducidas de
@@ -252,38 +217,29 @@ las credenciales necesarias para acceder al HSM.
   \centering
   \includegraphics[width=\textwidth,height=0.66\textheight,keepaspectratio]{vista-desarrollo-4-mas-1.png}
   \caption{Organización del código y recorrido de una versión hasta su despliegue.}
-  \label{fig:vista-desarrollo-4-mas-1}
 \end{figure}
 
 Las imágenes se firman y se almacenan en un registro propio. Cada
 unidad Quadlet fija la versión por el \emph{digest} de la imagen, lo
 que permite promover a producción el mismo artefacto usado en
 preproducción. Podman y systemd ejecutan las unidades en sus zonas
-correspondientes. La promoción y la reversión con consultas activas
-se desarrollan en la sección~\ref{sec:vf-plataforma}.
+correspondientes.
 
 \subsection{Plano de medios}
-\label{sec:arq-medios}
 
 El plano de medios establece la llamada, transporta el audio y el video
 y la sostiene ante fallas de la red o de los servidores. Lo forman la
 señalización, el orquestador de salas, los SFU mediasoup con su agente,
-los relays coturn y el etcd de medios
-(figuras~\ref{fig:c4-contenedores-consulta}
-y~\ref{fig:c4-componentes-medios}). Ninguno accede a datos clínicos ni
+los relays coturn y el etcd de medios. Ninguno accede a datos clínicos ni
 al contenido de la llamada: la sala usa un identificador opaco y los
-cuadros viajan cifrados de extremo a extremo
-(sección~\ref{sec:arq-trafico}).
+cuadros viajan cifrados de extremo a extremo.
 
 La carga de referencia es de 200 consultas activas entre un paciente y
 un médico, con video de 720p a 30 cuadros por segundo en cada sentido.
-Cada núcleo debe absorber todas las consultas si cae el otro. El caudal
-resultante se dimensiona en la sección~\ref{sec:vf-video} y el volumen
-anual, en la sección~\ref{sec:vf-almacenamiento}. Como la plataforma no
-graba las llamadas, ese volumen es tránsito y no ocupa almacenamiento.
+Cada núcleo debe absorber todas las consultas si cae el otro. Las llamadas
+no se graban, así que el video solo consume capacidad de tránsito.
 
 \subsubsection{Topología y servidor de medios}
-\label{sec:arq-medios-topologia}
 
 \paragraph{Responsabilidad.}
 Definir por dónde viajan el audio y el video una vez establecida la
@@ -294,12 +250,9 @@ video.
 \Needspace{10\baselineskip}
 \paragraph{Opciones analizadas: topología.}
 
-La tabla~\ref{tab:medios-topologia} compara los caminos de transporte según
-latencia, continuidad y exposición del contenido.
-
 {\small
 \begin{xltabular}{\textwidth}{>{\raggedright\arraybackslash}p{3.4cm}XX}
-\caption{Alternativas de topología para la videollamada.}\label{tab:medios-topologia}\\
+\caption{Alternativas de topología para la videollamada.}\\
 \toprule
 Alternativa & Ventajas & Desventajas \\
 \midrule
@@ -323,7 +276,7 @@ Todas las opciones son software libre que se opera en servidores propios.
 
 {\small
 \begin{xltabular}{\textwidth}{>{\raggedright\arraybackslash}p{3.4cm}>{\raggedright\arraybackslash}p{3.6cm}X}
-\caption{Servidores de medios evaluados.}\label{tab:medios-sfu}\\
+\caption{Servidores de medios evaluados.}\\
 \toprule
 Opción & Forma y licencia & Evaluación \\
 \midrule
@@ -344,16 +297,15 @@ Un SFU mediasoup por sala, en los núcleos de AMBA y Córdoba, y coturn
 propio como relay de respaldo. Cada participante envía un flujo de video
 VP8 y uno de audio Opus al SFU, que los reenvía al otro participante.
 Los clientes cifran cada cuadro con SFrame antes de empaquetarlo, y
-DTLS-SRTP protege además cada tramo hasta el SFU \cite{rfc9605}. El SFU
+DTLS-SRTP protege además cada tramo hasta el SFU. El SFU
 lee los encabezados RTP, los informes RTCP y las extensiones que necesita
 para reenviar y estimar el ancho de banda, pero no el contenido. El
-agente del SFU, en Node.js, administra los \emph{workers} de C++
-\cite{mediasoup-escalado}, publica el latido del host y ejecuta las órdenes
+agente del SFU, en Node.js, administra los \emph{workers} de C++, publica el latido del host y ejecuta las órdenes
 de la señalización. Cada host atiende en un \texttt{WebRtcServer}, con un
 puerto UDP y uno TCP por \emph{worker} y una IP pública estable.
 
 coturn corre en varias instancias por núcleo, con UDP~3478, TCP y
-TLS~443 \cite{rfc8656}. Acepta solo credenciales efímeras firmadas con
+TLS~443. Acepta solo credenciales efímeras firmadas con
 HMAC, que la señalización entrega a cada participante y que vencen con la
 consulta. Solo releva hacia los bloques de IP de los
 SFU y rechaza destinos de \emph{loopback}, rangos privados y la dirección
@@ -377,20 +329,18 @@ cifra de extremo a extremo con menos piezas. Se elige D por tres razones:
         retransmisión recorre el camino entre los dos dispositivos.
   \item \textbf{Un destino que la plataforma asigna y verifica.} La
         admisión, la reserva en el otro núcleo y la recuperación ante la
-        caída de un sitio se apoyan en el SFU
-        (sección~\ref{sec:arq-medios-asignacion}).
+        caída de un sitio se apoyan en el SFU.
 \end{itemize}
 Frente a C, el cifrado por cuadro impide que un SFU comprometido o el
 operador de la infraestructura vean la consulta. Frente a E y F, D tiene
 un solo camino de medios y un solo modelo de cifrado. mediasoup y coturn
 son software libre sobre servidores propios, como exige la restricción
-de usar solo IaaS en nube pública \cite[p.~1]{PR-001}.
+de usar solo IaaS en nube pública.
 
 \paragraph{Debilidades.}
 \begin{itemize}[nosep]
   \item Hay que operar servidores con estado y dimensionar su egreso
-        para unos 0,9~Gbps por sentido en cada núcleo
-        (sección~\ref{sec:vf-video}).
+        para unos 0,9~Gbps por sentido en cada núcleo.
   \item La señalización, la gestión de salas y la orquestación de
         mediasoup son código propio.
   \item Hay que integrar SFrame y MLS en los clientes y bloquear los que
@@ -398,11 +348,11 @@ de usar solo IaaS en nube pública \cite[p.~1]{PR-001}.
         los clientes objetivo, se reabre la decisión hacia B. La
         condición de reapertura es concreta: en la matriz de dispositivos
         y navegadores objetivo, SFrame con VP8 y la reconexión con MLS
-        deben pasar los ensayos de la tabla~\ref{tab:video-verificacion}.
+        deben pasar los ensayos de estabilidad y reconexión.
         Si un perfil soportado falla, ese perfil pasa a P2P con relay TURN
         (B), con DTLS-SRTP de punta a punta y sin SFU, y pierde la
         medición desde el servidor. LiveKit OSS es la segunda opción de
-        SFU (sección~\ref{sec:riesgos}).
+        SFU.
   \item Falta verificar que mediasoup reconozca los cuadros clave VP8
         cifrados con SFrame. Si no alcanza, se deja visible y autenticado
         el prefijo del cuadro VP8.
@@ -412,13 +362,9 @@ de usar solo IaaS en nube pública \cite[p.~1]{PR-001}.
 \end{itemize}
 
 \paragraph{Atributos que resuelve.}
-Seguridad (sección~\ref{sec:qa-seguridad}), rendimiento
-(sección~\ref{sec:qa-rendimiento}) y tolerancia a fallas
-(sección~\ref{sec:qa-tolerancia}). El comportamiento de la llamada se
-desarrolla en la sección~\ref{sec:pc-video}.
+Seguridad, rendimiento y tolerancia a fallas.
 
 \subsubsection{Asignación de servidores de medios}
-\label{sec:arq-medios-asignacion}
 
 \paragraph{Responsabilidad.}
 Decidir qué SFU atiende cada sala, por qué camino llega cada paquete,
@@ -427,12 +373,9 @@ dónde queda registrada la decisión y qué pasa cuando un SFU cae.
 \Needspace{10\baselineskip}
 \paragraph{Opciones analizadas.}
 
-La tabla~\ref{tab:medios-asignacion} contrasta dónde se asigna el destino de
-la sala y cómo se recupera ante una falla.
-
 {\small
 \begin{xltabular}{\textwidth}{>{\raggedright\arraybackslash}p{3.4cm}XX}
-\caption{Alternativas de asignación de servidores de medios.}\label{tab:medios-asignacion}\\
+\caption{Alternativas de asignación de servidores de medios.}\\
 \toprule
 Alternativa & Ventajas & Desventajas \\
 \midrule
@@ -462,8 +405,7 @@ Un orquestador propio en Node.js y TypeScript, con al menos dos réplicas
 sin estado por sitio, es el único que escribe la asignación. Las
 asignaciones viven en un etcd de medios separado del clínico, con un
 votante en AMBA, otro en Córdoba y un tercero en el testigo de quórum
-de Gran Mendoza (Cuyo), cuyo establecimiento debe cumplir los criterios
-de independencia de la sección~\ref{sec:vf-persistencia}. La clave
+de Gran Mendoza (Cuyo), cuyo establecimiento debe cumplir los criterios de independencia de energía, rutas, tránsito y operación. La clave
 \texttt{salas/<sala\_id>} guarda el SFU principal, la reserva, el sitio que
 coordina la sala y la generación. No contiene datos clínicos ni claves de
 cifrado. El proceso completo es el siguiente:
@@ -501,7 +443,7 @@ cifrado. El proceso completo es el siguiente:
         la huella DTLS y una credencial TURN efímera.
   \item \textbf{Medios.} El cliente intenta UDP directo al SFU; si
         falla, ICE-TCP al mismo SFU; si solo dispone del puerto 443,
-        TURN sobre TLS por coturn \cite{rfc8445}. El otro participante
+        TURN sobre TLS por coturn. El otro participante
         lee la misma clave y llega al mismo SFU.
   \item \textbf{Conmutación.} Si cae el SFU o su núcleo, el orquestador
         comprueba que la reserva siga con latido y cambia el destino con
@@ -511,26 +453,23 @@ cifrado. El proceso completo es el siguiente:
         SFU que era reserva de salas sanas, el orquestador les asigna otra
         reserva sin mover los medios. Los clientes
         negocian ICE y DTLS con la reserva y conservan las claves de
-        cuadro (sección~\ref{sec:pc-control-salas}).
+        cuadro.
   \item \textbf{Drenado y cierre.} Durante un despliegue, el SFU deja de
-        recibir salas nuevas y atiende las activas hasta que terminan
-        (sección~\ref{sec:vf-plataforma}). Al cerrar la consulta, el
+        recibir salas nuevas y atiende las activas hasta que terminan. Al cerrar la consulta, el
         orquestador libera la capacidad y borra la asignación.
 \end{enumerate}
 Si se pierde la autoridad sobre la asignación, porque caen todas las
 réplicas del orquestador o el etcd de medios pierde el quórum, las
 llamadas en curso siguen. Las admisiones nuevas esperan. Las
 reconexiones van al destino vigente, sin cambio de generación; una sala
-que necesite cambiar de SFU pasa a pausa hasta que vuelva la autoridad
-(sección~\ref{sec:pc-control-salas}). La cascada entre SFU
+que necesite cambiar de SFU pasa a pausa hasta que vuelva la autoridad. La cascada entre SFU
 queda para cuando haya nodos de borde regionales.
 
 \paragraph{Razones de la elección.}
 \begin{itemize}[nosep]
   \item \textbf{Un solo destino por sala.} A y C pueden enviar al médico
         y al paciente a SFU distintos. Con un único escritor y escrituras
-        condicionadas hay una sola asignación válida por generación
-        \cite{etcd-garantias}.
+        condicionadas hay una sola asignación válida por generación.
   \item \textbf{La cercanía se mide.} En redes móviles con CGNAT, la IP
         de salida no indica la provincia del paciente. El RTT medido en
         la prueba previa sí refleja su tramo, que es el que fluctúa.
@@ -540,7 +479,7 @@ queda para cuando haya nodos de borde regionales.
         Si el latido venciera a los 3~s, la detección sola consumiría el
         objetivo de 3~s ante la caída de un host. El ensayo mide si se cumple el
         objetivo de \(p_{95}\leq10\)~s y un máximo de 30~s ante la
-        caída de un núcleo (sección~\ref{sec:qa-tolerancia}).
+        caída de un núcleo.
   \item \textbf{Continuidad.} Las llamadas en curso no dependen del
         orquestador ni del etcd de medios para seguir. Solo las
         admisiones necesitan confirmar la asignación.
@@ -568,14 +507,10 @@ queda para cuando haya nodos de borde regionales.
 \end{itemize}
 
 \paragraph{Atributos que resuelve.}
-Disponibilidad (sección~\ref{sec:qa-disponibilidad}), tolerancia a
-fallas (sección~\ref{sec:qa-tolerancia}), escalabilidad
-(sección~\ref{sec:qa-escalabilidad}) y seguridad
-(sección~\ref{sec:qa-seguridad}). La falla del control se desarrolla en
-la sección~\ref{sec:pc-control-salas}.
+Disponibilidad, tolerancia a
+fallas, escalabilidad y seguridad.
 
 \subsubsection{Balanceo de la señalización}
-\label{sec:arq-medios-senalizacion}
 
 \paragraph{Responsabilidad.}
 La señalización lleva por WSS la descripción de la sesión, los
@@ -587,13 +522,12 @@ no lleva medios: su latencia no causa fluctuación. En cambio, dos
 mensajes de claves procesados en distinto orden bifurcan el grupo MLS y
 el video deja de descifrarse.
 
-Cada plano se balancea con un mecanismo propio
-(tabla~\ref{tab:medios-planos}). Ninguno usa balanceadores, DNS ni
+Cada plano se balancea con un mecanismo propio. Ninguno usa balanceadores, DNS ni
 direcciones flotantes gestionados por un proveedor.
 
 {\small
 \begin{xltabular}{\textwidth}{>{\raggedright\arraybackslash}p{3.2cm}>{\raggedright\arraybackslash}p{3.4cm}X}
-\caption{Balanceo de cada plano de comunicación.}\label{tab:medios-planos}\\
+\caption{Balanceo de cada plano de comunicación.}\\
 \toprule
 Plano & Estado & Mecanismo \\
 \midrule
@@ -605,7 +539,7 @@ Plano & Estado & Mecanismo \\
 Sitio (DNS) & Ninguno & PowerDNS propio con DNSSEC elige el sitio \\
 API clínica (HTTPS) & Ninguno & HAProxy con TLS~1.3 \\
 Señalización (WSS) & Conexión larga; sala en NATS y JetStream & HAProxy con \texttt{leastconn}, NATS y JetStream \\
-Medios (SRTP sobre UDP) & Sala en la memoria del SFU & Orquestador y etcd de medios (sección~\ref{sec:arq-medios-asignacion}) \\
+Medios (SRTP sobre UDP) & Sala en la memoria del SFU & Orquestador y etcd de medios \\
 Relay (TURN) & Asignación del relay & Credenciales efímeras del sitio \\
 \bottomrule
 \end{xltabular}}
@@ -613,12 +547,9 @@ Relay (TURN) & Asignación del relay & Credenciales efímeras del sitio \\
 \Needspace{10\baselineskip}
 \paragraph{Opciones analizadas.}
 
-La tabla~\ref{tab:medios-senalizacion} compara dónde queda el estado de la
-señalización y cómo se recupera al reconectar.
-
 {\small
 \begin{xltabular}{\textwidth}{>{\raggedright\arraybackslash}p{3.4cm}XX}
-\caption{Alternativas de balanceo de la señalización.}\label{tab:medios-senalizacion}\\
+\caption{Alternativas de balanceo de la señalización.}\\
 \toprule
 Alternativa & Ventajas & Desventajas \\
 \midrule
@@ -675,7 +606,7 @@ DPoP, porque muchos pacientes comparten IP detrás de un CGNAT móvil.
         reconexión, sin perder mensajes de estado: \(p_{95}<2\)~s y
         ninguna rotación de claves.
   \item \textbf{Cero fluctuación.} El orden total por sala evita que el
-        grupo MLS se bifurque \cite{rfc9420}.
+        grupo MLS se bifurque.
   \item \textbf{Protección.} La autenticación con DPoP ocurre antes de
         suscribirse a nada y la URL no expone la sala. La señalización
         transporta los mensajes MLS, pero no puede agregar miembros al
@@ -700,12 +631,10 @@ DPoP, porque muchos pacientes comparten IP detrás de un CGNAT móvil.
 \end{itemize}
 
 \paragraph{Atributos que resuelve.}
-Disponibilidad (sección~\ref{sec:qa-disponibilidad}), tolerancia a
-fallas (sección~\ref{sec:qa-tolerancia}) y seguridad
-(sección~\ref{sec:qa-seguridad}).
+Disponibilidad, tolerancia a
+fallas y seguridad.
 
 \subsubsection{Adaptación a conectividad limitada}
-\label{sec:arq-medios-adaptacion}
 
 \paragraph{Responsabilidad.}
 Sostener la conversación cuando el enlace del paciente remoto (4G débil,
@@ -717,12 +646,9 @@ declarada y medible, en la que el audio es lo último que se pierde.
 \Needspace{10\baselineskip}
 \paragraph{Opciones analizadas.}
 
-La tabla~\ref{tab:medios-adaptacion} contrasta los mecanismos para conservar
-la conversación cuando cae el ancho de banda.
-
 {\small
 \begin{xltabular}{\textwidth}{>{\raggedright\arraybackslash}p{3.4cm}XX}
-\caption{Alternativas de adaptación y de respaldo.}\label{tab:medios-adaptacion}\\
+\caption{Alternativas de adaptación y de respaldo.}\\
 \toprule
 Alternativa & Ventajas & Desventajas \\
 \midrule
@@ -745,7 +671,7 @@ SVC (VP9 o AV1) & Un solo flujo; bajar de capa no pide cuadro clave & Codificaci
 \paragraph{Implementación elegida.}
 Cada emisor envía una sola codificación VP8 y la adapta en su
 codificador según una escalera de seis niveles, que va de 720p30 a solo
-audio y a la pausa de la consulta (sección~\ref{sec:pc-video}). Si se
+audio y a la pausa de la consulta. Si se
 degrada la bajada del receptor, la señalización le envía al emisor un
 tope de bitrate según la estimación del SFU. El audio usa Opus con
 corrección de errores propia y redundancia RED, y siempre
@@ -755,7 +681,7 @@ hasta el SFU.
 La corrección de errores de video (FlexFEC) se activa solo con un RTT
 mayor que 150~ms, porque gasta ancho de banda justo en el enlace que no
 lo tiene. Las observaciones y recetas usan una bandeja de salida cifrada
-e idempotente en el cliente (sección~\ref{sec:pc-escrituras}).
+e idempotente en el cliente.
 
 \paragraph{Razones de la elección.}
 \begin{itemize}[nosep]
@@ -767,8 +693,7 @@ e idempotente en el cliente (sección~\ref{sec:pc-escrituras}).
         cubiertos, o si cambia el número de participantes.
   \item La escalera declara qué se pierde primero y mantiene el audio
         hasta el final, con presupuestos boca a oído de 150~ms con video
-        y 300~ms en solo audio, objetivos propuestos tomando como
-        referencia la recomendación G.114 \cite{itu-g114}.
+        y 300~ms en solo audio como objetivos de diseño.
   \item Sin respaldo telefónico, ninguna transición saca el contenido
         del cifrado de extremo a extremo. Ante la pérdida de IP, la
         consulta se pausa y se retoma dentro del plazo.
@@ -787,21 +712,15 @@ e idempotente en el cliente (sección~\ref{sec:pc-escrituras}).
 \end{itemize}
 
 \paragraph{Atributos que resuelve.}
-Rendimiento (sección~\ref{sec:qa-rendimiento}), tolerancia a fallas
-(sección~\ref{sec:qa-tolerancia}), seguridad
-(sección~\ref{sec:qa-seguridad}) y usabilidad
-(sección~\ref{sec:qa-usabilidad}). El detalle de la escalera y de la
-reconexión está en la sección~\ref{sec:pc-video}.
+Rendimiento, tolerancia a fallas, seguridad y usabilidad.
 
 \subsubsection{Tecnologías del plano de medios}
-\label{sec:arq-medios-tecnologias}
 
-Todas las piezas son software libre y se operan en servidores propios
-(tabla~\ref{tab:medios-tecnologias}).
+Todas las piezas son software libre y se operan en servidores propios.
 
 {\small
 \begin{xltabular}{\textwidth}{>{\raggedright\arraybackslash}p{3.2cm}>{\raggedright\arraybackslash}p{3.6cm}>{\raggedright\arraybackslash}p{2.2cm}X}
-\caption{Tecnologías del plano de medios.}\label{tab:medios-tecnologias}\\
+\caption{Tecnologías del plano de medios.}\\
 \toprule
 Pieza & Tecnología & Licencia & Motivo \\
 \midrule
@@ -810,14 +729,14 @@ Pieza & Tecnología & Licencia & Motivo \\
 Pieza & Tecnología & Licencia & Motivo \\
 \midrule
 \endhead
-Señalización, orquestador y agente del SFU & Node.js con TypeScript & MIT y Apache~2.0 & Ver sección~\ref{sec:arq-desarrollo} \\
-SFU & mediasoup v3, \emph{workers} en C++ & ISC & Ver tabla~\ref{tab:medios-sfu} \\
+Señalización, orquestador y agente del SFU & Node.js con TypeScript & MIT y Apache~2.0 & Acceso directo a la API de mediasoup; los tipos ayudan a detectar contratos incompatibles \\
+SFU & mediasoup v3, \emph{workers} en C++ & ISC & Eficiencia por núcleo de CPU y control propio de la asignación y la reconexión \\
 Relay & coturn & BSD-3-Clause & STUN y TURN maduros, con credenciales efímeras \\
 Mensajería & NATS con JetStream & Apache~2.0 & Ya se usa en el sistema; ordena por sala con escrituras condicionadas \\
 Registro de asignación & etcd v3 & Apache~2.0 & Transacciones que comparan la revisión, con quórum Raft \\
 Ingreso & HAProxy y keepalived & GPL-2.0 & \texttt{leastconn}, TLS~1.3 y VIP con VRRP \\
 DNS & PowerDNS Authoritative & GPL-2.0 & Autoritativo propio con DNSSEC en ambos núcleos \\
-Cliente web & WebRTC del navegador con \texttt{RTCRtp\allowbreak Script\allowbreak Transform} & Estándar W3C & Cifrado por cuadro en el navegador \cite{w3c-encoded-transform} \\
+Cliente web & WebRTC del navegador con \texttt{RTCRtp\allowbreak Script\allowbreak Transform} & Estándar W3C & Cifrado por cuadro en el navegador \\
 Aplicación nativa & libwebrtc con \texttt{FrameEncryptor} & BSD-3-Clause & Recomendada en zonas remotas \\
 MLS en los clientes & OpenMLS o mls-rs, en WebAssembly y nativo & MIT o Apache~2.0 & Implementaciones libres del RFC~9420 \\
 Códecs & VP8 y Opus & BSD-3-Clause & Codificación liviana por software; VP8 se cifra con SFrame sin el tratamiento por unidades NAL que exige H.264 \\
@@ -825,7 +744,6 @@ Códecs & VP8 y Opus & BSD-3-Clause & Codificación liviana por software; VP8 se
 \end{xltabular}}
 
 \subsection{Núcleo clínico}
-\label{sec:arq-nucleo}
 
 El núcleo clínico reúne en \comp{api-clinica} cuatro módulos: atención
 (admisión y cola), historia clínica, recetas y estudios. Comparten el clúster PostgreSQL, la
@@ -833,13 +751,10 @@ autorización por consulta y la auditoría en la misma transacción que cada
 operación, y se separan de los medios: ninguna operación clínica viaja por
 la conexión de video. Cada módulo se presenta con su responsabilidad, las
 requisitos y la carga, las opciones analizadas, la implementación elegida,
-sus razones y debilidades, cómo se verificaría, los atributos que resuelve
-y sus referencias. Los roles \comp{validacion} y \comp{firma}
-comparten el código del núcleo, pero se despliegan con imágenes propias
-(sección~\ref{sec:vista-desarrollo}).
+sus razones y debilidades, cómo se verificaría y los atributos que resuelve. Los roles \comp{validacion} y \comp{firma}
+comparten el código del núcleo, pero se despliegan con imágenes propias.
 
 \subsubsection{Admisión y atención bajo demanda}
-\label{sec:arq-admision}
 \paragraph{Responsabilidad.}
 El módulo de atención mantiene la cola de pedidos de atención por orden de
 llegada, asigna cada pedido a un solo médico, coordina con el orquestador
@@ -847,8 +762,7 @@ de medios la preparación de la sala y confirma la consulta. Esa
 confirmación es la que habilita al médico a leer la historia clínica del
 paciente. Además, conserva la antigüedad del pedido o la asignación de la
 consulta durante los cortes de conexión. No transporta medios ni elige el
-servidor de medios: eso corresponde al control de salas
-(sección~\ref{sec:arq-medios}).
+servidor de medios: eso corresponde al control de salas.
 
 \paragraph{Requisitos y carga.}
 Los pedidos se atienden por orden de llegada y, si varios médicos intentan
@@ -857,13 +771,13 @@ pierde la conexión mientras espera, conserva la antigüedad durante
 2~minutos y el sistema sigue atendiendo a quienes están conectados; si se
 corta una consulta en curso, la consulta y la asignación se conservan
 durante 5~minutos desde la interrupción. Ambos plazos requieren validación
-asistencial (sección~\ref{sec:sup-pendientes}). La consigna pide además
-continuidad ante fallas \cite[p.~2]{PR-001}.
+asistencial. La consigna pide además
+continuidad ante fallas.
 
 La carga es baja: con 200 salas de 10 minutos hay unas 20 admisiones por
 minuto, alrededor de 0,3 por segundo. Con el escenario de 1.000 pedidos
 por hora y esperas medias de 5 a 15 minutos, en la cola esperan entre 83 y
-250 personas (sección~\ref{sec:sup-carga}). Lo
+250 personas. Lo
 que domina el diseño no es el volumen sino la concurrencia, porque varios
 médicos pueden tomar el mismo pedido a la vez, y las fallas a mitad del
 proceso.
@@ -880,8 +794,7 @@ cuando hubo intercambio cifrado en los dos sentidos, con un plazo inicial
 de 30~segundos desde la reserva, con ambos clientes disponibles. Una
 reserva sin vencimiento retendría al médico y la capacidad si un cliente no
 responde; una ventana más corta haría vencer las conexiones que tienen que
-pasar por un relay TURN, que tardan más en establecerse
-(sección~\ref{sec:sup-pendientes}). Si la preparación falla o la reserva
+pasar por un relay TURN, que tardan más en establecerse. Si la preparación falla o la reserva
 vence, se libera la capacidad y el pedido vuelve a la cola con su
 antigüedad original. El costo es coordinar el vencimiento y los reintentos
 entre el núcleo y el control de medios: cada intento lleva identificadores
@@ -897,12 +810,9 @@ consultas activas. Los medios se asignan recién al admitir.
 
 \paragraph{Opciones analizadas: dónde vive la cola.}
 
-La tabla~\ref{tab:adm-cola} compara la atomicidad de la toma del pedido y el
-costo de coordinación de cada opción.
-
 {\small
 \begin{xltabular}{\textwidth}{>{\raggedright\arraybackslash}p{3.4cm}XX}
-\caption{Alternativas para la cola de pedidos.}\label{tab:adm-cola}\\
+\caption{Alternativas para la cola de pedidos.}\\
 \toprule
 Alternativa & Ventajas & Desventajas \\
 \midrule
@@ -949,8 +859,7 @@ mantiene la conexión del cliente lo reenvía.
 
 El navegador abre el canal con \texttt{EventSource}, que se reconecta solo
 e informa el último evento recibido. Como esa interfaz no permite agregar
-encabezados, no puede presentar la prueba DPoP que exigen las API clínicas
-(sección~\ref{sec:arq-identidad}). Por eso el cliente envía cada unos
+encabezados, no puede presentar la prueba DPoP que exigen las API clínicas. Por eso el cliente envía cada unos
 20~segundos un latido por HTTPS, con su token y su prueba DPoP, y la
 respuesta renueva una \emph{cookie} de vida corta (\texttt{HttpOnly},
 \texttt{Secure}, \texttt{SameSite=Strict}), limitada a la ruta de avisos y
@@ -1017,15 +926,11 @@ afecta la regla, porque la confirmación siempre verifica el plazo exacto.
         espera.
   \item \textbf{Toma, confirmación y reconexión}: la toma reserva el
         pedido con \texttt{SELECT \ldots{} FOR UPDATE SKIP LOCKED}. La
-        señalización pide la sala con \texttt{orq.asignar}
-        (sección~\ref{sec:arq-medios-asignacion}) y publica los eventos
+        señalización pide la sala con \texttt{orq.asignar} y publica los eventos
         \emph{establecida}, \emph{interrumpida} y \emph{reconectada} en un
         \emph{stream} de JetStream de la cuenta de medios, exportado a la
         cuenta clínica. \comp{api-clinica} los lee con un consumidor
-        durable y aplica cada uno con un \texttt{UPDATE} condicional. Los
-        plazos, la liberación de la sala, la falta de quórum o de autoridad
-        de medios y la admisión con un sitio caído se desarrollan en la
-        sección~\ref{sec:pc-admision}.
+        durable y aplica cada uno con un \texttt{UPDATE} condicional.
     \item \textbf{Avisos}: SSE desde \comp{api-clinica}, con reenvío por
         NATS entre instancias. El cliente envía un latido con token y
         DPoP cada unos 20~segundos, que renueva la \emph{cookie} de avisos,
@@ -1077,35 +982,27 @@ afecta la regla, porque la confirmación siempre verifica el plazo exacto.
         el barrido sigue en el sitio sobreviviente. Como la admisión se
         confirma en el primario, perderlo puede borrar las últimas
         transiciones sin replicar; se reconstruyen con el latido y los
-        eventos de medios retenidos (sección~\ref{sec:pc-admision}).
-  \item Los plazos de 2 y 5~minutos requieren validación asistencial
-        (sección~\ref{sec:sup-pendientes}).
+        eventos de medios retenidos.
+  \item Los plazos de 2 y 5~minutos requieren validación asistencial.
 \end{itemize}
 
-\paragraph{Verificación.}
-Las pruebas de la admisión y la reconexión están en la
-tabla~\ref{tab:admision-verificacion}.
-
 \paragraph{Atributos que resuelve.}
-\textbf{Disponibilidad} (sección~\ref{sec:qa-disponibilidad}): la reserva
+\textbf{Disponibilidad}: la reserva
 de 30~segundos y la confirmación con intercambio cifrado en los dos
 sentidos son la medida del escenario; una reserva que no llega a ese punto
 vence y devuelve el pedido sin dejar retenidos al médico ni la capacidad.
-\textbf{Tolerancia a fallas} (sección~\ref{sec:qa-tolerancia}): el pedido
+\textbf{Tolerancia a fallas}: el pedido
 conserva su antigüedad durante 2~minutos y la consulta su asignación
 durante 5~minutos, con plazos guardados en la base replicada, así que
 sobreviven a la caída de la instancia o del sitio que los atendía.
-\textbf{Escalabilidad} (sección~\ref{sec:qa-escalabilidad}): si el
+\textbf{Escalabilidad}: si el
 orquestador responde que se agotó el margen de admisión, la reserva se
 libera y el pedido sigue en la cola con su antigüedad, sin volver a
 ofrecerse hasta que haya margen y como máximo 15~minutos desde su
 ingreso; como admitir nunca toca una sala activa,
-las llamadas en curso no se interrumpen. La secuencia de admisión, los
-estados de la consulta y la reconexión se desarrollan en la
-sección~\ref{sec:pc-admision}.
+las llamadas en curso no se interrumpen.
 
 \subsubsection{Historia clínica}
-\label{sec:arq-hc}
 
 \paragraph{Responsabilidad.}
 El módulo de historia clínica (HC) reúne los antecedentes del paciente
@@ -1117,27 +1014,23 @@ el resto en la Red Nacional de Salud Digital.
 
 La atención es bajo demanda: el paciente espera en una cola y lo atiende el
 primer médico disponible, que no lo conoce. Todo lo que haya que revisar se
-revisa en esa misma consulta. La espera en la cola, de 5 a 15 minutos según
-el escenario de la sección~\ref{sec:sup-carga}, es la ventana disponible
+revisa en esa misma consulta. La espera en la cola, de 5 a 15 minutos en el escenario de carga, es la ventana disponible
 para reunir los antecedentes.
 
 \paragraph{Requisitos y restricciones.}
 \begin{itemize}[nosep]
   \item Acceder a la HC y registrar observaciones durante la videollamada, con
-                operación continua ante cualquier eventualidad \cite[p.~2]{PR-001}.
-  \item Ley 26.529 \cite{ley26529-2009}: la HC informatizada debe asegurar
+                operación continua ante cualquier eventualidad.
+  \item Ley 26.529: la HC informatizada debe asegurar
         integridad, autenticidad, inalterabilidad, perdurabilidad y
-        recuperabilidad (art.~13) y conservarse al menos 10 años
-        desde la última actuación registrada (art.~18). La entrega de
-        copia y la guarda se desarrollan en la
-        sección~\ref{sec:arq-marco-regulatorio}.
-  \item Ley 25.326 \cite{ley25326-2000}: los datos de salud son sensibles y
-        rige la minimización (art.~4). Los establecimientos y profesionales
+        recuperabilidad y conservarse al menos 10 años
+        desde la última actuación registrada.
+  \item Ley 25.326: los datos de salud son sensibles y
+        rige la minimización. Los establecimientos y profesionales
         de salud pueden tratar los datos de sus pacientes respetando el
-        secreto profesional (art.~8). Registrar la autorización de
+        secreto profesional. Registrar la autorización de
         intercambio permite limitar el acceso del bus por consulta.
-  \item Ley 27.706 \cite{ley27706-2023} y Dto.~393/2023
-        \cite{dto393-2023}: HC federal interoperable; los sistemas de HC
+  \item Ley 27.706 y Dto.~393/2023: HC federal interoperable; los sistemas de HC
         electrónica se inscriben en el Registro de Dominios de
         Interoperabilidad en Salud.
   \item Solo IaaS: todo el software es libre y se opera sobre VMs propias.
@@ -1145,14 +1038,11 @@ para reunir los antecedentes.
 
 \paragraph{Carga.}
 Con 700.000 consultas por año, 10 minutos de duración media y un pico de 200
-salas, el módulo recibe unas 10 transacciones cortas por segundo
-(tabla~\ref{tab:hc-carga}). La base crece unos 3,5~GB por año (700.000
+salas, el módulo recibe unas 10 transacciones cortas por segundo. La base crece unos 3,5~GB por año (700.000
 consultas por 5 entradas de alrededor de 1~KB, supuesto); los archivos
-van al almacenamiento de objetos (Ceph RGW, sección~\ref{sec:arq-estudios}).
+van al almacenamiento de objetos (Ceph RGW).
 La elección de un primario se verifica con la mezcla de lecturas y
-escrituras del pico y el costo del acuse remoto. En EXT-001, el escalamiento
-del motor se analiza a partir de la carga observada
-\cite[unidad~5, «Escalamiento de Bases Relacionales»]{EXT-001}.
+escrituras del pico y el costo del acuse remoto.
 En este caso, lo que domina el diseño es
 la integridad, la auditoría en la misma transacción y no perder ninguna
 observación confirmada: un punto de recuperación objetivo (RPO, la cantidad
@@ -1160,7 +1050,7 @@ de datos confirmados que se acepta perder ante una falla) igual a cero.
 
 {\small
 \begin{xltabular}{\textwidth}{>{\raggedright\arraybackslash}p{4.6cm}lX}
-\caption{Carga del módulo de historia clínica con 200 salas simultáneas.}\label{tab:hc-carga}\\
+\caption{Carga del módulo de historia clínica con 200 salas simultáneas.}\\
 \toprule
 Operación & Tasa en el pico & Forma \\
 \midrule
@@ -1179,12 +1069,9 @@ Pedidos de IPS del bus a la plataforma & Sin estimar & Generación del resumen a
 
 \paragraph{Opciones analizadas: alcance.}
 
-La tabla~\ref{tab:hc-alcance} contrasta la custodia de datos y la
-dependencia de proveedores de antecedentes.
-
 {\small
 \begin{xltabular}{\textwidth}{>{\raggedright\arraybackslash}p{3.4cm}XX}
-\caption{Alternativas de alcance de la historia clínica.}\label{tab:hc-alcance}\\
+\caption{Alternativas de alcance de la historia clínica.}\\
 \toprule
 Alternativa & Ventajas & Desventajas \\
 \midrule
@@ -1202,12 +1089,9 @@ A2. Federada pura por FHIR & Mínima custodia & Lectura y escritura dependen de 
 
 \paragraph{Opciones analizadas: motor.}
 
-La tabla~\ref{tab:hc-motor} compara las garantías de integridad y las
-exigencias operativas de cada motor.
-
 {\small
 \begin{xltabular}{\textwidth}{>{\raggedright\arraybackslash}p{3.4cm}XX}
-\caption{Alternativas de motor para la historia clínica.}\label{tab:hc-motor}\\
+\caption{Alternativas de motor para la historia clínica.}\\
 \toprule
 Alternativa & Ventajas & Desventajas \\
 \midrule
@@ -1227,8 +1111,7 @@ Ninguna operación del caso necesita una base de documentos: son lecturas por
 paciente e inserciones, y la flexibilidad del cuerpo ya la da \texttt{jsonb}.
 
 \paragraph{Opciones analizadas: firma de cierre.}
-La firma digital da presunción de autoría e integridad (Ley 25.506, arts.~7
-y~8 \cite{ley25506-2001}), y el
+La firma digital da presunción de autoría e integridad, y el
 médico ya tiene certificado para las recetas. La firma electrónica no depende
 de un certificador, pero ante un conflicto hay que probar su validez, algo
 que pesa en un registro que se conserva 10 años. Se elige la firma digital.
@@ -1244,7 +1127,7 @@ que pesa en un registro que se conserva 10 años. Se elige la firma digital.
                 plataforma busca al paciente en el federador con su DNI, pide al bus qué
                 dominios tienen documentos suyos y obtiene de cada uno el
                 resumen del paciente (IPS: alergias, medicación, problemas e
-                inmunizaciones) \cite{guia-arcore};
+                inmunizaciones);
           \item lo que aporta el paciente: se le muestra lo encontrado y sube
                                 solo lo que falta, o todo si el bus no respondió.
         \end{enumerate}
@@ -1269,13 +1152,12 @@ que pesa en un registro que se conserva 10 años. Se elige la firma digital.
         auditoría. Borrarlo no contradice la solo inserción, porque nunca
         integró la HC; lo aceptado se conserva 10 años como el resto.
   \item \textbf{Tecnologías}, autooperadas en la IaaS: la base común del
-        núcleo (sección~\ref{sec:arq-admision}); HAPI FHIR (Apache-2.0)
+        núcleo; HAPI FHIR (Apache-2.0)
         como servidor FHIR del dominio dentro del conector, con el
         validador \texttt{hapi-fhir-\allowbreak validation} y AR Core 0.5.0
         fijado; pgaudit
         (licencia PostgreSQL), pgBackRest (MIT), LUKS con cryptsetup
-        (GPLv2) y Ceph RGW (LGPL) para los adjuntos
-        (sección~\ref{sec:arq-estudios}).
+        (GPLv2) y Ceph RGW (LGPL) para los adjuntos.
   \item \textbf{Modelo}: \texttt{hc.entrada} con identificador UUIDv7,
         tipo de recurso FHIR R4, cuerpo \texttt{jsonb} validado con
         \texttt{hapi-fhir-\allowbreak validation}, hash del contenido, clave
@@ -1317,8 +1199,7 @@ que pesa en un registro que se conserva 10 años. Se elige la firma digital.
                 consulta queda «pendiente de firma» y se reintenta.
   \item \textbf{Observación diferida}: durante las 24~h siguientes al
         cierre, el médico tratante puede registrar una observación de esa
-        consulta con un permiso limitado a esa tarea
-        (sección~\ref{sec:arq-identidad}); queda marcada como diferida, con
+        consulta con un permiso limitado a esa tarea; queda marcada como diferida, con
         su hora de autoría y de recepción. Pasado ese plazo, el seguimiento
         se registra como una entrada nueva en una consulta posterior
         confirmada. Permitir entradas tardías en la consulta original sin
@@ -1347,7 +1228,7 @@ que pesa en un registro que se conserva 10 años. Se elige la firma digital.
         dominio no está documentado: el adaptador admite validar un JWT
         contra las claves publicadas por la red (JWKS), consultar el token
         al emisor (introspección) o exigir mTLS, según lo que defina la
-        inscripción (sección~\ref{sec:sup-pendientes}). Para consultar el
+        inscripción. Para consultar el
         bus, el conector usa OAuth2 con \emph{client credentials} y JWT
         firmado. No tiene acceso a la HC completa ni al HSM.
 \end{enumerate}
@@ -1361,13 +1242,12 @@ que pesa en un registro que se conserva 10 años. Se elige la firma digital.
         sobre todo al sector público, y se estima que el bus no tiene el
         antecedente en cerca del 88\,\% de las consultas. La estimación se
         hizo para los informes de estudios y se extiende al resto de los
-        antecedentes (sección~\ref{sec:sup-integraciones}).
+        antecedentes.
   \item \textbf{Sin interrumpir la transmisión}: la HC viaja por HTTPS,
         separada de los medios, con una bandeja de salida en el cliente.
         Ninguna llamada a terceros es síncrona durante la consulta.
   \item \textbf{Integridad y autenticidad}: solo inserción, hash del
-                contenido en la auditoría, sellado por lotes con un árbol de Merkle
-        (sección~\ref{sec:arq-identidad}), cada 60~s como parámetro
+                contenido en la auditoría, sellado por lotes con un árbol de Merkle, cada 60~s como parámetro
         propuesto, autor identificado por
         el token y firma digital de cierre.
   \item \textbf{Simplicidad operativa}: ningún motor nuevo y un solo
@@ -1385,7 +1265,7 @@ que pesa en un registro que se conserva 10 años. Se elige la firma digital.
         entorno de pruebas del Ministerio. La guía nacional disponible
         (AR Core 0.5.0) es una versión de integración continua de 2021.
         Tampoco está documentado si un dominio puede leer IPS de otros sin
-        aportar los suyos (sección~\ref{sec:sup-integraciones}).
+        aportar los suyos.
   \item Lo aportado por el paciente puede estar adulterado; se mitiga
         marcándolo como no verificado y permitiendo el rechazo.
   \item Un superusuario de la base podría alterar una entrada en la ventana
@@ -1397,7 +1277,7 @@ que pesa en un registro que se conserva 10 años. Se elige la firma digital.
 
 {\small
 \begin{xltabular}{\textwidth}{>{\raggedright\arraybackslash}p{4.4cm}X}
-\caption{Fallas de la historia clínica y respuesta.}\label{tab:hc-fallas}\\
+\caption{Fallas de la historia clínica y respuesta.}\\
 \toprule
 Falla & Respuesta \\
 \midrule
@@ -1418,13 +1298,8 @@ Conector FHIR comprometido & Solo ve la vista de exportación y la caché \\
 \bottomrule
 \end{xltabular}}
 
-La caída del primario o de la copia remota durante el guardado y la
-alteración por un superusuario se desarrollan en la
-tabla~\ref{tab:escrituras-fallas} (sección~\ref{sec:pc-escrituras}).
-
 \paragraph{Verificación.}
-Las pruebas del guardado ante la caída de un sitio están en la
-tabla~\ref{tab:escrituras-verificacion}. Además:
+
 \begin{itemize}[nosep]
   \item Token válido de otra consulta pidiendo otro paciente: 0 filas,
         probando por separado la autorización y RLS.
@@ -1446,54 +1321,45 @@ tabla~\ref{tab:escrituras-verificacion}. Además:
         observaciones diferidas aceptadas después de las 24~h.
   \item Objetivos propuestos, registrados como supuestos: resumen al admitir
         con p95 $< 150$~ms a 3 veces el pico, y confirmación de una entrada
-        con p95 $< 100$~ms en el servidor (sección~\ref{sec:sup-pendientes}).
+        con p95 $< 100$~ms en el servidor.
 \end{itemize}
 
 \paragraph{Atributos que resuelve.}
-\textbf{Confiabilidad} (sección~\ref{sec:qa-confiabilidad}): la
+\textbf{Confiabilidad}: la
 observación se da por guardada solo cuando la base confirmó en los dos
 sitios, y la clave de idempotencia hace que un reintento devuelva el
-resultado existente. \textbf{Seguridad} (sección~\ref{sec:qa-seguridad}):
+resultado existente. \textbf{Seguridad}:
 la API solo entrega el historial con la consulta confirmada y abierta, y la
 solo inserción, pgaudit y LUKS cubren también al administrador.
-\textbf{Auditabilidad} (sección~\ref{sec:qa-auditabilidad}): cada lectura y
+\textbf{Auditabilidad}: cada lectura y
 escritura inserta su evento en la misma transacción, sellado por lotes con
-una raíz firmada. \textbf{Interoperabilidad}
-(sección~\ref{sec:qa-interoperabilidad}): el conector genera el IPS a
+una raíz firmada. \textbf{Interoperabilidad}: el conector genera el IPS a
 pedido y valida el token del bus antes de acceder a los datos; si el bus
-cae, la consulta sigue con la HC propia. \textbf{Rendimiento}
-(sección~\ref{sec:qa-rendimiento}): guardar una observación usa la
-conexión clínica, separada de los medios. El comportamiento ante la caída de
-un sitio se desarrolla en la sección~\ref{sec:pc-escrituras}.
+cae, la consulta sigue con la HC propia. \textbf{Rendimiento}: guardar una observación usa la
+conexión clínica, separada de los medios.
 
 \subsubsection{Registro y validación de recetas}
-\label{sec:arq-recetas}
 
 \paragraph{Responsabilidad.}
 El módulo de recetas registra cada receta emitida y su PDF firmado, y ofrece
 el portal con el que el personal autorizado de una farmacia adherida
 verifica la firma digital. La plataforma verifica y audita; la farmacia
-realiza y registra la dispensa en su propio sistema. La emisión y la firma
-del médico se desarrollan en la sección~\ref{sec:arq-custodia}.
+realiza y registra la dispensa en su propio sistema.
 
 \paragraph{Requisitos y carga.}
 La consigna pide recetas con firma digital validada al instante por
-farmacias adheridas y operación continua \cite[p.~2]{PR-001}. Con 200 salas de 10
+farmacias adheridas y operación continua. Con 200 salas de 10
 minutos cierran unas 20 consultas por minuto y se supone que el 60\,\%
 termina con receta. En ese escenario se emiten unas 12 recetas por minuto,
-$\approx 0{,}2$ por segundo. También se ensaya un escenario de 12\,\%
-(sección~\ref{sec:sup-carga}). La carga del portal depende
+$\approx 0{,}2$ por segundo. También se ensaya un escenario de 12\,\%. La carga del portal depende
 de cuándo y cuántas veces se presenta cada receta; ese perfil y el costo de
-la verificación PAdES quedan por medir (sección~\ref{sec:sup-pendientes}).
+la verificación PAdES quedan por medir.
 
 \paragraph{Opciones analizadas: cómo se presenta la receta.}
 
-La tabla~\ref{tab:rec-presentacion} compara las formas de presentar la
-receta y qué recibe el portal en cada caso.
-
 {\small
 \begin{xltabular}{\textwidth}{>{\raggedright\arraybackslash}p{3.4cm}XX}
-\caption{Alternativas de presentación de la receta.}\label{tab:rec-presentacion}\\
+\caption{Alternativas de presentación de la receta.}\\
 \toprule
 Alternativa & Ventajas & Desventajas \\
 \midrule
@@ -1549,16 +1415,15 @@ y límites de recursos. Abrir una JVM por pedido sumaría cientos de
 milisegundos (conocimiento general). Un pool de procesos aislados se
 justificaría si el portal volviera a recibir PDF externos.
 
-EU DSS valida según ETSI EN 319 102-1 \cite{etsi-en-319-102-1}, funciona sin red con anclajes
+EU DSS valida según ETSI EN 319 102-1, funciona sin red con anclajes
 propios, admite una política de validación por jurisdicción y genera un
 reporte que queda como evidencia. El rol \comp{firma} usa la misma
-biblioteca para generar la firma (sección~\ref{sec:arq-custodia}).
+biblioteca para generar la firma.
 
 \paragraph{Implementación elegida.}
 \begin{enumerate}[nosep]
   \item \textbf{Tecnologías}, autooperadas en la IaaS: el módulo de
-        recetas y \comp{validacion} usan la base común del núcleo
-        (sección~\ref{sec:arq-admision}), con EU DSS (LGPL-2.1) y PDFBox
+        recetas y \comp{validacion} usan la base común del núcleo, con EU DSS (LGPL-2.1) y PDFBox
         (Apache-2.0); pyHanko (MIT) se usa solo en la integración
         continua.
   \item \textbf{SPA propia en Svelte~5 con TypeScript (licencia MIT)} para
@@ -1628,8 +1493,7 @@ estáticos que se sirven con una CSP estricta, sin scripts en línea.
 
 \paragraph{Lectura del QR en el mostrador.}
 El diseño agrega el lector 2D USB porque se supone que muchas farmacias ya
-tienen uno en el mostrador para los códigos de los productos
-(sección~\ref{sec:sup-pendientes}), y los lectores 2D leen QR. En cambio, escanear con la cámara exige una cámara apuntable en el
+tienen uno en el mostrador para los códigos de los productos, y los lectores 2D leen QR. En cambio, escanear con la cámara exige una cámara apuntable en el
 puesto y permisos del navegador. El lector funciona como un teclado:
 «escribe» el contenido del QR en el campo que tiene el foco. Para la SPA es
 un campo de texto, sin JavaScript de cámara ni permisos. Para que funcione
@@ -1687,28 +1551,24 @@ no se lee.
         la firma y el estado de la receta. «Vigente» exige un estado
         confirmado con datos actualizados; si la réplica está atrasada y no
         se puede confirmar, muestra «Firma digital verificada
-        \textperiodcentered{} Vigencia sin confirmar». Los resultados
-        posibles son los de la tabla~\ref{tab:validacion-farmacias}. En los medicamentos
+        \textperiodcentered{} Vigencia sin confirmar».  En los medicamentos
         controlados, el farmacéutico verifica además el DNI del portador.
   \item \textbf{Después.} Se publica el aviso al paciente. La entrega y su
         registro los hace la farmacia. Si la misma receta se presenta dos
         veces, la plataforma registra dos validaciones: para acreditar una
-        entrega se consulta el registro de dispensa de la farmacia
-        (figura~\ref{fig:validacion-farmacias}).
+        entrega se consulta el registro de dispensa de la farmacia.
 \end{enumerate}
 
 \begin{figure}[H]
   \centering
   \includegraphics[width=\textwidth,height=0.55\textheight,keepaspectratio]{validacion-farmacias-secuencia.png}
   \caption{Secuencia de validación cuando se encuentra el PDF en el registro.}
-  \label{fig:validacion-farmacias}
 \end{figure}
 
 \begin{table}[H]
   \centering
   \captionsetup{position=top,skip=6pt}
   \caption{Resultados de la validación en farmacia.}
-  \label{tab:validacion-farmacias}
   \small
   \begin{tabularx}{\textwidth}{@{}
     >{\raggedright\arraybackslash\bfseries}p{0.35\textwidth}
@@ -1742,12 +1602,9 @@ no se lee.
 
 \paragraph{Comportamiento ante fallas.}
 
-La tabla~\ref{tab:rec-fallas} reúne las respuestas del portal a
-entradas inválidas y a fallas de sus dependencias.
-
 {\small
 \begin{xltabular}{\textwidth}{>{\raggedright\arraybackslash}p{4.4cm}X}
-\caption{Fallas del portal de validación y respuesta.}\label{tab:rec-fallas}\\
+\caption{Fallas del portal de validación y respuesta.}\\
 \toprule
 Falla & Respuesta \\
 \midrule
@@ -1764,7 +1621,7 @@ Base sin primario o sin quórum & Sigue consultando la réplica local e informa 
 La verificación excede memoria o tiempo & Se corta, responde 422 y alerta: un PDF propio nunca debería excederlos \\
 Pico por encima del \emph{bulkhead} & 503 con \texttt{Retry-After}; la API del médico usa otro pool y otra VM \\
 Paquete de políticas o anclajes vencidos o sin firma & \comp{validacion} no arranca y el despliegue azul-verde conserva la versión anterior \\
-Certificado del médico comprometido & La custodia anula sus recetas (sección~\ref{sec:arq-custodia}) y el resultado es «Anulada» \\
+Certificado del médico comprometido & La custodia anula sus recetas y el resultado es «Anulada» \\
 Vulnerabilidad en DSS o PDFBox & Despliegue azul-verde de \comp{validacion} sin tocar el resto \\
 Cuenta de farmacéutico comprometida & Límite de tasa, alerta por volumen y baja en Keycloak; el token dura 5 minutos \\
 \bottomrule
@@ -1776,13 +1633,12 @@ Cuenta de farmacéutico comprometida & Límite de tasa, alerta por volumen y baj
         recibe ningún archivo, solo una CUIR y un hash. Por eso alcanza con
         aislar la verificación dentro del proceso; si se volviera a la
         subida del PDF, haría falta un pool de trabajadores aislados.
-    \item \textbf{Privacidad} (sección~\ref{sec:qa-seguridad}): el hash no se
+    \item \textbf{Privacidad}: el hash no se
         puede adivinar y el respaldo exige el DNI, así que una cuenta de
         farmacia no puede recorrer recetas ajenas. Por minimización y
-        seguridad de los datos (Ley 25.326, arts.~4 y~9
-        \cite[arts.~4 y~9]{ley25326-2000}) las funciones devuelven lo justo
+        seguridad de los datos las funciones devuelven lo justo
         y los registros de operación nunca llevan el contenido de la receta.
-  \item \textbf{Continuidad} (sección~\ref{sec:qa-auditabilidad}): el
+  \item \textbf{Continuidad}: el
         componente es de solo lectura, salvo la auditoría, y sigue
         validando con auditoría confirmada aunque la base pierda el quórum.
   \item \textbf{Integridad}: se verifica la firma del médico y no solo el
@@ -1791,7 +1647,7 @@ Cuenta de farmacéutico comprometida & Límite de tasa, alerta por volumen y baj
         propuesto en el servidor es de unos 350~ms (consulta $\le 20$~ms,
         DSS $\le 300$~ms, reglas $< 5$~ms), y el objetivo propuesto es p95
         $< 2$~s desde el escaneo hasta el resultado en pantalla. Todas estas
-        cifras son supuestos a medir (sección~\ref{sec:sup-pendientes}).
+        cifras son supuestos a medir.
   \item \textbf{Una sola implementación PAdES}: EU DSS evita la criptografía
         propia y un segundo \emph{runtime}.
 \end{itemize}
@@ -1804,8 +1660,7 @@ Cuenta de farmacéutico comprometida & Límite de tasa, alerta por volumen y baj
         azul-verde.
   \item \textbf{Doble dispensa}: la misma receta podría presentarse en dos
         farmacias. Se mitiga con el aviso al paciente y la verificación del
-        DNI del portador en los controlados; se analiza en la
-        sección~\ref{sec:riesgos-lista}.
+        DNI del portador en los controlados.
   \item Los anclajes de la AC Raíz de la República Argentina se configuran a
         mano, porque EU DSS está orientada a las listas de confianza
         europeas.
@@ -1815,7 +1670,7 @@ Cuenta de farmacéutico comprometida & Límite de tasa, alerta por volumen y baj
   \item El perfil de carga del portal no está medido. Se dimensionan dos VM
         chicas por sitio en la DMZ, por redundancia y no por carga.
   \item La custodia debe agregar al HSM un \emph{slot} nuevo para la clave
-        que firma la política (sección~\ref{sec:arq-custodia}).
+        que firma la política.
   \item Si la distribución de teclado del lector no coincide con la de la
         computadora, la lectura falla hasta que se configure el lector. Se
         mitiga con un QR de caracteres neutros, el aviso de la SPA y las
@@ -1823,7 +1678,7 @@ Cuenta de farmacéutico comprometida & Límite de tasa, alerta por volumen y baj
   \item Quedan preguntas legales por verificar: jurisdicción de una receta
         interprovincial, vigencia por provincia, requisitos de
         psicotrópicos y si ReNaPDiS exige
-        que alguien informe la dispensa (sección~\ref{sec:sup-pendientes}).
+        que alguien informe la dispensa.
 \end{itemize}
 
 \paragraph{Verificación.}
@@ -1856,18 +1711,15 @@ Cuenta de farmacéutico comprometida & Límite de tasa, alerta por volumen y baj
 \end{itemize}
 
 \paragraph{Atributos que resuelve.}
-\textbf{Seguridad} (sección~\ref{sec:qa-seguridad}): el portal compara el
+\textbf{Seguridad}: el portal compara el
 hash del PDF con el registrado y verifica la firma, así que un PDF alterado
-no se acepta. \textbf{Rendimiento} (sección~\ref{sec:qa-rendimiento}): la
+no se acepta. \textbf{Rendimiento}: la
 verificación es local, sin consultas a la AC durante la validación, con el
-objetivo propuesto de \(p_{95}<2\)~s. \textbf{Auditabilidad}
-(sección~\ref{sec:qa-auditabilidad}): cada validación guarda el actor, la
+objetivo propuesto de \(p_{95}<2\)~s. \textbf{Auditabilidad}: cada validación guarda el actor, la
 farmacia, la receta, la versión de la política y el resultado; en modo
-degradado, JetStream confirma el evento antes de responder. El flujo con su diagrama de secuencia
-se desarrolla a continuación.
+degradado, JetStream confirma el evento antes de responder.
 
 \subsubsection{Acceso y visualización de estudios}
-\label{sec:arq-estudios}
 
 \paragraph{Responsabilidad.}
 El módulo de estudios permite que el médico vea durante la consulta
@@ -1879,27 +1731,22 @@ datos del paciente y organiza cada estudio en series y cada serie en cortes.
 No es un PACS, el sistema con el que un hospital archiva y sirve sus
 imágenes: la plataforma no reúne los estudios de las instituciones ni se
 conecta con sus archivos. Custodia durante 10 años lo que el paciente aportó
-y el médico no rechazó en la consulta, como parte de la historia clínica
-(Ley 26.529, art.~18 \cite{ley26529-2009}).
+y el médico no rechazó en la consulta, como parte de la historia clínica.
 Lo que trae el bus no se copia, y los aportes del paciente, imágenes
 incluidas, no se comparten por el bus de la Red Nacional: cuando el bus
-pide el resumen del paciente, solo incluye lo que registró el médico
-(sección~\ref{sec:arq-hc}).
+pide el resumen del paciente, solo incluye lo que registró el médico.
 
 \paragraph{Requisitos y carga.}
 La consigna pide ver estudios de alta resolución sin interrumpir la
-transmisión, con protección del tráfico y operación continua
-\cite[p.~2]{PR-001}, y admite de la nube pública solo IaaS: nada de
+transmisión, con protección del tráfico y operación continua, y admite de la nube pública solo IaaS: nada de
 servicios de imágenes médicas gestionados ni de almacenamiento de objetos
-de un proveedor \cite[p.~1]{PR-001}. Un estudio es un dato de salud
-(Ley 25.326 \cite{ley25326-2000}). La atención es bajo demanda: no hay un
+de un proveedor. Un estudio es un dato de salud. La atención es bajo demanda: no hay un
 turno previo para traer el estudio con tiempo, así que lo que haga falta
-se reúne durante la espera en la cola, de 5 a 15 minutos según el
-escenario de la sección~\ref{sec:sup-carga}, o durante la consulta.
+se reúne durante la espera en la cola, de 5 a 15 minutos en el escenario de carga, o durante la consulta.
 
 {\small
 \begin{xltabular}{\textwidth}{>{\raggedright\arraybackslash}p{3.8cm}>{\raggedright\arraybackslash}p{3.4cm}X}
-\caption{Carga del módulo de estudios con 200 salas simultáneas.}\label{tab:est-carga}\\
+\caption{Carga del módulo de estudios con 200 salas simultáneas.}\\
 \toprule
 Magnitud & Valor & Origen \\
 \midrule
@@ -1912,7 +1759,7 @@ Visores abiertos en el pico & $\approx 60$ & 30\,\% de las consultas con estudio
 Tamaño de un estudio & 150~MB de promedio & Radiografía 10--30~MB, tomografía 100--500~MB, resonancia 50--300~MB (conocimiento general) \\
 Egreso sin precarga & $\approx 0{,}6$~Gbps en total & 60 visores que descargan 150~MB en 2 minutos (ventana supuesta); un sitio lo absorbe solo si cae el otro, y un enlace de 10~GbE por sitio sobra \\
 Almacenamiento & 31,5~TB/año; 630~TB en 10 años con la copia en los dos sitios & 700.000 consultas, 30\,\% con estudios, 150~MB y $f \approx 100$\,\%. Con 15\,\% y 50~MB serían unos 100~TB en 10 años, también con la copia; se usa la cifra conservadora. Es capacidad útil: la redundancia interna de Ceph y los derivados la aumentan \\
-Estudios que el bus no trae ($f$) & $\approx 100$\,\% de las imágenes; $\approx 88$\,\% de los informes & Sección~\ref{sec:sup-integraciones} \\
+Estudios que el bus no trae ($f$) & $\approx 100$\,\% de las imágenes; $\approx 88$\,\% de los informes & Supuesto de cobertura efectiva y proporción de datos que transporta la red \\
 \bottomrule
 \end{xltabular}}
 
@@ -1925,12 +1772,9 @@ su video.
 
 \paragraph{Opciones analizadas: origen de los estudios.}
 
-La tabla~\ref{tab:est-origen} contrasta qué antecedentes aporta cada fuente
-y cuándo están disponibles.
-
 {\small
 \begin{xltabular}{\textwidth}{>{\raggedright\arraybackslash}p{3.4cm}XX}
-\caption{Alternativas de origen de los estudios.}\label{tab:est-origen}\\
+\caption{Alternativas de origen de los estudios.}\\
 \toprule
 Alternativa & Ventajas & Desventajas \\
 \midrule
@@ -1964,12 +1808,9 @@ instituciones que concentren muchos pacientes.
 
 \paragraph{Opciones analizadas: entrega al médico.}
 
-La tabla~\ref{tab:est-entrega} compara los costos de red, procesamiento y
-custodia de cada forma de visualización.
-
 {\small
 \begin{xltabular}{\textwidth}{>{\raggedright\arraybackslash}p{3.4cm}XX}
-\caption{Alternativas de entrega de los estudios al médico.}\label{tab:est-entrega}\\
+\caption{Alternativas de entrega de los estudios al médico.}\\
 \toprule
 Alternativa & Ventajas & Desventajas \\
 \midrule
@@ -1998,7 +1839,7 @@ Cada desventaja de E1 tiene su mitigación. Las imágenes viven solo en la
 memoria del visor, con \texttt{no-store}, y se borran al cerrar la
 consulta. La descarga respeta un presupuesto atado al nivel de la
 escalera del video, de modo que abrir un estudio no le quita ancho de
-banda a la llamada (sección~\ref{sec:pc-estudios}). El visor corre con una
+banda a la llamada. El visor corre con una
 CSP estricta y solo recibe lo que produjo el codificador propio, nunca el
 archivo que subió el paciente. E2 se descarta porque la espera en cada
 interacción vuelve inusable el ventaneo y suma hardware; se usa solo para
@@ -2013,14 +1854,13 @@ respaldos necesitan un almacenamiento de objetos propio, con API S3 y
 almacenamiento de un proveedor. Se evaluaron MinIO y Ceph RGW, la pasarela
 S3 de Ceph. MinIO es más simple de operar, pero el repositorio de su
 edición comunitaria fue archivado el 25 de abril de 2026, se declara sin
-mantenimiento y se distribuye solo como código fuente \cite{minio-repo}:
+mantenimiento y se distribuye solo como código fuente:
 guardar datos clínicos durante 10 años en un producto sin correcciones de
 seguridad no es aceptable. Otras opciones libres, como SeaweedFS o Garage,
 se descartan porque su soporte de \emph{object lock} con retención es
 parcial o inexistente (conocimiento general, a verificar). Se elige Ceph
 RGW (LGPL), con comunidad y versiones activas (conocimiento general), API
-S3 y retención mediante \emph{Object Lock}
-\cite[\emph{Put Bucket Object Lock}]{ceph-rgw-object-lock}. Su
+S3 y retención mediante \emph{Object Lock}. Su
 replicación entre sitios es asíncrona, así que no alcanza para dar por
 guardado un estudio: la copia en los dos sitios la hace la plataforma, que
 escribe en el clúster de cada sitio y confirma ambos antes de marcar el
@@ -2052,8 +1892,7 @@ protege mediante \emph{Object Lock} en modo \emph{compliance}, con un
 plazo inicial de 10~años que no se puede acortar. El control de guarda
 impide purgar el objeto hasta cumplir el plazo de la historia desde
 su última actuación. Los objetos
-se cifran en reposo con claves guardadas en OpenBao
-(sección~\ref{sec:sup-pendientes}). Hasta esa confirmación, lo
+se cifran en reposo con claves guardadas en OpenBao. Hasta esa confirmación, lo
 aceptado no vence en el tránsito. Lo rechazado se descarta y solo
 queda la auditoría; lo que no terminó de subir al cierre se cancela; lo de
 una consulta que no llegó a ocurrir se borra a las 24~h.
@@ -2112,14 +1951,13 @@ renueva mientras la consulta sigue activa y deja de valer al cerrarla. Una
 URL filtrada sirve, entonces, para una sola serie, por pocos minutos y solo
 mientras dure la consulta. Las respuestas salen con \texttt{no-store} y
 \texttt{no-referrer}, y los registros del frente no guardan la URL con la
-firma. La autorización por consulta y la auditoría siguen las reglas de la
-sección~\ref{sec:arq-identidad}.
+firma. La autorización se limita a la consulta y cada acceso queda auditado.
 
 \paragraph{Implementación elegida.}
 \begin{enumerate}[nosep]
   \item \textbf{Tecnologías}, autooperadas en la IaaS. Los trabajadores de
         cuarentena, conversión, cierre y generación de DICOMweb usan la
-        base común del núcleo (sección~\ref{sec:arq-admision}) e invocan
+        base común del núcleo e invocan
         DCMTK y OpenJPH como herramientas de línea de comandos dentro del
         \emph{sandbox}, armado con bubblewrap (LGPL-2.0 o posterior) y
         seccomp. La subida reanudable la recibe tusd (MIT), que escribe
@@ -2180,8 +2018,7 @@ sección~\ref{sec:arq-identidad}.
         límite de tasa de nginx queda como respaldo. Al paciente solo se le
                 envía una imagen clave fija. La subida del paciente se limita con el
         ancho de banda que estima WebRTC y se pausa si baja el nivel de su
-        video. El presupuesto por nivel se detalla en la
-        sección~\ref{sec:pc-estudios}.
+        video.
   \item \textbf{Integridad}: el trabajador de cierre verifica el original
         y los derivados contra el registro en los dos sitios antes de
         marcarlos como guardados, y una verificación periódica recorre lo
@@ -2214,8 +2051,7 @@ sección~\ref{sec:arq-identidad}.
   \item \textbf{CPU de transcodificación}: se supone que una tomografía de
         500 cortes se recodifica en 1 a 2 minutos con 8 núcleos; a medir.
   \item \textbf{Almacenamiento}: crece de 31,5~TB por año hasta unos 630~TB
-        en 10 años con la copia en los dos sitios
-        (sección~\ref{sec:riesgos-lista}).
+        en 10 años con la copia en los dos sitios.
   \item \textbf{Aportes no verificados}: lo que sube el paciente puede estar
         adulterado o ser de otra persona; se marca como no verificado, se
         avisa si los datos no coinciden y el médico puede rechazarlo.
@@ -2234,13 +2070,10 @@ sección~\ref{sec:arq-identidad}.
 \end{itemize}
 
 \paragraph{Verificación.}
-Las pruebas del uso de estudios durante la consulta, entre ellas que el
-video no se degrade, los tiempos de apertura, la copia en los dos sitios
-y los permisos de cada URL, están en la
-tabla~\ref{tab:estudios-verificacion}. Además:
+
 \begin{itemize}[nosep]
   \item Una serie de 150~MB con un enlace de 20~Mbps se abre con
-        p95 $\le 60$~s (supuesto, sección~\ref{sec:sup-pendientes}).
+        p95 $\le 60$~s (supuesto).
   \item Una subida de 1~GB cortada a la mitad se retoma desde donde quedó.
   \item Cuarentena: un corpus de DICOM malformados y de archivos que son a
         la vez DICOM y ejecutables no llega a Orthanc y no provoca caídas
@@ -2262,35 +2095,28 @@ tabla~\ref{tab:estudios-verificacion}. Además:
 \end{itemize}
 
 \paragraph{Atributos que resuelve.}
-\textbf{Rendimiento} (sección~\ref{sec:qa-rendimiento}): la precarga
+\textbf{Rendimiento}: la precarga
 desde que el médico toma el pedido, el HTJ2K progresivo y el presupuesto de descarga que fija
 la señalización dan la primera imagen útil sin quitarle ancho de banda al
-video. \textbf{Seguridad} (sección~\ref{sec:qa-seguridad}): la firma HMAC
+video. \textbf{Seguridad}: la firma HMAC
 por serie, la revocación al cierre y la cuarentena impiden leer estudios
 ajenos y que un archivo malicioso llegue al núcleo.
-\textbf{Confiabilidad} (sección~\ref{sec:qa-confiabilidad}): lo aceptado
+\textbf{Confiabilidad}: lo aceptado
 se confirma en los dos sitios antes de darlo por guardado.
-\textbf{Auditabilidad} (sección~\ref{sec:qa-auditabilidad}): cada lectura y
-cada aceptación o rechazo queda auditada. \textbf{Usabilidad}
-(sección~\ref{sec:qa-usabilidad}): el visor se abre junto a la llamada y
-avisa cuando un estudio está incompleto o no coincide con el paciente. La ingesta se describe en esta sección; el
-flujo de lectura, el presupuesto de descarga por nivel y las fallas
-durante la consulta se desarrollan en la
-sección~\ref{sec:pc-estudios}.
+\textbf{Auditabilidad}: cada lectura y
+cada aceptación o rechazo queda auditada. \textbf{Usabilidad}: el visor se abre junto a la llamada y
+avisa cuando un estudio está incompleto o no coincide con el paciente.
 
 \subsection{Seguridad}
-\label{sec:arq-seguridad}
 
 \subsubsection{Identidad y control de acceso}
-\label{sec:arq-identidad}
 
 \paragraph{Responsabilidad.}
 La plataforma identifica a pacientes, profesionales y personal de farmacia.
 Antes de entregar datos clínicos, comprueba el vínculo de la persona con el
 recurso solicitado y registra el acceso. Estos controles protegen el
 historial del paciente, dejan constancia de las lecturas y permiten sostener
-la atención ante ciertas fallas (secciones~\ref{sec:qa-seguridad},
-\ref{sec:qa-auditabilidad} y~\ref{sec:qa-disponibilidad}).
+la atención ante ciertas fallas.
 
 \paragraph{Implementación elegida.}
 Keycloak se opera en AMBA y Córdoba. El paciente acredita su identidad en el
@@ -2300,7 +2126,7 @@ como alternativa. Los profesionales usan autenticación multifactor y el
 sistema verifica su matrícula en REFEPS. Cada usuario del portal de
 farmacias tiene una cuenta individual con WebAuthn vinculada a un
 establecimiento habilitado. Su alcance se limita a verificar la receta
-presentada (sección~\ref{sec:arq-recetas}).
+presentada.
 
 Keycloak asigna los roles generales. Durante la reserva, el médico asignado
 queda habilitado para establecer la llamada. El núcleo habilita la lectura
@@ -2369,14 +2195,12 @@ sitio operativo también cae antes de enviar la copia, ese evento puede
 perderse.
 
 \subsubsection{Protección del tráfico}
-\label{sec:arq-trafico}
 
 \paragraph{Responsabilidad.}
 Los dispositivos del paciente y del médico son los únicos autorizados a
 descifrar el audio y el video. La infraestructura reenvía la llamada cifrada
 y autentica las conexiones entre servicios. Esta protección se mantiene
-cuando cambia la red del usuario o el servidor de medios (secciones
-\ref{sec:qa-seguridad}, \ref{sec:qa-disponibilidad} y~\ref{sec:pc-video}).
+cuando cambia la red del usuario o el servidor de medios.
 
 \paragraph{Implementación elegida.}
 Cada dispositivo cifra los cuadros de audio y video con SFrame. WebRTC
@@ -2455,7 +2279,6 @@ la emisión, el servicio afectado queda sin poder abrir nuevas conexiones
 hasta renovarlo.
 
 \subsubsection{Modelo de amenazas}
-\label{sec:arq-amenazas}
 
 Los activos son el contenido de la llamada, las claves de sesión,
 la identidad y asignación de sus participantes, la historia con sus
@@ -2467,14 +2290,13 @@ de confianza separados. Entre núcleos se autentican los servicios y
 se cifran las rutas. Los clientes verifican la vinculación entre
 credencial, dispositivo y consulta antes de aceptar a la contraparte.
 Keycloak, la autoridad que vincula esa identidad y la custodia de
-claves de plataforma son dependencias de confianza. La
-tabla~\ref{tab:modelo-amenazas} usa ensayos con datos sintéticos para
+claves de plataforma son dependencias de confianza. La verificación usa ensayos con datos sintéticos para
 verificar qué controla el diseño y qué exposición conserva.
 
 {\small
 \begin{xltabular}{\linewidth}{@{}p{0.25\linewidth}XX@{}}
 \caption{Amenazas por límite de confianza y verificación prevista.}
-\label{tab:modelo-amenazas}\\
+\\
 \toprule
 Amenaza y activo & Control y ensayo & Riesgo residual \\
 \midrule
@@ -2527,14 +2349,12 @@ ruta. La admisión puede quedar en espera. \\
 \end{xltabular}}
 
 \subsubsection{Custodia de claves y firma de recetas}
-\label{sec:arq-custodia}
 
 \paragraph{Responsabilidad.}
 El médico firma digitalmente el documento que aprobó y la plataforma
 conserva la evidencia que permitirá verificar esa firma en la farmacia.
 La plataforma protege por separado las claves que usa para autenticar
-consultas y sellar la auditoría (secciones~\ref{sec:qa-seguridad}
-y~\ref{sec:qa-auditabilidad}).
+consultas y sellar la auditoría.
 
 \paragraph{Implementación elegida.}
 El médico revisa y confirma el documento con WebAuthn. La plataforma
@@ -2554,7 +2374,7 @@ que terminó sin firma. Ante una respuesta perdida, primero se recupera
 el estado del trámite anterior para evitar una doble emisión. Si la
 receta queda pendiente, el médico puede seguir atendiendo y, tras cerrar
 la consulta, dispone de 24 horas para retomar la firma de ese mismo
-documento (sección~\ref{sec:pc-firma}).
+documento.
 
 La plataforma opera dos módulos físicos de seguridad (HSM) por sitio
 para custodiar claves separadas por uso. Entre ellas están las de las
@@ -2570,7 +2390,7 @@ PAdES-B-LT. Para conservar esa evidencia en el archivo se agregan sellos
 de tiempo de archivo mediante PAdES-B-LTA. La farmacia puede verificar
 la firma con la evidencia incorporada y consultar la vigencia de la
 receta en el registro de la plataforma. La verificación habitual
-prescinde de llamadas al certificador (sección~\ref{sec:arq-recetas}).
+prescinde de llamadas al certificador.
 
 \paragraph{Alternativas y justificación.}\leavevmode\par
 
@@ -2611,7 +2431,6 @@ salvo que la política autorice emitir con el perfil PAdES-B-T y completar
 los datos después.
 
 \subsection{Comunicación, persistencia e infraestructura}
-\label{sec:arq-infra}
 
 \paragraph{Comunicación.}
 NATS Core transporta mensajes efímeros de señalización. JetStream
@@ -2620,7 +2439,7 @@ sin recuperación al consumidor desconectado. RabbitMQ con colas de
 quórum también cubre el trabajo durable. NATS con JetStream reúne ambas
 modalidades en una plataforma autooperada y separa los permisos de
 medios y clínica mediante cuentas. Operar un broker con estado agrega
-replicación, respaldo y monitoreo \cite{nats-jetstream}.
+replicación, respaldo y monitoreo.
 Con 200 consultas simultáneas, una duración media de 10~minutos y el
 supuesto de 10 eventos de negocio por consulta, se estiman unos
 200~eventos por minuto en régimen sostenido. La elección responde a las
@@ -2645,8 +2464,7 @@ escrituras clínicas cuando existe una copia durable en el otro núcleo.
 Esto protege los cambios confirmados y agrega latencia entre sitios.
 Si falta el acuse remoto, la operación queda pendiente. Los respaldos y
 el archivo WAL permiten volver a un punto previo a un borrado o una
-corrupción. La sección~\ref{sec:vf-persistencia} describe las condiciones
-de promoción y restauración.
+corrupción.
 
 Los núcleos usan hardware propio en dos instalaciones de colocation,
 administradas por operadores distintos en AMBA y Córdoba. Se conserva
@@ -2656,8 +2474,8 @@ un centro propio, con mayor carga operativa, y alojar todo en IaaS,
 que exige demostrar la independencia de los sitios y la custodia de
 claves. Se evalúa IaaS nacional para el desborde de medios. La reserva
 para recuperar el pico se instala en los dos núcleos según
-la carga acordada (sección~\ref{sec:vf-sitios}). La restricción de nube
-pública proviene de la consigna \cite[p.~1]{PR-001}.
+la carga acordada. La restricción de nube
+pública proviene de la consigna.
 
 \paragraph{Ejecución y observación.}
 Los contenedores OCI se ejecutan con Podman y unidades Quadlet de systemd.
@@ -2668,12 +2486,8 @@ Kubernetes autooperado aporta reposición automática. Con hardware fijo
 y un SFU ligado a una interfaz y una dirección públicas, su planificador
 aporta poco al traslado de una sala activa. La estrategia elegida
 requiere implementar y ensayar la reposición, el drenaje y la reversión.
-La sección~\ref{sec:vf-plataforma} explica los trayectos de red y la
-sección~\ref{sec:vf-observacion} describe la observación local y las
-sondas externas sin datos clínicos.
 
 \subsection{Marco regulatorio y condiciones de puesta en producción}
-\label{sec:arq-marco-regulatorio}
 
 \paragraph{Datos personales y acceso a la historia clínica.}
 Los datos de salud son sensibles. La Ley~25.326 exige limitar el
@@ -2685,9 +2499,7 @@ la autorización aplicable y se entregan solo los datos necesarios.
 El responsable prevé un canal autenticado para solicitudes de acceso,
 rectificación y supresión cuando corresponda. Una rectificación clínica
 queda como asiento vinculado al anterior y la supresión se evalúa
-según las obligaciones de guarda
-\cite[arts.~2, 4--5, 7--11 y 14--16]{ley25326-2000}
-(secciones~\ref{sec:arq-identidad} y~\ref{sec:arq-hc}).
+según las obligaciones de guarda.
 
 \paragraph{Derechos del paciente y custodia.}
 La Ley~26.529 vincula confidencialidad, consentimiento y titularidad de
@@ -2705,38 +2517,32 @@ con su autor, y se protegen con firma, almacenamiento inmutable para
 los adjuntos incorporados y respaldos restaurables. La guarda mínima
 de 10~años se computa desde la última actuación registrada. La purga
 verifica ese plazo por historia y los bloqueos de conservación antes
-de borrar una entrada o un objeto
-\cite[arts.~2, 5--7 y 12--19]{ley26529-2009}.
+de borrar una entrada o un objeto.
 El intercambio mediante FHIR y el registro como dominio complementan
-la custodia del historial propio
-\cite{ley27706-2023,dto393-2023}.
+la custodia del historial propio.
 
 \paragraph{Receta electrónica y firma digital.}
 La Ley~27.553 contempla recetas electrónicas o digitales y regula la
 teleasistencia. Su reglamentación establece los requisitos de
-implementación de la receta digital
-\cite[anexo, arts.~1 y 4]{dto98-2023}. El caso exige
-específicamente firma digital del prescriptor. Los arts.~7--9 de la Ley~25.506 motivan verificar la
+implementación de la receta digital. El caso exige
+específicamente firma digital del prescriptor. La Ley~25.506 motiva verificar la
 autoría, la integridad, la vigencia del certificado al firmar y su
 emisión por un certificador licenciado. Se firman los bytes
 aprobados por el médico y se conservan el PDF firmado, la huella y
 la evidencia de validación. Las claves de la plataforma quedan
-separadas de la credencial del prescriptor
-\cite[arts.~1--4]{ley27553-2020}\cite[arts.~2, 5 y 7--9]{ley25506-2001}
-(secciones~\ref{sec:arq-custodia} y~\ref{sec:arq-recetas}).
+separadas de la credencial del prescriptor.
 
 \paragraph{Registro e interoperabilidad de la receta.}
 El diseño contempla la inscripción de los roles que correspondan en
 ReNaPDiS, incluidos prescripción, repositorio y teleasistencia según
 el trámite aplicable. Antes de firmar, el módulo valida los campos
 del perfil vigente, la identidad y habilitación del profesional, y
-genera la CUIR según el Anexo~IV, con el identificador de ítem cuando
+genera la CUIR conforme al perfil vigente, con el identificador de ítem cuando
 corresponda. El documento incluye su código de lectura. El repositorio
 conserva la receta firmada y debe garantizar el acceso fiscalizador
 y al menos tres años de guarda para los subtipos bajo receta archivada
 y de expendio legalmente restringido. Estos últimos además requieren
 verificar la habilitación específica en REFEPS antes de emitir.
-\cite[art.~1]{res1959-2024}\cite[arts.~2--7 y anexos~I, II y IV]{res2214-2025}.
 
 El portal es el canal de validación del caso. El núcleo prevé una
 integración con autenticación y auditoría para dar acceso a cualquier
@@ -2753,8 +2559,7 @@ del núcleo con credenciales acotadas y destinos autorizados. La
 DMZ del portal conserva su acceso limitado a la validación local. Los reintentos preservan la CUIR y el identificador de
 transacción. El PDF y la información clínica circulan solo entre
 sistemas autorizados. Si la publicación queda pendiente, el paciente
-puede ver ese estado y operaciones recibe una alerta para conciliarlo
-\cite[arts.~1--4]{res5744-2024}\cite[art.~7 y anexo~IV]{res2214-2025}.
+puede ver ese estado y operaciones recibe una alerta para conciliarlo.
 
 El alta productiva requiere ensayar el registro y el intercambio con
 el entorno oficial, verificar el acceso de una farmacia habilitada
@@ -2763,12 +2568,9 @@ reglas de dispensa y contingencias. Para los medicamentos sujetos a
 fiscalización, el libro recetario digital corresponde al director
 técnico de la farmacia. Las reglas de emisión se versionan y se
 bloquea el tipo de receta cuya habilitación o circuito exigido no se
-pueda verificar
-\cite[anexo~I]{res2214-2025}
-(sección~\ref{sec:sup-pendientes}).
+pueda verificar.
 
 \subsection{Tecnologías, metodología y proceso de desarrollo}
-\label{sec:arq-desarrollo}
 
 La base de implementación es Eclipse Temurin~25 (OpenJDK LTS).
 Temurin ofrece soporte prolongado para Java~21 y~25. Se elige~25 por
@@ -2777,8 +2579,7 @@ y EU DSS~6.4 declaran compatibilidad. Java~21 es la alternativa si el
 proveedor de firma o algún controlador indispensable impide operar con
 Java~25. La imagen OCI y los parches exactos se fijan tras pasar en Linux
 las pruebas de módulos, JDBC, firma remota, acceso PKCS\#11 para las
-claves de plataforma y validación con certificados argentinos
-\cite{spring-boot-requisitos,eu-dss-64}.
+claves de plataforma y validación con certificados argentinos.
 
 Java concentra la lógica transaccional y la verificación PAdES.
 Node.js~24 LTS y TypeScript alojan la señalización, el orquestador y el
@@ -2795,8 +2596,7 @@ Boot~4.0 con Spring MVC, Security y JDBC. Spring Modulith~2.0
 (Apache~2.0) permite mantener transacciones locales y comprobar
 dependencias y ciclos entre módulos en integración continua. El rol
 \comp{validacion} comparte esa base y
-usa EU DSS~6.4 (LGPL-2.1) con PDFBox para verificar PAdES
-(sección~\ref{sec:arq-recetas}).
+usa EU DSS~6.4 (LGPL-2.1) con PDFBox para verificar PAdES.
 
 En medios, Node.js~24 LTS (MIT) y TypeScript (Apache~2.0) permiten
 tipar los contratos internos. Se usa \texttt{ws} para la señalización
@@ -2818,20 +2618,13 @@ esquema. En preproducción se ensayan la carga acordada, la pérdida de
 dependencias y el despliegue con datos sintéticos. Se firma cada imagen
 y se promueve por \emph{digest} el artefacto ya probado. El costo es
 mantener un entorno representativo y repetir los ensayos cuando cambien
-el despliegue o los contratos
-\cite[unidad~2, «Attribute Driven Design»]{EXT-001}.
-La reversión con llamadas activas se describe en la
-sección~\ref{sec:vf-plataforma}.
+el despliegue o los contratos.
 
 \subsection{Cómo la arquitectura resuelve cada atributo}
-\label{sec:arq-atributos}
-
-La tabla~\ref{tab:arq-atributos} vincula cada atributo con la respuesta
-de diseño y la sección que la desarrolla.
 
 \begin{xltabular}{\linewidth}{@{}p{0.23\linewidth}X@{}}
   \caption{Respuestas de la arquitectura por atributo de calidad.}
-  \label{tab:arq-atributos}\\
+  \\
   \toprule
   \textbf{Atributo} & \textbf{Respuesta de diseño} \\
   \midrule
@@ -2842,37 +2635,31 @@ de diseño y la sección que la desarrolla.
   \endhead
   Seguridad &
   Cifrado por cuadro, canales internos autenticados y control de acceso
-  por consulta y zona. Véanse
-  secciones~\ref{sec:arq-identidad}--\ref{sec:arq-custodia}. \\
+  por consulta y zona. \\
   Disponibilidad &
-  Ingresos redundantes y capacidad de medios instalada en ambos núcleos.
-  Véase sección~\ref{sec:vf-sitios}. \\
+  Ingresos redundantes y capacidad de medios instalada en ambos núcleos. \\
   Rendimiento &
   Transporte de medios independiente, adaptación por sentido y menor
-  prioridad para transferencias de estudios. Véanse
-  secciones~\ref{sec:pc-video} y~\ref{sec:pc-estudios}. \\
+  prioridad para transferencias de estudios. \\
   Tolerancia a fallas &
   SFU de reserva, reasignación por generación y continuidad de medios
-  sanos ante pérdida del control. Véase sección~\ref{sec:pc-control-salas}. \\
+  sanos ante pérdida del control. \\
   Confiabilidad &
-  Acuse durable intersitio y reintentos con identificador estable.
-  Véase sección~\ref{sec:pc-escrituras}. \\
+  Acuse durable intersitio y reintentos con identificador estable. \\
   Auditabilidad &
   Registro de accesos y operaciones con autorización y evidencia
-  trazable. Véase sección~\ref{sec:arq-identidad}. \\
+  trazable. \\
   Escalabilidad &
   Capacidad de medios por host, bordes medidos y desborde IaaS sujeto a
-  habilitación. Véanse secciones~\ref{sec:vf-bordes} y~\ref{sec:vf-video}. \\
+  habilitación. \\
   Interoperabilidad &
   Consulta y publicación autorizadas mediante el conector FHIR, con
-  entrega asíncrona desde el \emph{outbox}. Véase
-  sección~\ref{sec:arq-hc}. \\
+  entrega asíncrona desde el \emph{outbox}. \\
   Usabilidad &
   Espera y reconexión con identidad de consulta preservada, y estados
-  visibles ante interrupciones clínicas. Véanse
-  secciones~\ref{sec:pc-admision} y~\ref{sec:pc-escrituras}. \\
+  visibles ante interrupciones clínicas. \\
   Mantenibilidad &
   Imágenes reproducibles, cambio gradual, drenaje y posibilidad de
-  reversión. Véase sección~\ref{sec:vf-plataforma}. \\
+  reversión.  \\
   \bottomrule
 \end{xltabular}

@@ -1,5 +1,4 @@
 \section{Supuestos}
-\label{sec:supuestos}
 
 \encargo{Lucas (editor)}{%
 La consigna pide que los supuestos se basen en justificaciones de negocio
@@ -16,7 +15,6 @@ supuestos de su bloque; Lucas los redacta con una voz.
 \end{itemize}}
 
 \subsection{Carga y demanda}
-\label{sec:sup-carga}
 
 \paragraph{Carga de espera.}
 La referencia de carga usa 5.000 consultas diarias durante un pico
@@ -33,17 +31,15 @@ pendientes y la capacidad del canal de espera.
 
 \paragraph{Consultas con receta.}
 Se supone que el 60\,\% de las consultas termina con receta. Es el redondeo
-del 58,9\,\% observado en la muestra de un prestador argentino
-\cite[tabla~A4]{busso2022}. El mismo estudio informa 11,5\,\% para las
-consultas de su tabla descriptiva de 2019 \cite[tabla~1]{busso2022}, por lo
-que se ensaya también un escenario de 12\,\%. De este supuesto dependen
+del 58,9\,\% observado en la muestra de un prestador argentino. Para las consultas
+de 2019, la proporción fue del 11,5\,\%, por lo que se ensaya también
+un escenario de 12\,\%. De este supuesto dependen
 la carga de firma y de emisión de recetas (unas 12 por minuto en el pico).
 Si resulta menor, el diseño sobra;
 si resulta mayor, la carga sigue lejos de la capacidad de un primario
 PostgreSQL y lo que cambia es el dimensionamiento de la firma remota.
 
 \subsection{Integraciones externas}
-\label{sec:sup-integraciones}
 
 \paragraph{Antecedentes que el bus no tiene ($f$).}
 Se estima la fracción de consultas en que el bus de la Red Nacional no tiene
@@ -52,12 +48,11 @@ el antecedente como $f = 1 - c \cdot p$:
   \item $c$ es la cobertura efectiva de la red, entre 15 y 40\,\% (25\,\%
         como valor medio). La red nació en 2019 con nodos en seis
         jurisdicciones, sobre todo del sector público, y el 60,9\,\% de la
-        población tiene obra social, prepaga o PAMI (Censo 2022, tomado de
-        prensa). No hay una cifra oficial actual de cobertura, por eso es un
+        población tenía obra social, prepaga o PAMI en 2022. No hay una cifra oficial actual de cobertura, por eso es un
         rango (inferencia propia).
   \item $p$ es la probabilidad de que ese tipo de dato viaje por el bus.
         Para imágenes es casi 0, porque la guía AR Core no perfila estudios
-        por imágenes \cite{guia-arcore}; para informes y resúmenes se toma
+        por imágenes; para informes y resúmenes se toma
         entre 30 y 70\,\%.
 \end{itemize}
 El resultado es $f \approx 100$\,\% para imágenes y $f \approx 88$\,\%
@@ -70,13 +65,12 @@ el diseño no cambia, porque el bus nunca está en el camino de la consulta.
 
 \paragraph{Acceso a la red.}
 Se supone que la plataforma puede inscribirse como dominio
-(Dto.~393/2023 \cite{dto393-2023}) y leer el IPS de otros dominios. Falta
+y leer el IPS de otros dominios. Falta
 confirmar si un dominio puede leer IPS ajenos sin aportar los suyos; si no
 puede, la HC queda limitada a lo propio y a lo que aporta el paciente, que
 es el modo con el que el diseño ya opera ante la caída del bus.
 
 \subsection{Operación e infraestructura}
-\label{sec:sup-operacion}
 
 \paragraph{Particionado de la historia clínica.}
 Se supone un particionado mensual de \texttt{hc.entrada}: con unos 3,5~GB
@@ -92,8 +86,7 @@ Si cae un núcleo, el voto del testigo debe seguir al alcance del núcleo
 sobreviviente para conservar el quórum de ambos clústeres. Antes de
 contratar se revisan las dependencias físicas y se ensaya el aislamiento
 de cada núcleo. Si el candidato comparte un punto de falla con alguno de ellos,
-se cambia su conectividad o se busca otro sitio nacional
-(sección~\ref{sec:vf-persistencia}).
+se cambia su conectividad o se busca otro sitio nacional.
 
 \paragraph{Alta del desborde de medios.}
 Para calcular con cuánta anticipación solicitar capacidad adicional, se
@@ -102,7 +95,7 @@ desde la solicitud. Se mide el alta con la imagen prevista, las cuotas
 disponibles y las comprobaciones de conectividad. Si el alta demora más,
 se anticipa el pedido de capacidad o se amplía la capacidad propia. Si se
 agota el margen, los pedidos nuevos esperan y las reconexiones conservan
-la prioridad (sección~\ref{sec:vf-bordes}).
+la prioridad.
 
 \paragraph{Duración del drenaje.}
 Se supone que se pueden completar las rotaciones planificadas sin cortar
@@ -111,17 +104,15 @@ llamadas y conservando en cada núcleo capacidad para recuperar hasta
 evaluar los plazos operativos de 30 y 60~minutos se mide cuánto tarda en
 cerrarse el último transporte de un nodo, incluidos los relays TURN.
 Si todavía quedan transportes activos a los 60~minutos, se suspende el
-lote y se reprograma para una franja de menor demanda
-(sección~\ref{sec:vf-plataforma}).
+lote y se reprograma para una franja de menor demanda.
 
 % Videollamadas (Mateo). Lucas: unificar formato y voz con el resto.
 Los supuestos de la videollamada condicionan el dimensionamiento de los
-medios y la elección de la topología
-(tabla~\ref{tab:sup-videollamadas}).
+medios y la elección de la topología.
 
 {\small
 \begin{xltabular}{\textwidth}{>{\raggedright\arraybackslash}p{3.3cm}XXX}
-\caption{Supuestos de la videollamada.}\label{tab:sup-videollamadas}\\
+\caption{Supuestos de la videollamada.}\\
 \toprule
 Supuesto & Origen & Qué depende de él & Si resulta falso \\
 \midrule
@@ -131,7 +122,7 @@ Supuesto & Origen & Qué depende de él & Si resulta falso \\
 \midrule
 \endhead
 El video de 720p30 usa unos 2~Mbps por sentido & Perfil acordado en los requisitos de producto; valor típico de WebRTC, sin medir con VP8 y SFrame & Unos 800~Mbps de video por dirección en cada núcleo (unos 0,9~Gbps con un margen supuesto de 15\,\% para audio, SRTP, SFrame y retransmisiones) y el umbral de 2,5~Mbps del nivel~0 & Se recalculan los enlaces, los hosts y la reserva de cada núcleo; con un bitrate mayor, más consultas empiezan en 360p \\
-Los clientes objetivo soportan el cifrado por cuadro & Navegadores con \texttt{RTCRtp\allowbreak Script\allowbreak Transform} y aplicaciones con \texttt{FrameEncryptor}; las versiones mínimas salen de la matriz de pruebas & La topología con SFU que no ve el contenido y el bloqueo de los clientes incompatibles & Se reabre la topología hacia P2P forzado por TURN para las consultas 1 a 1 (sección~\ref{sec:arq-medios-topologia}) \\
+Los clientes objetivo soportan el cifrado por cuadro & Navegadores con \texttt{RTCRtp\allowbreak Script\allowbreak Transform} y aplicaciones con \texttt{FrameEncryptor}; las versiones mínimas salen de la matriz de pruebas & La topología con SFU que no ve el contenido y el bloqueo de los clientes incompatibles & Se reabre la topología hacia P2P forzado por TURN para las consultas 1 a 1 \\
 mediasoup reenvía VP8 cifrado con SFrame y reconoce sus cuadros clave & mediasoup no inspecciona la carga útil; falta probarlo con SFrame & Los pedidos de cuadro clave, la recuperación tras una pérdida y la reconexión sin rotar claves & Se deja visible y autenticado el prefijo del cuadro VP8, o se evalúa LiveKit OSS \\
 El RTT \(p_{95}\) entre el cliente y su SFU es de 40~ms o menos en el país & Ubicación de los núcleos en AMBA y Córdoba & El presupuesto boca a oído de 150~ms y la recuperación por NACK sin corrección de errores de video & Se agregan nodos de borde donde la medición lo justifique y se activa FlexFEC con RTT mayor que 150~ms \\
 Pocas consultas necesitan el relay TURN & La mayoría de las redes permite UDP o TCP directo al SFU (conocimiento general, sin cifra medida) & La cantidad de instancias de coturn y su egreso & Cada consulta por relay duplica su tránsito en el núcleo y suma bloqueo de cabecera por TCP; se agregan instancias \\
@@ -139,14 +130,12 @@ Pocas consultas necesitan el relay TURN & La mayoría de las redes permite UDP o
 \end{xltabular}}
 
 \subsection{Parámetros pendientes de verificar}
-\label{sec:sup-pendientes}
 
 % Videollamadas (Mateo).
 De la videollamada quedan por medir en una implementación futura:
 \begin{itemize}[nosep]
   \item el bitrate de cada nivel de la escalera por perfil de cliente y
-        los umbrales de entrada, calibrados con red emulada
-        (tabla~\ref{tab:escalera});
+        los umbrales de entrada, calibrados con red emulada;
   \item el tiempo que tarda en actuar el tope de bitrate que la
         señalización envía al emisor, supuesto de 1 a 2~s;
   \item la capacidad de cada host SFU hasta el 70\,\% de CPU, en
@@ -157,12 +146,9 @@ De la videollamada quedan por medir en una implementación futura:
         consulta, que requieren validación asistencial.
 \end{itemize}
 
-La tabla~\ref{tab:sup-pendientes} reúne los parámetros por medir,
-las integraciones por confirmar y las preguntas que afectan el diseño.
-
 {\small
 \begin{xltabular}{\textwidth}{>{\raggedright\arraybackslash}p{5cm}X}
-\caption{Parámetros y preguntas abiertas.}\label{tab:sup-pendientes}\\
+\caption{Parámetros y preguntas abiertas.}\\
 \toprule
 Dato o pregunta & Qué condiciona y qué falta \\
 \midrule

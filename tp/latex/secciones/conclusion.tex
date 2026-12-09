@@ -1,5 +1,4 @@
 \section{Conclusión}
-\label{sec:conclusion}
 
 La arquitectura separa el plano de medios del núcleo clínico para que
 una demora al cargar un estudio o guardar una observación no
@@ -8,19 +7,18 @@ condiciones de su enlace y el contenido de la llamada se cifra en los
 dispositivos. AMBA y Córdoba se dimensionan para sostener
 200 consultas activas cada uno. Si cae un núcleo, el otro conserva
 sus llamadas y ofrece a las afectadas un destino de reserva para
-retomar la misma consulta (sección~\ref{sec:vista-fisica}).
+retomar la misma consulta.
 
 Esta recuperación exige mantener capacidad disponible en ambos sitios.
 La durabilidad clínica tiene otro costo. Cada escritura clínica se
 confirma cuando existe una copia durable en ambos núcleos. Si falta
 el acuse remoto, las observaciones pueden quedar pendientes y se
 pospone la emisión de nuevas recetas. La consulta puede continuar
-mientras los participantes conserven una ruta de medios utilizable
-(secciones~\ref{sec:pc-escrituras} y~\ref{sec:pc-firma}).
+mientras los participantes conserven una ruta de medios utilizable.
 
 Para validar el diseño quedan por medir la capacidad útil de los
 servidores y las rutas desde las zonas remotas, ensayar la recuperación
 con un núcleo aislado y comprobar la compatibilidad del cifrado en los
 clientes previstos. También quedan por verificar la independencia del
 sitio testigo y las condiciones de integración con los prestadores de
-firma y la Red Nacional de Salud Digital (sección~\ref{sec:sup-pendientes}).
+firma y la Red Nacional de Salud Digital.

@@ -1,19 +1,15 @@
 \section{Atributos de calidad}
-\label{sec:atributos}
 
 El orden refleja el impacto sobre la atención. Primero se protegen
 los datos y el acceso a la consulta. Una vez iniciada, la
 conversación debe ser fluida mientras el médico registra observaciones
-o revisa estudios. Los escenarios siguen la priorización y evaluación
-iterativa descritas en EXT-001
-\cite[unidad~1, «Calidad», y unidad~2, «Attribute Driven Design»]{EXT-001}.
+o revisa estudios. Los escenarios se priorizan y se evalúan de manera iterativa.
 
 El pico de diseño es de 200 consultas activas. Para los ensayos de
 medios, el perfil nominal propuesto usa clientes compatibles, al
 menos 2,5~Mbps utilizables por sentido, hasta 40~ms de RTT por
 tramo cliente--SFU y video de 720p a 30 cuadros por segundo. El
-perfil degradado se ensaya por separado
-(sección~\ref{sec:pc-video}). Los umbrales son objetivos a verificar
+perfil degradado se ensaya por separado. Los umbrales son objetivos a verificar
 en una implementación. \(p_{95}\) indica el percentil 95.
 
 \newcommand{\escenariocalidad}[6]{%
@@ -30,7 +26,6 @@ en una implementación. \(p_{95}\) indica el percentil 95.
 }
 
 \subsection{Seguridad}
-\label{sec:qa-seguridad}
 
 La exposición de información clínica tiene consecuencias que
 persisten después de restaurar el servicio.
@@ -53,12 +48,9 @@ persisten después de restaurar el servicio.
   {Cero lecturas autorizadas en la prueba de acceso cruzado.}
 
 \textbf{Diseño.} SFrame sobre WebRTC, claves acordadas entre
-dispositivos y autorización ligada a la consulta
-(secciones~\ref{sec:arq-trafico}, \ref{sec:arq-identidad}
-y~\ref{sec:arq-amenazas}).
+dispositivos y autorización ligada a la consulta.
 
 \subsection{Disponibilidad}
-\label{sec:qa-disponibilidad}
 
 La medida de admisión se centra en el ingreso efectivo de los dos
 participantes. La cola y las fallas previas a la reserva tienen
@@ -77,11 +69,9 @@ métricas separadas.
    dentro del perfil.}
 
 \textbf{Diseño.} Asignación única y reserva de capacidad antes de
-establecer la llamada (secciones~\ref{sec:pc-admision}
-y~\ref{sec:arq-medios}).
+establecer la llamada.
 
 \subsection{Rendimiento}
-\label{sec:qa-rendimiento}
 
 La demora y los congelamientos dificultan conversar. En farmacia,
 una validación lenta retrasa la entrega del medicamento.
@@ -109,11 +99,9 @@ una validación lenta retrasa la entrega del medicamento.
 
 \textbf{Diseño.} Conexiones independientes para medios y operaciones
 clínicas, presupuesto de descarga en el visor y validación con
-evidencia local (secciones~\ref{sec:pc-video},
-\ref{sec:pc-estudios} y~\ref{sec:arq-recetas}).
+evidencia local.
 
 \subsection{Tolerancia a fallas}
-\label{sec:qa-tolerancia}
 
 Recuperar la misma consulta preserva al médico asignado y el
 contexto asistencial.
@@ -133,11 +121,9 @@ contexto asistencial.
 
 \textbf{Diseño.} Capacidad de reserva en ambos núcleos. Si el paciente
 pierde toda conectividad IP, conserva su antigüedad en cola hasta
-2~min o la asignación de su consulta confirmada hasta 5~min
-(secciones~\ref{sec:pc-control-salas} y~\ref{sec:pc-admision}).
+2~min o la asignación de su consulta confirmada hasta 5~min.
 
 \subsection{Confiabilidad}
-\label{sec:qa-confiabilidad}
 
 Una observación confirmada orienta la atención posterior. Su pérdida
 o duplicación altera el historial.
@@ -156,11 +142,9 @@ o duplicación altera el historial.
    como tal mientras no se pueda confirmar.}
 
 \textbf{Diseño.} Copia remota durable en PostgreSQL, clave de
-idempotencia y auditoría en la misma operación
-(secciones~\ref{sec:arq-hc} y~\ref{sec:pc-escrituras}).
+idempotencia y auditoría en la misma operación.
 
 \subsection{Auditabilidad}
-\label{sec:qa-auditabilidad}
 
 Ante un reclamo, el prestador necesita reconstruir qué ocurrió
 con los datos clínicos y las recetas.
@@ -179,11 +163,9 @@ con los datos clínicos y las recetas.
 
 \textbf{Diseño.} Auditoría transaccional, acuse del quórum local en
 modo degradado, sellado Merkle y raíz firmada en almacenamiento
-inmutable (secciones~\ref{sec:arq-identidad}
-y~\ref{sec:arq-recetas}).
+inmutable.
 
 \subsection{Escalabilidad}
-\label{sec:qa-escalabilidad}
 
 La demanda adicional debe absorberse sin consumir la reserva que
 protege a las consultas en curso.
@@ -204,11 +186,9 @@ protege a las consultas en curso.
    se cierra a los 15~min desde su ingreso con el motivo visible.}
 
 \textbf{Diseño.} Capacidad propia, bordes según demanda y desborde
-opcional sobre IaaS nacional (secciones~\ref{sec:arq-infra}
-y~\ref{sec:vista-fisica}).
+opcional sobre IaaS nacional.
 
 \subsection{Interoperabilidad}
-\label{sec:qa-interoperabilidad}
 
 El intercambio aporta antecedentes a la atención. La historia
 propia conserva lo producido durante una caída externa.
@@ -225,12 +205,10 @@ propia conserva lo producido durante una caída externa.
    e incluye solo lo autorizado. Cero lecturas con token inválido y
    cero consultas cortadas por la indisponibilidad del bus.}
 
-\textbf{Diseño.} Historia clínica propia, outbox y conector FHIR aislado
-(sección~\ref{sec:arq-hc}). El intercambio de recetas tiene una
-integración de producción propia (sección~\ref{sec:arq-marco-regulatorio}).
+\textbf{Diseño.} Historia clínica propia, outbox y conector FHIR aislado. El intercambio de recetas tiene una
+integración de producción propia.
 
 \subsection{Usabilidad}
-\label{sec:qa-usabilidad}
 
 El médico necesita reconocer qué guardó. El paciente necesita
 entender qué ocurre cuando se interrumpe la llamada.
@@ -250,11 +228,9 @@ entender qué ocurre cuando se interrumpe la llamada.
    se validan con el prestador antes del ensayo.}
 
 \textbf{Diseño.} Visor y bandeja integrados, estado visible y
-retención de la asignación (secciones~\ref{sec:pc-estudios},
-\ref{sec:pc-escrituras} y~\ref{sec:pc-admision}).
+retención de la asignación.
 
 \subsection{Mantenibilidad}
-\label{sec:qa-mantenibilidad}
 
 Revertir una versión defectuosa limita el impacto en la atención.
 
@@ -269,5 +245,4 @@ Revertir una versión defectuosa limita el impacto en la atención.
    atribuibles al cambio. Retorno en hasta 5~min desde la orden.}
 
 \textbf{Diseño.} Despliegue azul-verde, migraciones compatibles y
-separación de medios (secciones~\ref{sec:arq-infra}
-y~\ref{sec:vf-plataforma}).
+separación de medios.

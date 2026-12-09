@@ -1,16 +1,14 @@
 \section{Introducción}
-\label{sec:introduccion}
 
 La Plataforma de Telemedicina en Tiempo Real brinda atención médica
 bajo demanda en Argentina. Durante la videollamada, el profesional puede
 revisar estudios de alta resolución, consultar la historia de las
 teleconsultas, registrar observaciones y emitir recetas con firma
 digital. El personal autorizado de las farmacias adheridas verifica en
-un portal la firma y la vigencia de la receta \cite[p.~2]{PR-001}. La
+un portal la firma y la vigencia de la receta. La
 farmacia realiza y registra la dispensa. Para operar en producción,
 el repositorio deberá permitir el acceso a toda farmacia habilitada
-ante un pedido de dispensa del paciente
-(sección~\ref{sec:arq-marco-regulatorio}).
+ante un pedido de dispensa del paciente.
 
 El desafío es sostener la conversación mientras se realizan operaciones
 con exigencias distintas. Una degradación del enlace del paciente
@@ -19,10 +17,9 @@ preservar lo que ya se confirmó al profesional. El diseño separa ambos
 planos y protege el contenido de la llamada con cifrado de extremo a
 extremo. Como supuesto de adopción se toman 700.000 consultas
 completadas por año. El diseño cubre un pico de 200 consultas activas
-simultáneas y dimensiona la cola de espera por separado
-(secciones~\ref{sec:sup-carga} y~\ref{sec:vf-video}). Los datos clínicos
+simultáneas y dimensiona la cola de espera por separado. Los datos clínicos
 persisten en Argentina. Si se contrata nube pública para ampliar la
-capacidad de medios, su uso se limita a IaaS \cite[p.~1]{PR-001}.
+capacidad de medios, su uso se limita a IaaS.
 
 El servicio cubre teleconsultas bajo demanda. Ante una posible
 emergencia, la pantalla de ingreso y la de interrupción indican cómo
@@ -34,8 +31,7 @@ constancia en la historia clínica. La clasificación de urgencia y la
 indicación clínica quedan a cargo del profesional. El diseño abarca la
 orientación y la derivación, con el despacho y la atención de emergencias
 a cargo de los servicios locales. Antes de operar deben validarse el
-protocolo y los contactos por jurisdicción
-\cite[apartado «Buenas prácticas en relación al proceso de atención por teleconsulta»]{res581-2022-anexo}.
+protocolo y los contactos por jurisdicción.
 
 «Cero fluctuación» se traduce en límites de variación de retardo,
 congelamientos y latencia en la red nominal. Con un enlace degradado
@@ -46,16 +42,13 @@ contenido frente a intermediarios de red, TURN y SFU, y en autorización
 por consulta para el acceso a datos clínicos. Un dispositivo
 comprometido puede exponer lo que reproduce y la red sigue observando
 metadatos de transporte. La continuidad se verifica ante fallas de
-componentes y la pérdida de un sitio, con rutas utilizables
-\cite[p.~2]{PR-001}
-(secciones~\ref{sec:atributos}, \ref{sec:arq-amenazas}
-y~\ref{sec:vf-sitios}).
+componentes y la pérdida de un sitio, con rutas utilizables.
 
 El informe parte de las funciones y de los atributos de calidad que
 orientan el diseño. Los diagramas C4 ubican a los usuarios, las
 integraciones y los componentes. Las vistas 4+1 complementan esa
 descripción con la organización del código, el comportamiento en
-ejecución y el despliegue (sección~\ref{sec:arquitectura}). Los puntos
+ejecución y el despliegue. Los puntos
 críticos y la vista física detallan cómo se comprobarían las
 decisiones en operación normal, con conectividad degradada y ante
 la pérdida de un sitio.
