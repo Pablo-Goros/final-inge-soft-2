@@ -42,7 +42,7 @@ disponibles. Las nuevas escrituras quedan pendientes mientras falte
 el acuse durable del segundo sitio. La farmacia puede verificar
 evidencia emitida si el registro y la auditoría están disponibles.
 Véanse las secciones~\ref{sec:pc-control-salas},
-\ref{sec:pc-escrituras} y~\ref{sec:pc-validacion}.
+\ref{sec:pc-escrituras} y~\ref{sec:arq-recetas}.
 
 Antes de contratar, se verifican las rutas físicas de fibra,
 la dependencia entre operadores, la energía y la intervención local.
@@ -182,11 +182,27 @@ vida. La imagen de sistema común usa arranque verificado y se
 provisiona con OpenTofu para las VMs. Ansible aplica la configuración
 por tipo de host. Se prueba que una imagen sin firma válida sea
 rechazada y que pueda volver a arrancar la última versión aprobada.
-Durante actualizaciones se drenan los hosts de medios, se reemplaza
-la señalización por lotes y se mantiene la compatibilidad clínica
-durante el cambio azul-verde. Los componentes con estado se
-actualizan de a una réplica sin perder el quórum requerido.
-Véase sección~\ref{sec:pc-despliegue}.
+Durante actualizaciones se drena el host de medios y se reemplaza la
+señalización por lotes. Antes de retirar un nodo, operaciones comprueba
+que cada núcleo sostenga 200 consultas a 720p30 sin ese lote; si falta
+margen, se aplaza el retiro (sección~\ref{sec:vf-sitios}). El
+orquestador excluye al nodo en drenaje de las nuevas asignaciones y las
+salas y los relays activos terminan solos. Se actualiza primero un nodo
+canario y se prueba con una llamada sintética; si falla, se recupera la
+imagen anterior y se detiene el lote. Si quedan salas o relays activos a
+los 30 minutos se avisa a operaciones, y a los 60 se suspende el lote y se
+reprograma para una franja de menor demanda. La API clínica usa un
+despliegue azul-verde: se amplía el esquema de forma compatible con ambas
+versiones, HAProxy aumenta de a poco el peso de la versión nueva y
+devuelve el tráfico a la anterior ante una regresión, y la contracción
+del esquema espera al cierre de la ventana de reversión. Los reintentos
+conservan el identificador de operación. Los componentes con estado se
+actualizan de a una réplica sin perder el quórum. En preproducción se
+verifica con 200 consultas activas y escrituras concurrentes: cero
+llamadas cortadas y un solo efecto por escritura reintentada. Para un
+parche urgente, operaciones puede autorizar una migración anticipada al
+SFU de reserva, que se ensaya por separado
+(sección~\ref{sec:pc-control-salas}).
 
 \subsection{Persistencia, quórum y respaldo}
 \label{sec:vf-persistencia}

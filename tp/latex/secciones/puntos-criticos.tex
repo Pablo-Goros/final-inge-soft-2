@@ -828,102 +828,6 @@ Restaurar a un punto en el tiempo después de borrar entradas & Servicio en 4~h 
 \bottomrule
 \end{xltabular}}
 
-\subsection{Validación de firma en farmacias}
-\label{sec:pc-validacion}
-
-\paragraph{Problema.}
-La farmacia necesita comprobar en el mostrador quién firmó la receta, si
-el PDF se conservó íntegro y si la receta sigue vigente. Una firma válida
-puede corresponder a una receta que se anuló después de emitirse. Por eso,
-el portal muestra por separado el resultado de verificar la firma y el
-estado de la receta.
-
-\paragraph{Solución.}
-El farmacéutico escanea el QR que presenta el paciente y el portal envía
-la CUIR (identificador único de la receta) y el hash del PDF firmado al
-rol \comp{validacion}. Este busca la receta, verifica con EU DSS la firma
-PAdES del PDF que conserva la plataforma, aplica la política de la
-jurisdicción y registra la auditoría antes de mostrar el resultado. Los
-pasos se detallan en el flujo de validación de la
-sección~\ref{sec:arq-recetas}, y la secuencia, en la
-figura~\ref{fig:validacion-farmacias}. La entrega del medicamento y su
-registro corresponden a la farmacia. Si la misma receta se presenta dos
-veces, la plataforma registra dos validaciones. Para acreditar una
-entrega se consulta el registro de dispensa de la farmacia.
-
-\begin{figure}[H]
-  \centering
-  \includegraphics[width=\textwidth,height=0.70\textheight,keepaspectratio]{validacion-farmacias-secuencia.png}
-  \caption{Secuencia de validación cuando se encuentra el PDF en el registro.}
-  \label{fig:validacion-farmacias}
-\end{figure}
-
-\paragraph{Comportamiento ante fallas.}
-La validación no es de solo lectura: antes de mostrar el resultado
-escribe la auditoría y un evento de outbox en una misma transacción. En
-operación normal esa transacción espera el acuse de la copia remota, como
-cualquier escritura clínica (sección~\ref{sec:pc-escrituras}). Si falta
-la copia remota o el quórum de Patroni, el \texttt{COMMIT} no se confirma
-y la validación pasa al modo degradado: se acepta como evidencia de la
-auditoría el acuse de dos de las tres réplicas locales de JetStream, y el
-evento se republica desde el outbox al volver la copia remota. Si tampoco
-hay acuse de JetStream, se deniega. Así la farmacia puede validar con un
-sitio caído sin que quede una consulta sin registrar, y el objetivo de
-\(p_{95}<2\)~s (sección~\ref{sec:qa-rendimiento}) rige para ambos modos.
-
-Si la base queda en solo lectura, el portal puede seguir comprobando la
-firma con el PDF y la evidencia disponibles. Para responder, la
-auditoría debe quedar confirmada por dos de las tres réplicas locales de
-JetStream. Si falta ese acuse, se deniega la validación. Una réplica
-atrasada puede conservar un estado anterior o todavía carecer del
-registro de la receta. En ambos casos, el portal informa el alcance de
-lo que pudo comprobar (tabla~\ref{tab:validacion-farmacias}).
-
-\begin{table}[H]
-  \centering
-  \captionsetup{position=top,skip=6pt}
-  \caption{Resultados de la validación en farmacia.}
-  \label{tab:validacion-farmacias}
-  \small
-  \begin{tabularx}{\textwidth}{@{}
-    >{\raggedright\arraybackslash\bfseries}p{0.35\textwidth}
-    @{\hspace{1.25em}}>{\raggedright\arraybackslash}X@{}}
-    \toprule
-    Resultado & \textbf{Cuándo se muestra} \\
-    \midrule
-    Vigente & La firma es válida, el estado está confirmado con datos
-    actualizados y la receta cumple la política aplicable. \\
-    \addlinespace[5pt]
-    Anulada o vencida & El registro actualizado confirma
-    ese estado. \\
-    \addlinespace[5pt]
-    Firma digital verificada\newline\textnormal{Vigencia sin confirmar} &
-    La firma pudo verificarse y los datos disponibles son insuficientes
-    para confirmar el estado actual. \\
-    \addlinespace[5pt]
-    Vigencia sin confirmar & La receta está ausente de una réplica
-    atrasada y el primario está inaccesible. \\
-    \addlinespace[5pt]
-    No emitida & El primario confirma la ausencia de la receta. En el
-    ingreso manual se devuelve la misma respuesta si el DNI no coincide,
-    para proteger la privacidad del paciente. \\
-    \addlinespace[5pt]
-    Validación rechazada & La firma es inválida, falta evidencia exigida
-    por la política o la auditoría no se pudo confirmar. Una firma
-    inválida genera una alerta de seguridad. \\
-    \bottomrule
-  \end{tabularx}
-\end{table}
-
-\paragraph{Justificación.}
-El QR permite recuperar el ejemplar emitido con una consulta directa al
-registro. Pedir que la farmacia suba un PDF obligaría al portal a
-procesar documentos externos. Validar solo el estado en la base dejaría
-sin comprobar la autoría y la integridad del PDF. La verificación local
-con EU DSS permite responder con la evidencia disponible durante una
-caída del certificador. Cuando falta un estado actualizado, informar esa
-incertidumbre evita presentar como vigente una receta que pudo anularse.
-
 \subsection{Caída del prestador de firma digital}
 \label{sec:pc-firma}
 
@@ -971,7 +875,7 @@ resuelve el mismo trámite. La receta se entrega al paciente cuando se
 confirman la firma válida y el guardado de la emisión en ambos sitios.
 Al confirmarse la emisión o el vencimiento, la plataforma avisa al paciente
 y al prescriptor. La farmacia verifica las recetas emitidas por el flujo
-de la sección~\ref{sec:pc-validacion}.
+de la sección~\ref{sec:arq-recetas}.
 
 \begin{figure}[H]
   \centering
@@ -1157,64 +1061,3 @@ Cortar una instancia de la serie & El visor muestra el estudio como incompleto \
 Apagar un sitio durante la copia de cierre & El aporte se da por guardado solo con el mismo SHA-256 en los dos sitios \\
 \bottomrule
 \end{xltabular}}
-
-\subsection{Despliegue con consultas activas}
-\label{sec:pc-despliegue}
-
-Una actualización planificada debe preservar las llamadas en curso y la
-capacidad para recuperar el pico si cae un núcleo. Antes de iniciar el
-drenaje y antes de retirar un nodo, operaciones comprueba que cada núcleo
-pueda sostener 200 consultas a 720p30 con el lote fuera de servicio. Si
-falta margen, se aplaza el retiro. Si se pierde durante el drenaje, se
-suspende el cambio y se reincorpora el nodo si está sano.
-La capacidad y los plazos del procedimiento responden a las
-decisiones de recuperación y drenaje
-(sección~\ref{sec:vf-sitios}). La figura~\ref{fig:pc-despliegue}
-muestra cómo se actualiza cada plano y cuándo se detiene el cambio.
-
-\paragraph{Actualización de medios.}
-El orquestador excluye al nodo en drenaje de las nuevas asignaciones.
-Las salas y los relays TURN activos se mantienen hasta terminar. Se
-actualiza primero un nodo canario y se verifica con una llamada sintética.
-Si la sonda falla, se recupera la imagen anterior y se prueba antes de
-habilitar el nodo. Si la regresión se detecta después de habilitarlo, se
-vuelve a drenar antes de revertir. En ambos casos se detiene el lote. El
-drenaje evita la ráfaga de reconexiones de un reinicio simultáneo y el
-corte de una migración anticipada. Extiende, a cambio, la ventana de
-mantenimiento. Si quedan salas o relays activos a los 30 minutos desde
-el inicio del drenaje, se avisa a operaciones. Si siguen activos a los
-60 minutos, se suspende el lote planificado, se rehabilita el nodo si
-es apto para operar y se reprograma para una franja de menor demanda.
-
-\begin{figure}[H]
-  \centering
-  \includegraphics[width=\linewidth,height=0.64\textheight,keepaspectratio]{despliegue-con-consultas-activas.png}
-  \caption{Secuencia de actualización de medios y del núcleo clínico.}
-  \label{fig:pc-despliegue}
-\end{figure}
-
-\paragraph{Actualización clínica y reversión.}
-La API clínica usa un despliegue azul-verde. Primero se amplía el esquema
-de datos de manera compatible con ambas versiones. HAProxy deriva una
-fracción del tráfico a la versión nueva y aumenta su peso al verificar
-los flujos clínicos. Si hay una regresión, devuelve el tráfico a la
-versión anterior. Los reintentos conservan el identificador de operación
-para evitar efectos duplicados. La contracción del esquema y la
-eliminación de contratos antiguos se difieren hasta cerrar la ventana de
-reversión. La estrategia exige capacidad para ejecutar ambas versiones
-durante el cambio. La señalización se actualiza por lotes. Los clientes
-pueden reconectar la WSS y recuperar la asignación de etcd mientras los
-transportes sanos siguen activos.
-
-\paragraph{Verificación.}
-En preproducción se despliega con 200 consultas activas y escrituras
-clínicas concurrentes. Se verifica que el mantenimiento cause cero
-llamadas cerradas o interrumpidas y no consuma la reserva. Con una sala
-y su relay activos más de 60 minutos, se verifica la alerta a los 30
-y la suspensión del lote sin corte. Se inyecta
-una regresión en cada plano para comprobar que se detenga el avance y,
-al revertir la API, que cada escritura reintentada produzca un solo
-efecto. Para un parche urgente, operaciones puede autorizar y registrar
-una migración anticipada al SFU de reserva. Se ensaya esa rama por
-separado y se miden el corte de medios y la proporción de salas que se
-recuperan (sección~\ref{sec:pc-control-salas}).

@@ -64,7 +64,7 @@ La capacidad real de cada host SFU es menor que la estimada y un núcleo no abso
 \multicolumn{5}{@{}l}{\textbf{Infraestructura y estructura}} \\*
 El desborde nacional en IaaS tarda en habilitarse o no está disponible durante un pico & Media & Medio & Cada núcleo se dimensiona para 200 consultas con capacidad propia; si se agota el margen, se priorizan las reconexiones y los pedidos nuevos esperan como máximo 15~minutos & Infra\-estructura (sección~\ref{sec:arq-infra}) \\
 Una ruta, una instalación o un operador compartidos dejan inaccesibles a la vez un núcleo y el testigo de quórum & Baja & Alto & Verificar rutas de fibra, energía y operadores antes de contratar; ensayar la pérdida simultánea antes de habilitar la promoción automática & Sitios y testigo (sección~\ref{sec:vf-sitios}) \\
-Un drenaje largo demora un parche urgente & Media & Medio & Se comprueba la reserva antes de retirar un nodo; la migración anticipada al SFU de reserva se autoriza, se registra y se ensaya por separado & Despliegue (sección~\ref{sec:pc-despliegue}) \\
+Un drenaje largo demora un parche urgente & Media & Medio & Se comprueba la reserva antes de retirar un nodo; la migración anticipada al SFU de reserva se autoriza, se registra y se ensaya por separado & Despliegue (sección~\ref{sec:vf-plataforma}) \\
 Una actualización, recuperación o guardia falla por falta de cobertura operativa del stack & Media & Alto & Asignar responsables y suplentes por plano, mantener versiones e inventario, ensayar restauraciones y medir horas de guardia y parcheado & Operación (sección~\ref{sec:trade-offs}) \\
 \midrule
 \multicolumn{5}{@{}l}{\textbf{Seguridad}} \\*

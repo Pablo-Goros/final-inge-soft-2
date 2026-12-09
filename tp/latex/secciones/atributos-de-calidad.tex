@@ -110,7 +110,7 @@ una validación lenta retrasa la entrega del medicamento.
 \textbf{Diseño.} Conexiones independientes para medios y operaciones
 clínicas, presupuesto de descarga en el visor y validación con
 evidencia local (secciones~\ref{sec:pc-video},
-\ref{sec:pc-estudios} y~\ref{sec:pc-validacion}).
+\ref{sec:pc-estudios} y~\ref{sec:arq-recetas}).
 
 \subsection{Tolerancia a fallas}
 \label{sec:qa-tolerancia}
@@ -180,7 +180,7 @@ con los datos clínicos y las recetas.
 \textbf{Diseño.} Auditoría transaccional, acuse del quórum local en
 modo degradado, sellado Merkle y raíz firmada en almacenamiento
 inmutable (secciones~\ref{sec:arq-identidad}
-y~\ref{sec:pc-validacion}).
+y~\ref{sec:arq-recetas}).
 
 \subsection{Escalabilidad}
 \label{sec:qa-escalabilidad}
@@ -270,4 +270,4 @@ Revertir una versión defectuosa limita el impacto en la atención.
 
 \textbf{Diseño.} Despliegue azul-verde, migraciones compatibles y
 separación de medios (secciones~\ref{sec:arq-infra}
-y~\ref{sec:pc-despliegue}).
+y~\ref{sec:vf-plataforma}).

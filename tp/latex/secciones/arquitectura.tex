@@ -4,7 +4,7 @@
 El equipo acordó qué hacer cuando se satura la capacidad de medios,
 cuándo activar el desborde, qué plazos rigen el drenaje y dónde ubicar
 el testigo de quórum
-(secciones~\ref{sec:pc-admision}, \ref{sec:pc-despliegue} y~\ref{sec:vf-sitios}).
+(secciones~\ref{sec:pc-admision}, \ref{sec:vf-plataforma} y~\ref{sec:vf-sitios}).
 
 % ---------------------------------------------------------------------------
 % PLANTILLA POR COMPONENTE (copiar en cada subsección):
@@ -233,7 +233,7 @@ registro de recetas. El publicador del outbox envía referencias de
 operaciones confirmadas a JetStream y el conector FHIR las usa para
 publicar el documento clínico autorizado
 (secciones~\ref{sec:arq-hc}, \ref{sec:arq-custodia}
-y~\ref{sec:pc-validacion}).
+y~\ref{sec:arq-recetas}).
 
 \subsubsection{Vista de desarrollo}
 \label{sec:vista-desarrollo}
@@ -260,7 +260,7 @@ unidad Quadlet fija la versión por el \emph{digest} de la imagen, lo
 que permite promover a producción el mismo artefacto usado en
 preproducción. Podman y systemd ejecutan las unidades en sus zonas
 correspondientes. La promoción y la reversión con consultas activas
-se desarrollan en la sección~\ref{sec:pc-despliegue}.
+se desarrollan en la sección~\ref{sec:vf-plataforma}.
 
 \subsection{Plano de medios}
 \label{sec:arq-medios}
@@ -514,7 +514,7 @@ cifrado. El proceso completo es el siguiente:
         cuadro (sección~\ref{sec:pc-control-salas}).
   \item \textbf{Drenado y cierre.} Durante un despliegue, el SFU deja de
         recibir salas nuevas y atiende las activas hasta que terminan
-        (sección~\ref{sec:pc-despliegue}). Al cerrar la consulta, el
+        (sección~\ref{sec:vf-plataforma}). Al cerrar la consulta, el
         orquestador libera la capacidad y borra la asignación.
 \end{enumerate}
 Si se pierde la autoridad sobre la asignación, porque caen todas las
@@ -1691,8 +1691,54 @@ no se lee.
         posibles son los de la tabla~\ref{tab:validacion-farmacias}. En los medicamentos
         controlados, el farmacéutico verifica además el DNI del portador.
   \item \textbf{Después.} Se publica el aviso al paciente. La entrega y su
-        registro los hace la farmacia.
+        registro los hace la farmacia. Si la misma receta se presenta dos
+        veces, la plataforma registra dos validaciones: para acreditar una
+        entrega se consulta el registro de dispensa de la farmacia
+        (figura~\ref{fig:validacion-farmacias}).
 \end{enumerate}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth,height=0.55\textheight,keepaspectratio]{validacion-farmacias-secuencia.png}
+  \caption{Secuencia de validación cuando se encuentra el PDF en el registro.}
+  \label{fig:validacion-farmacias}
+\end{figure}
+
+\begin{table}[H]
+  \centering
+  \captionsetup{position=top,skip=6pt}
+  \caption{Resultados de la validación en farmacia.}
+  \label{tab:validacion-farmacias}
+  \small
+  \begin{tabularx}{\textwidth}{@{}
+    >{\raggedright\arraybackslash\bfseries}p{0.35\textwidth}
+    @{\hspace{1.25em}}>{\raggedright\arraybackslash}X@{}}
+    \toprule
+    Resultado & \textbf{Cuándo se muestra} \\
+    \midrule
+    Vigente & La firma es válida, el estado está confirmado con datos
+    actualizados y la receta cumple la política aplicable. \\
+    \addlinespace[5pt]
+    Anulada o vencida & El registro actualizado confirma
+    ese estado. \\
+    \addlinespace[5pt]
+    Firma digital verificada\newline\textnormal{Vigencia sin confirmar} &
+    La firma pudo verificarse y los datos disponibles son insuficientes
+    para confirmar el estado actual. \\
+    \addlinespace[5pt]
+    Vigencia sin confirmar & La receta está ausente de una réplica
+    atrasada y el primario está inaccesible. \\
+    \addlinespace[5pt]
+    No emitida & El primario confirma la ausencia de la receta. En el
+    ingreso manual se devuelve la misma respuesta si el DNI no coincide,
+    para proteger la privacidad del paciente. \\
+    \addlinespace[5pt]
+    Validación rechazada & La firma es inválida, falta evidencia exigida
+    por la política o la auditoría no se pudo confirmar. Una firma
+    inválida genera una alerta de seguridad. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
 
 \paragraph{Comportamiento ante fallas.}
 
@@ -1818,7 +1864,7 @@ objetivo propuesto de \(p_{95}<2\)~s. \textbf{Auditabilidad}
 (sección~\ref{sec:qa-auditabilidad}): cada validación guarda el actor, la
 farmacia, la receta, la versión de la política y el resultado; en modo
 degradado, JetStream confirma el evento antes de responder. El flujo con su diagrama de secuencia
-se desarrolla en la sección~\ref{sec:pc-validacion}.
+se desarrolla a continuación.
 
 \subsubsection{Acceso y visualización de estudios}
 \label{sec:arq-estudios}
@@ -2254,7 +2300,7 @@ como alternativa. Los profesionales usan autenticación multifactor y el
 sistema verifica su matrícula en REFEPS. Cada usuario del portal de
 farmacias tiene una cuenta individual con WebAuthn vinculada a un
 establecimiento habilitado. Su alcance se limita a verificar la receta
-presentada (sección~\ref{sec:pc-validacion}).
+presentada (sección~\ref{sec:arq-recetas}).
 
 Keycloak asigna los roles generales. Durante la reserva, el médico asignado
 queda habilitado para establecer la llamada. El núcleo habilita la lectura
@@ -2524,7 +2570,7 @@ PAdES-B-LT. Para conservar esa evidencia en el archivo se agregan sellos
 de tiempo de archivo mediante PAdES-B-LTA. La farmacia puede verificar
 la firma con la evidencia incorporada y consultar la vigencia de la
 receta en el registro de la plataforma. La verificación habitual
-prescinde de llamadas al certificador (sección~\ref{sec:pc-validacion}).
+prescinde de llamadas al certificador (sección~\ref{sec:arq-recetas}).
 
 \paragraph{Alternativas y justificación.}\leavevmode\par
 
@@ -2677,7 +2723,7 @@ aprobados por el médico y se conservan el PDF firmado, la huella y
 la evidencia de validación. Las claves de la plataforma quedan
 separadas de la credencial del prescriptor
 \cite[arts.~1--4]{ley27553-2020}\cite[arts.~2, 5 y 7--9]{ley25506-2001}
-(secciones~\ref{sec:arq-custodia} y~\ref{sec:pc-validacion}).
+(secciones~\ref{sec:arq-custodia} y~\ref{sec:arq-recetas}).
 
 \paragraph{Registro e interoperabilidad de la receta.}
 El diseño contempla la inscripción de los roles que correspondan en
@@ -2775,7 +2821,7 @@ mantener un entorno representativo y repetir los ensayos cuando cambien
 el despliegue o los contratos
 \cite[unidad~2, «Attribute Driven Design»]{EXT-001}.
 La reversión con llamadas activas se describe en la
-sección~\ref{sec:pc-despliegue}.
+sección~\ref{sec:vf-plataforma}.
 
 \subsection{Cómo la arquitectura resuelve cada atributo}
 \label{sec:arq-atributos}
@@ -2827,6 +2873,6 @@ de diseño y la sección que la desarrolla.
   secciones~\ref{sec:pc-admision} y~\ref{sec:pc-escrituras}. \\
   Mantenibilidad &
   Imágenes reproducibles, cambio gradual, drenaje y posibilidad de
-  reversión. Véase sección~\ref{sec:pc-despliegue}. \\
+  reversión. Véase sección~\ref{sec:vf-plataforma}. \\
   \bottomrule
 \end{xltabular}
