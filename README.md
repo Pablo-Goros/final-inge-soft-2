@@ -15,8 +15,7 @@ decisiones de arquitectura y el material de referencia para fundamentarlas.
 
 El informe se edita en `tp/latex/secciones/` y se compila desde
 `tp/latex/informe.tex`. Las decisiones que afectan varias secciones se
-registran en `tp/decisiones/` y se enlazan desde el informe. Las figuras
-se guardan en `tp/recursos/`.
+registran en `tp/decisiones/`. Las figuras se guardan en `tp/recursos/`.
 
 ## Incorporar material
 

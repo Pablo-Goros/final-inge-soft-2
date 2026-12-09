@@ -260,9 +260,8 @@ ITU-T G.114 considera aceptable para la mayoría de las aplicaciones una
 demora de hasta 150~ms en un sentido. Entre 150 y 400~ms la demora se
 percibe, y por encima de 400~ms deja de ser aceptable \cite{itu-g114}.
 Por eso el modo solo audio, que ya es una degradación declarada, admite
-hasta 300~ms. Fijar estos umbrales atiende la devolución de un antecedente
-que no indicaba cuánta demora implicaba perder rendimiento \cite{PR-010}. Con 200 consultas, el plano de medios reenvía
-unos 800~Mbps en cada dirección.
+hasta 300~ms. Con 200 consultas, el plano de medios reenvía unos 800~Mbps
+en cada dirección.
 
 El tramo que más fluctúa es el acceso del paciente rural, por 4G débil,
 satelital o sin saldo de datos, y la plataforma no lo controla. Además,
@@ -603,9 +602,7 @@ El quórum permite confirmar un solo cambio de destino por generación y
 agrega la latencia entre los tres sitios a cada escritura
 \cite{etcd-garantias}. Separar el etcd de medios del clínico evita que
 mover una sala dependa de recuperar el primario de la base. Se prefiere
-suspender admisiones a arriesgar una sala partida. Documentar la
-asignación y la conmutación de punta a punta atiende la devolución de un
-antecedente que no explicaba el balanceo de los SFU \cite{PR-005}.
+suspender admisiones a arriesgar una sala partida.
 
 \Needspace{10\baselineskip}
 \paragraph{Verificación.}

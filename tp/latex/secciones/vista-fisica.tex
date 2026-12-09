@@ -46,9 +46,8 @@ Véanse las secciones~\ref{sec:pc-control-salas},
 
 Antes de contratar, se verifican las rutas físicas de fibra,
 la dependencia entre operadores, la energía y la intervención local.
-También se mide el RTT entre núcleos. El antecedente de Liquidación de
-Haberes aporta el criterio de contratar redundancia física y tiempos
-de intervención mediante SLA \cite[\S\S~4.2.1 y 4.2.6]{PR-003}.
+También se mide el RTT entre núcleos. El SLA debe fijar la redundancia
+física y los tiempos de intervención.
 
 \subsection{Bordes y desborde nacional}
 \label{sec:vf-bordes}
@@ -72,13 +71,11 @@ a IaaS \cite[p.~1]{PR-001}.
 Se evalúa la zona local de AWS en Buenos Aires
 (\texttt{us-east-1-bue-1a}). El diseño de desborde usa instancias
 EC2 con disco de arranque EBS gp2, una subred pública de VPC con salida
-local a Internet y una IPv4 pública por nodo. El DNS y la asignación de
-salas siguen en los núcleos propios
-\cite[Sudamérica, Buenos Aires]{aws-zonas-locales}
-\cite{aws-servicios-zonas-locales,aws-salida-local}.
-El \emph{Internet Gateway} traduce la IPv4 pública a la privada del
-nodo \cite[IP addresses and NAT]{aws-gateway-vpc}. La admisión de esta
-candidata depende de verificar que el mapeo fijo permita anunciar los
+local a Internet y una IPv4 pública por nodo
+\cite[Sudamérica, Buenos Aires]{aws-zonas-locales}\cite{aws-salida-local}.
+El DNS y la asignación de salas siguen en los núcleos propios. La
+admisión de esta candidata depende de verificar que el mapeo entre la
+dirección pública y la privada permita anunciar los
 candidatos ICE y establecer medios por UDP y por TURN/TLS. Se ensaya
 también el alta de nodos al perder acceso al plano de control de la
 región padre \texttt{us-east-1}. La reserva propia cubre la recuperación
@@ -178,17 +175,13 @@ directo o por relay. El balanceador de ingreso se ocupa de HTTPS
 y WSS. Los clientes tienen una lista autenticada de los ingresos
 nacionales para probar el sitio alternativo aunque el DNS haya
 quedado en caché. La prueba corta el ingreso activo y comprueba
-que ambos participantes recuperen el mismo destino de sala. La
-devolución de Clases Virtuales muestra la importancia de explicitar
-el trayecto externo cuando el control de medios asigna un SFU
-\cite[observaciones sobre Kubernetes y balanceo]{PR-005}.
+que ambos participantes recuperen el mismo destino de sala.
 
 Quadlet fija cada imagen por digest y systemd gestiona su ciclo de
 vida. La imagen de sistema común usa arranque verificado y se
 provisiona con OpenTofu para las VMs. Ansible aplica la configuración
 por tipo de host. Se prueba que una imagen sin firma válida sea
-rechazada y que pueda volver a arrancar la última versión aprobada
-\cite{podman-quadlet}.
+rechazada y que pueda volver a arrancar la última versión aprobada.
 Durante actualizaciones se drenan los hosts de medios, se reemplaza
 la señalización por lotes y se mantiene la compatibilidad clínica
 durante el cambio azul-verde. Los componentes con estado se
@@ -210,8 +203,8 @@ otro en Córdoba y un tercero en el testigo de quórum de Gran Mendoza
 (Cuyo). El testigo aloja dos VMs con redes y credenciales separadas.
 La elección del establecimiento exige verificar que sus rutas físicas,
 operadores, tránsito, energía y acceso operativo sean independientes
-de ambos núcleos. Cada mayoría requiere dos votos
-\cite{etcd-quorum}. Con un voto en cada núcleo, la promoción exigiría
+de ambos núcleos. La mayoría de los tres votos requiere dos. Con un voto
+en cada núcleo, la promoción exigiría
 que ambos estuviesen disponibles. Concentrar dos votos en un núcleo
 solo cubriría la caída del otro. La promoción clínica exige además
 una réplica elegible y evidencia de que el primario anterior quedó
@@ -296,8 +289,6 @@ establecer una ruta ICE. Se agregan estadísticas de clientes por sitio y
 por ruta para observar reconexiones, cierres y degradaciones sin incluir
 contenido ni identificadores clínicos.
 
-La devolución de Campañas SMS señaló que las métricas de disponibilidad
-debían permitir evaluar el nivel de servicio \cite[devolución]{PR-007}.
 En el ensayo se provoca por separado una pérdida de medios y una pérdida
 del acuse remoto de escrituras, manteniendo HTTPS disponible. También se
 aísla cada núcleo y se verifica que el aviso llegue aunque su colector

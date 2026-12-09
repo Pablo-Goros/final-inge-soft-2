@@ -1,11 +1,9 @@
 \section{Arquitectura candidata}
 \label{sec:arquitectura}
 
-Las decisiones de la arquitectura candidata se documentan en
-\nolinkurl{decisiones/propuesta/}.
-Los acuerdos registrados en \nolinkurl{decisiones/aceptado/} fijan la
-espera por saturación de medios, la activación del desborde, los plazos
-de drenaje y la ubicación del testigo de quórum
+El equipo acordó qué hacer cuando se satura la capacidad de medios,
+cuándo activar el desborde, qué plazos rigen el drenaje y dónde ubicar
+el testigo de quórum
 (secciones~\ref{sec:pc-admision}, \ref{sec:pc-despliegue} y~\ref{sec:vf-sitios}).
 
 % ---------------------------------------------------------------------------
@@ -21,7 +19,7 @@ de drenaje y la ubicación del testigo de quórum
 %   la motiva, con cifras cuando haga falta.
 % \paragraph{Debilidades.} Qué se paga y cómo se mitiga.
 % \paragraph{Atributos que resuelve.} Referencia a la sección de atributos.
-% \paragraph{Referencias.} Decisión, fuentes de la materia, normas.
+% Citar las fuentes junto con las afirmaciones que fundamentan.
 % ---------------------------------------------------------------------------
 
 \subsection{Visión general y estilo arquitectónico}
@@ -75,7 +73,7 @@ que los permisos impidan acceder al historial clínico y al HSM.
 \label{sec:arq-c4}
 
 El modelo C4 describe el sistema en niveles de detalle creciente
-\cite{brown-c4}\cite[unidad~3, «Estándar C4» y «Estándar 4+1»]{EXT-001}. El contexto muestra quién usa la plataforma y con
+\cite{brown-c4}. El contexto muestra quién usa la plataforma y con
 qué sistemas externos se integra. Los contenedores muestran las unidades
 que se despliegan y los protocolos que las unen. Los componentes detallan
 los dos contenedores cuya lógica interna sostiene los puntos críticos:
@@ -195,10 +193,9 @@ continua.
 \label{sec:arq-4mas1}
 
 El modelo 4+1 organiza la descripción de la arquitectura en cuatro
-vistas relacionadas mediante escenarios \cite[pp.~42--43]{kruchten1995}
-\cite[unidad~3, «Estándar 4+1»]{EXT-001}. Las vistas lógica y de
-desarrollo describen las responsabilidades y dependencias de los módulos
-y la organización del código y su empaquetado
+vistas relacionadas mediante escenarios \cite[pp.~42--43]{kruchten1995}.
+Las vistas lógica y de desarrollo describen las responsabilidades y
+dependencias de los módulos y la organización del código y su empaquetado
 (secciones~\ref{sec:vista-logica} y~\ref{sec:vista-desarrollo}).
 La vista física ubica los servicios en sitios, nodos y zonas de red
 (sección~\ref{sec:vista-fisica}). Los puntos críticos reúnen la vista
@@ -289,8 +286,7 @@ si cae el otro (sección~\ref{sec:vf-video}). Una consulta media de
 10~minutos suma unos 300~MB de video entre los dos sentidos. Con
 700.000 consultas por año, los SFU reenvían unos 210~TB anuales. La
 plataforma no graba las llamadas, así que ese volumen es tránsito y no
-ocupa almacenamiento. Estimar el peso del video atiende la devolución de
-un antecedente que no lo dimensionaba \cite{PR-010}.
+ocupa almacenamiento.
 
 \subsubsection{Topología y servidor de medios}
 \label{sec:arq-medios-topologia}
@@ -357,10 +353,10 @@ Los clientes cifran cada cuadro con SFrame antes de empaquetarlo, y
 DTLS-SRTP protege además cada tramo hasta el SFU \cite{rfc9605}. El SFU
 lee los encabezados RTP, los informes RTCP y las extensiones que necesita
 para reenviar y estimar el ancho de banda, pero no el contenido. El
-agente del SFU, en Node.js, administra los \emph{workers} de C++, publica
-el latido del host y ejecuta las órdenes de la señalización. Cada host
-atiende en un \texttt{WebRtcServer}, con un puerto UDP y uno TCP por
-\emph{worker} y una IP pública estable.
+agente del SFU, en Node.js, administra los \emph{workers} de C++
+\cite{mediasoup-escalado}, publica el latido del host y ejecuta las órdenes
+de la señalización. Cada host atiende en un \texttt{WebRtcServer}, con un
+puerto UDP y uno TCP por \emph{worker} y una IP pública estable.
 
 coturn corre en varias instancias por núcleo, con UDP~3478, TCP y
 TLS~443 \cite{rfc8656}. Acepta solo credenciales efímeras firmadas con
@@ -394,9 +390,7 @@ Frente a C, el cifrado por cuadro impide que un SFU comprometido o el
 operador de la infraestructura vean la consulta. Frente a E y F, D tiene
 un solo camino de medios y un solo modelo de cifrado. mediasoup y coturn
 son software libre sobre servidores propios, como exige la restricción
-de usar solo IaaS en nube pública \cite[p.~1]{PR-001}. Documentar la implementación de TURN
-responde a la devolución de un antecedente que no la detallaba
-\cite{PR-005}.
+de usar solo IaaS en nube pública \cite[p.~1]{PR-001}.
 
 \paragraph{Debilidades.}
 \begin{itemize}[nosep]
@@ -428,24 +422,12 @@ Seguridad (sección~\ref{sec:qa-seguridad}), rendimiento
 (sección~\ref{sec:qa-tolerancia}). El comportamiento de la llamada se
 desarrolla en la sección~\ref{sec:pc-video}.
 
-\paragraph{Referencias.}
-\nolinkurl{topologia-de-transmision-de-video.md} documenta la elección
-de topología. La consigna y el antecedente de Clases Virtuales motivan el
-escenario de medios
-\cite[pp.~1--2]{PR-001}\cite[pp.~13--14]{PR-004}\cite{PR-005}.
-La implementación se apoya en SFrame, TURN y la documentación de los
-servidores de medios \cite{rfc9605,rfc8656,mediasoup-escalado,coturn}.
-
 \subsubsection{Asignación de servidores de medios}
 \label{sec:arq-medios-asignacion}
 
 \paragraph{Responsabilidad.}
 Decidir qué SFU atiende cada sala, por qué camino llega cada paquete,
-dónde queda registrada la decisión y qué pasa cuando un SFU cae. La
-devolución de un antecedente calificó de omisión crítica no documentar
-este proceso de punta a punta para un SFU con estado \cite{PR-005}. Por
-eso cada paso nombra el software, el protocolo y el lugar donde se
-guarda el estado.
+dónde queda registrada la decisión y qué pasa cuando un SFU cae.
 
 \Needspace{10\baselineskip}
 \paragraph{Opciones analizadas.}
@@ -597,12 +579,6 @@ fallas (sección~\ref{sec:qa-tolerancia}), escalabilidad
 (sección~\ref{sec:qa-seguridad}). La falla del control se desarrolla en
 la sección~\ref{sec:pc-control-salas}.
 
-\paragraph{Referencias.}
-\nolinkurl{asignacion-de-servidores-de-medios.md} documenta el procedimiento.
-El diseño responde a la consigna y a la devolución de Clases Virtuales
-\cite[pp.~1--2]{PR-001}\cite{PR-005}, y usa las garantías de etcd y los
-mecanismos de ICE \cite{etcd-garantias,rfc8445}.
-
 \subsubsection{Balanceo de la señalización}
 \label{sec:arq-medios-senalizacion}
 
@@ -660,7 +636,7 @@ A. Cualquier nodo, con un sujeto NATS por sala & Nodos intercambiables; la recon
 \textbf{A'. A con JetStream como secuenciador (elegida)} & Orden total por sala y recuperación al reconectar, sin líder ni estado en el nodo & JetStream entra en el camino de las admisiones y las rotaciones de claves \\
 B. Hash por sala en HAProxy & Sin bus en el caso normal; el nodo dueño ordena en memoria & La sala viaja en la URL antes de autenticar; el estado muere con el nodo; cada despliegue remapea salas; igual necesita el bus para revocar \\
 Señalización dentro del SFU o del orquestador & Menos procesos & Acopla los modos de falla del medio, o junta el WSS público con el único escritor de la asignación \\
-Redis Pub/Sub o Streams & Conocido; lo usaba un antecedente \cite{PR-004} & Réplica asíncrona que pierde mensajes confirmados al conmutar; un clúster más que operar \\
+Redis Pub/Sub o Streams & Pub/Sub para mensajes efímeros o Streams para conservarlos & Réplica asíncrona que pierde mensajes confirmados al conmutar; un clúster más que operar \\
 \bottomrule
 \end{xltabular}}
 
@@ -704,7 +680,7 @@ DPoP, porque muchos pacientes comparten IP detrás de un CGNAT móvil.
         reconexión, sin perder mensajes de estado: \(p_{95}<2\)~s y
         ninguna rotación de claves.
   \item \textbf{Cero fluctuación.} El orden total por sala evita que el
-        grupo MLS se bifurque \cite{rfc9420,rfc9750}.
+        grupo MLS se bifurque \cite{rfc9420}.
   \item \textbf{Protección.} La autenticación con DPoP ocurre antes de
         suscribirse a nada y la URL no expone la sala. La señalización
         transporta los mensajes MLS, pero no puede agregar miembros al
@@ -732,12 +708,6 @@ DPoP, porque muchos pacientes comparten IP detrás de un CGNAT móvil.
 Disponibilidad (sección~\ref{sec:qa-disponibilidad}), tolerancia a
 fallas (sección~\ref{sec:qa-tolerancia}) y seguridad
 (sección~\ref{sec:qa-seguridad}).
-
-\paragraph{Referencias.}
-\nolinkurl{balanceo-de-senalizacion.md} documenta la elección.
-Se consideraron el informe y la devolución de Clases Virtuales
-\cite[p.~17]{PR-004}\cite{PR-005}. El orden de los mensajes de claves
-responde a los requisitos de MLS \cite{rfc9420,rfc9750}.
 
 \subsubsection{Adaptación a conectividad limitada}
 \label{sec:arq-medios-adaptacion}
@@ -787,7 +757,7 @@ en pausa (tabla~\ref{tab:escalera}). El emisor aplica el nivel en su
 codificador. Si se degrada la bajada del receptor, la señalización le
 envía al emisor un tope de bitrate según la estimación del SFU hacia ese
 receptor, cada 1 o 2~s. El audio usa Opus con corrección de errores
-propia y redundancia RED \cite{rfc2198}, y siempre una tasa variable
+propia y redundancia RED, y siempre una tasa variable
 restringida, que reduce lo que revela el tamaño de los paquetes. En
 solo audio se agregan paquetes de 40~ms y supresión de silencios (DTX).
 El video recupera pérdidas con NACK y RTX en el tramo corto hasta el SFU.
@@ -831,12 +801,6 @@ Rendimiento (sección~\ref{sec:qa-rendimiento}), tolerancia a fallas
 (sección~\ref{sec:qa-seguridad}) y usabilidad
 (sección~\ref{sec:qa-usabilidad}). El detalle de la escalera y de la
 reconexión está en la sección~\ref{sec:pc-video}.
-
-\paragraph{Referencias.}
-\nolinkurl{adaptacion-a-conectividad-limitada.md} desarrolla los modos
-degradados. La continuidad exigida por la consigna \cite[p.~2]{PR-001}
-motiva el uso de redundancia de audio y un presupuesto de latencia
-\cite{rfc2198,itu-g114}.
 
 \subsubsection{Tecnologías del plano de medios}
 \label{sec:arq-medios-tecnologias}
@@ -1207,11 +1171,6 @@ las llamadas en curso no se interrumpen. La secuencia de admisión, los
 estados de la consulta y la reconexión se desarrollan en la
 sección~\ref{sec:pc-admision}.
 
-\paragraph{Referencias.}
-\nolinkurl{admision-y-recuperacion-de-consultas.md} documenta cómo se
-protege la continuidad de la consulta exigida por la consigna
-\cite[p.~2]{PR-001}.
-
 \subsubsection{Historia clínica}
 \label{sec:arq-hc}
 
@@ -1248,10 +1207,6 @@ para reunir los antecedentes.
         \cite{dto393-2023}: HC federal interoperable; los sistemas de HC
         electrónica se inscriben en el Registro de Dominios de
         Interoperabilidad en Salud.
-  \item Res.~SGS 115/2019 \cite{res115-2019}: crea la Red Nacional de Salud
-        Digital, su bus de interoperabilidad, la federación de pacientes y
-        el Registro de Dominios. La Res.~680/2018 \cite{res680-2018} aprueba
-        los estándares (HL7 FHIR, SNOMED CT).
   \item Solo IaaS: todo el software es libre y se opera sobre VMs propias.
 \end{itemize}
 
@@ -1337,8 +1292,6 @@ M4. \emph{Event sourcing} & Inmutabilidad inherente & Proyecciones eventualmente
 
 Ninguna operación del caso necesita una base de documentos: son lecturas por
 paciente e inserciones, y la flexibilidad del cuerpo ya la da \texttt{jsonb}.
-Se evita así el defecto que la cátedra señaló en un antecedente que no justificó el
-uso de MongoDB \cite{PR-005}.
 
 \paragraph{Opciones analizadas: firma de cierre.}
 La firma digital da presunción de autoría e integridad (Ley 25.506, arts.~7
@@ -1585,19 +1538,6 @@ cae, la consulta sigue con la HC propia. \textbf{Rendimiento}
 conexión clínica, separada de los medios. El comportamiento ante la caída de
 un sitio se desarrolla en la sección~\ref{sec:pc-escrituras}.
 
-\paragraph{Referencias.}
-\nolinkurl{historia-clinica-alcance-y-persistencia.md} documenta la
-elección de alcance y motor. La consigna y el antecedente de Clases
-Virtuales fundamentan el escenario y la comparación de persistencia
-\cite[p.~2]{PR-001}\cite{PR-005}.
-Los apuntes tratan el escalamiento de bases relacionales y las
-alternativas no relacionales
-\cite[unidad~5, «Escalamiento de Bases Relacionales» y «Bases No Relacionales»]{EXT-001}.
-El marco regulatorio se desarrolla en la
-sección~\ref{sec:arq-marco-regulatorio}. Los perfiles de interoperabilidad
-provienen de los estándares nacionales y la guía AR Core
-\cite{res680-2018,res115-2019,guia-arcore}.
-
 \subsubsection{Registro y validación de recetas}
 \label{sec:arq-recetas}
 
@@ -1612,10 +1552,9 @@ del médico se desarrollan en la sección~\ref{sec:arq-custodia}.
 La consigna pide recetas con firma digital validada al instante por
 farmacias adheridas y operación continua \cite[p.~2]{PR-001}. Con 200 salas de 10
 minutos cierran unas 20 consultas por minuto y se supone que el 60\,\%
-termina con receta, a partir de dos muestras de telemedicina (56\,\%
-\cite{khairat2024} y 58,9\,\% \cite{busso2022}), con un escenario
-alternativo de 12\,\% (sección~\ref{sec:sup-carga}): se emiten unas 12
-recetas por minuto, $\approx 0{,}2$ por segundo. La carga del portal depende
+termina con receta. En ese escenario se emiten unas 12 recetas por minuto,
+$\approx 0{,}2$ por segundo. También se ensaya un escenario de 12\,\%
+(sección~\ref{sec:sup-carga}). La carga del portal depende
 de cuándo y cuántas veces se presenta cada receta; ese perfil y el costo de
 la verificación PAdES quedan por medir (sección~\ref{sec:sup-pendientes}).
 
@@ -1666,10 +1605,9 @@ exponer la DMZ a archivos externos.
 EU DSS (Java, LGPL-2.1) permite validar PAdES en el entorno del núcleo.
 pyHanko requeriría otro entorno de ejecución y depende de un mantenedor
 principal. iText requiere licencia AGPL o comercial. Implementar la
-validación con PDFBox y BouncyCastle obligaría a tratar por cuenta
-propia vulnerabilidades como las alteraciones por guardado incremental
-y los \emph{shadow attacks}, que afectaron a la mayoría de los visores
-y validadores evaluados \cite{mladenov2019,mainka2021}.
+validación con PDFBox y BouncyCastle obligaría a desarrollar y mantener
+la política PAdES y los controles para que la vista del farmacéutico
+corresponda con el contenido firmado.
 
 Las reglas por jurisdicción se publican como datos versionados en un
 paquete firmado. Esto evita publicar una versión de la aplicación por
@@ -1687,9 +1625,6 @@ EU DSS valida según ETSI EN 319 102-1 \cite{etsi-en-319-102-1}, funciona sin re
 propios, admite una política de validación por jurisdicción y genera un
 reporte que queda como evidencia. El rol \comp{firma} usa la misma
 biblioteca para generar la firma (sección~\ref{sec:arq-custodia}).
-Las reglas como datos siguen el criterio del informe
-de final de Liquidación de Haberes, que parametriza la firma por
-jurisdicción \cite[sección~7.2.2]{PR-003}.
 
 \paragraph{Implementación elegida.}
 \begin{enumerate}[nosep]
@@ -1913,7 +1848,7 @@ Cuenta de farmacéutico comprometida & Límite de tasa, alerta por volumen y baj
         otras dos vías de lectura.
   \item Quedan preguntas legales por verificar: jurisdicción de una receta
         interprovincial, vigencia por provincia, requisitos de
-        psicotrópicos (Ley 19.303 \cite{ley19303-1971}) y si ReNaPDiS exige
+        psicotrópicos y si ReNaPDiS exige
         que alguien informe la dispensa (sección~\ref{sec:sup-pendientes}).
 \end{itemize}
 
@@ -1956,12 +1891,6 @@ objetivo propuesto de \(p_{95}<2\)~s. \textbf{Auditabilidad}
 farmacia, la receta, la versión de la política y el resultado; en modo
 degradado, JetStream confirma el evento antes de responder. El flujo con su diagrama de secuencia
 se desarrolla en la sección~\ref{sec:pc-validacion}.
-
-\paragraph{Referencias.}
-\nolinkurl{registro-y-validacion-de-recetas.md} documenta el diseño del
-registro y del portal. El marco regulatorio se desarrolla en la
-sección~\ref{sec:arq-marco-regulatorio}. Las fuentes de la estimación de
-carga y de la elección del validador se citan junto a esas decisiones.
 
 \subsubsection{Acceso y visualización de estudios}
 \label{sec:arq-estudios}
@@ -2171,8 +2100,8 @@ carga de unas decenas de estudios simultáneos, y su auditoría duplicaría la
 del núcleo clínico, que ya audita en la misma transacción que cada
 operación. Se elige Orthanc, un servidor DICOM liviano escrito en C++ (GPLv3
 o posterior), con el índice en una base PostgreSQL propia, separada de la
-clínica, mediante su \emph{plugin} oficial (AGPLv3 o posterior)
-\cite{orthanc-licencias}. Aporta el índice de estudios, series e
+clínica, mediante su \emph{plugin} oficial (AGPLv3 o posterior).
+Aporta el índice de estudios, series e
 instancias, una API REST para que el trabajador lea cada estudio y la base
 para recibir estudios por DICOM si se habilita O3. Se usa solo como puerta de
 entrada: guarda en su disco local mientras dura la ingesta, y un trabajador
@@ -2386,12 +2315,6 @@ avisa cuando un estudio está incompleto o no coincide con el paciente. La inges
 flujo de lectura, el presupuesto de descarga por nivel y las fallas
 durante la consulta se desarrollan en la
 sección~\ref{sec:pc-estudios}.
-
-\paragraph{Referencias.}
-\nolinkurl{acceso-y-visualizacion-de-estudios.md} documenta las decisiones
-de ingesta y entrega. La resolución de los flujos de punta a punta
-responde al nivel de detalle exigido por la consigna y a la devolución
-de Clases Virtuales \cite[pp.~1--2]{PR-001}\cite{PR-005}.
 
 \subsection{Seguridad}
 \label{sec:arq-seguridad}
@@ -2772,9 +2695,7 @@ que exige demostrar la independencia de los sitios y la custodia de
 claves. Se evalúa IaaS nacional para el desborde de medios. La reserva
 para recuperar el pico se instala en los dos núcleos según
 la carga acordada (sección~\ref{sec:vf-sitios}). La restricción de nube
-pública proviene de la consigna \cite[p.~1]{PR-001}. El informe de
-Liquidación de Haberes y RRHH aporta un antecedente de comparación
-de tecnologías \cite[\S\S~4.2.1 y 4.2.6]{PR-003}.
+pública proviene de la consigna \cite[p.~1]{PR-001}.
 
 \paragraph{Ejecución y observación.}
 Los contenedores OCI se ejecutan con Podman y unidades Quadlet de systemd.
@@ -2895,7 +2816,7 @@ proveedor de firma o algún controlador indispensable impide operar con
 Java~25. La imagen OCI y los parches exactos se fijan tras pasar en Linux
 las pruebas de módulos, JDBC, firma remota, acceso PKCS\#11 para las
 claves de plataforma y validación con certificados argentinos
-\cite{temurin-soporte,spring-boot-requisitos,spring-modulith-2,eu-dss-64}.
+\cite{spring-boot-requisitos,eu-dss-64}.
 
 Java concentra la lógica transaccional y la verificación PAdES.
 Node.js~24 LTS y TypeScript alojan la señalización, el orquestador y el
@@ -2905,14 +2826,13 @@ mantener un puente hacia esa API. Llevar todo a Node.js separaría la
 validación PAdES en otro proceso o exigiría sustituir EU DSS. Los dos
 entornos tienen ciclos de mantenimiento e imágenes propios. Sus
 contratos se verifican por HTTP y NATS, con mensajes versionados
-y sin acceso desde medios a tablas clínicas
-\cite{nodejs-versiones,mediasoup-instalacion}.
+y sin acceso desde medios a tablas clínicas.
 
 El núcleo usa Temurin~25 (GPLv2 con Classpath Exception) y Spring
 Boot~4.0 con Spring MVC, Security y JDBC. Spring Modulith~2.0
 (Apache~2.0) permite mantener transacciones locales y comprobar
-dependencias y ciclos entre módulos en integración continua
-\cite{spring-modulith}. El rol \comp{validacion} comparte esa base y
+dependencias y ciclos entre módulos en integración continua. El rol
+\comp{validacion} comparte esa base y
 usa EU DSS~6.4 (LGPL-2.1) con PDFBox para verificar PAdES
 (sección~\ref{sec:arq-recetas}).
 
