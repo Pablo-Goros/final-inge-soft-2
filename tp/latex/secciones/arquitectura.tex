@@ -207,8 +207,9 @@ residencia nacional certificada.
 
 Preasignar una reserva en el otro núcleo evita calcular destinos durante
 la ráfaga de reconexión. Mantener transportes abiertos sería más rápido
-al conmutar, pero duplicaría el estado DTLS. Las claves de cuadro se
-conservan. El costo es negociar ICE y DTLS durante la conmutación, mantener
+al conmutar, pero duplicaría el estado DTLS. Si el ensayo no recupera los medios en
+menos de 3~s ante la caída de un host, se reabre la variante con
+transportes precalentados. Las claves de cuadro se conservan. El costo es negociar ICE y DTLS durante la conmutación, mantener
 capacidad ociosa y pagar el viaje al quórum en cada asignación. Se propone
 p95 inferior a 300~ms desde la admisión hasta los parámetros ICE. La
 pérdida de autoridad limita ingresos y reasignaciones, con las condiciones
@@ -303,9 +304,13 @@ Simulcast consume más subida y SVC exige verificar el costo de codificar
 en clientes de gama baja. Se acepta el retardo estimado de 1 a 2~s para
 propagar un nuevo tope. Si se incumple el objetivo de adaptación o cambia
 el número de participantes, se reconsidera simulcast. La propuesta
-prescinde del respaldo telefónico porque un gateway convencional
-expondría el audio o sus claves. Quien pierda la conectividad IP deberá
-reconectarse para continuar. La escalera, la recuperación de paquetes y
+prescinde del respaldo telefónico: FreeSWITCH y Asterisk no implementan
+SFrame ni MLS, de modo que un gateway dentro del grupo cifrado pondría
+claves en un servidor, y uno en una conexión separada dejaría el audio
+legible en la red telefónica, con costo por minuto y contrato con una
+operadora. Un paciente con voz celular y sin datos útiles queda sin atención
+en tiempo real; quien pierda la conectividad IP deberá reconectarse para
+continuar. La escalera, la recuperación de paquetes y
 los ensayos se detallan en la sección~\ref{sec:adaptacion}.
 
 \subsubsection{Tecnologías del plano de medios}
@@ -343,9 +348,9 @@ El núcleo clínico reúne en \comp{api-clinica} cuatro módulos: atención
 (admisión y cola), historia clínica, recetas y estudios. Comparten el clúster PostgreSQL, la
 autorización por consulta y la auditoría en la misma transacción que cada
 operación, y se separan de los medios: ninguna operación clínica viaja por
-la conexión de video. Cada módulo se presenta con su responsabilidad, las
-requisitos y la carga, las opciones analizadas, la implementación elegida,
-sus razones y debilidades, cómo se verificaría y los atributos que resuelve. Los roles \comp{validacion} y \comp{firma}
+la conexión de video. Cada módulo se presenta con su responsabilidad, sus
+requisitos y su carga, la implementación elegida con sus alternativas y
+razones, sus límites y cómo se verificaría. Los roles \comp{validacion} y \comp{firma}
 comparten el código del núcleo, pero se despliegan con imágenes propias.
 
 \subsubsection{Admisión y atención bajo demanda}
@@ -431,9 +436,11 @@ confirma entrada, auditoría e idempotencia juntas. Un servidor FHIR JPA
 independiente o MongoDB separaría esas transacciones y agregaría
 operación; el \emph{event sourcing} puede demorar la lectura de lo recién
 guardado. El costo es mantener el mapeo y garantizar la inmutabilidad con
-roles y disparadores. Se elige firma digital de cierre por su presunción
-de autoría e integridad y por reutilizar el certificado de recetas,
-aceptando la dependencia del certificador.
+roles y disparadores. La firma electrónica no depende de un certificador, pero ante un conflicto
+habría que probar su validez, algo que pesa en un registro de 10~años; se
+elige la firma digital de cierre por su presunción de autoría e integridad
+y por reutilizar el certificado de recetas, aceptando la dependencia del
+certificador.
 
 
 La API reúne el historial propio, el perfil declarado versionado y los
@@ -590,7 +597,11 @@ biblioteca para generar la firma.
 
 Svelte compila la interfaz estática, con escape de contenido y CSP
 estricta. Mantiene la presentación fuera del verificador y reduce el
-código manual y el runtime del cliente. El lector 2D USB en modo HID
+código manual y el runtime del cliente. Generar el HTML en el servidor
+sumaría presentación a la pieza que valida firmas, JavaScript sin framework
+obliga a armar y escapar el HTML a mano, donde suelen aparecer los XSS, y
+React o Vue traen un runtime y un árbol de dependencias mayores al
+componente más expuesto. El lector 2D USB en modo HID
 envía texto y Enter; requiere foco y una distribución de teclado
 compatible. El QR usa caracteres neutros y la SPA detecta un formato
 inválido. La cámara con \texttt{@zxing/browser} y el ingreso manual
@@ -741,11 +752,17 @@ indexa la ingesta y permanece fuera de la lectura; dcm4chee-arc agrega
 WildFly, LDAP y funciones de PACS ajenas al alcance.
 
 Ceph RGW autooperado cubre la API S3 y la retención con Object Lock. Se
-prefiere frente a alternativas con dudas de mantenimiento o cobertura
-de retención; exige operar un clúster por sitio y confirmar las dos
+prefiere frente a MinIO, más simple de operar pero cuya edición
+comunitaria se archivó el 25 de abril de 2026 y se declara sin
+mantenimiento (inadmisible para custodiar datos clínicos 10 años), y frente
+a SeaweedFS y Garage, cuyo soporte de Object Lock con retención es parcial o
+inexistente (conocimiento general, a verificar); exige operar un clúster por sitio y confirmar las dos
 copias desde la aplicación, dado que su réplica es asíncrona. El tránsito
-local de archivos de hasta 1~GB usa disco en Ceph en vez de ocupar memoria
-en Redis. Puede perderse un aporte aún en tránsito si cae el sitio. Lo huérfano
+local de archivos de hasta 1~GB usa disco en Ceph y no Redis, que los
+guardaría en memoria, con un tope de 512~MB por valor (a verificar), y
+sumaría un componente con datos de salud. No se replica porque todavía no es
+historia clínica: replicarlo duplicaría la escritura de archivos que pueden
+rechazarse, y puede perderse un aporte en tránsito si cae el sitio. Lo huérfano
 vence en 24~h. El original saneado y los derivados aceptados se
 conservan cifrados, con claves en OpenBao y Object Lock en modo
 \emph{compliance}; hasta confirmar ambas copias no vence el tránsito

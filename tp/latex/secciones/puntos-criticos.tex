@@ -98,7 +98,9 @@ devuelve el estado que conoce el nuevo primario. Una consulta en curso
 cuya confirmación se perdió vuelve a confirmarse con el evento
 \emph{establecida}, que sigue retenido en JetStream, y un pedido perdido
 obliga al paciente a volver a pedir atención. No se pierde ningún dato
-clínico, porque esos siguen exigiendo la copia remota.
+clínico, porque esos siguen exigiendo la copia remota. Exigir copia remota
+también a la admisión suspendería todas las consultas nuevas al caer un
+sitio, contra la operación continua que pide la consigna.
 
 Si cae el primario, la admisión se reanuda tras la promoción de Patroni
 (objetivo supuesto: hasta 60~s). El sitio sobreviviente retoma el barrido
@@ -106,6 +108,18 @@ y los clientes reabren SSE. Si la base pierde quórum, el alta devuelve
 503 con \texttt{Retry-After} y los plazos se desplazan por la duración
 del corte. Si se pierde una respuesta del orquestador, se consulta el
 estado del intento antes de repetirlo.
+
+\emph{Por qué esos plazos.} Preparar la sala antes de reservar el pedido
+permitiría que dos médicos consuman capacidad de medios para el mismo
+paciente. Una reserva sin vencimiento retendría al médico y la capacidad si
+un cliente no responde, y una menor de 30~s vencería las conexiones que
+deben pasar por un relay TURN. Ante la ausencia en la cola, bloquearla
+hasta que vuelva el paciente dejaría médicos libres sin atender y mandarlo
+al final castigaría los cortes breves: se salta su pedido y se conserva su
+marca de llegada. La consulta confirmada tiene un plazo mayor porque ya
+compromete al médico, y retenerla más reduciría su disponibilidad. Los
+plazos de 2 y 5~min son supuestos a contrastar con las reconexiones
+observadas y la dotación médica.
 
 \begin{figure}[tbp]
   \centering
@@ -216,6 +230,13 @@ mediasoup, perdió el estado DTLS y necesita transportes nuevos en el
 mismo host. En ambos casos se preservan las claves SFrame si los extremos
 conservan su estado.
 
+\paragraph{Justificación.}
+La adaptación sigue un orden: se pierde primero la resolución, después los
+cuadros por segundo y al final la imagen, mientras RED y los paquetes más
+largos protegen el audio. Reconectar sin rotar las claves evita que cada
+corte rural fuerce una renegociación; rotarlas siempre simplificaría los
+estados dudosos, pero sumaría tiempo a cada reconexión ordinaria.
+
 \paragraph{Verificación.}
 Las pruebas se hacen con el cifrado por cuadro activo, en cada navegador
 y aplicación soportados, y con red emulada mediante \texttt{tc netem}
@@ -312,6 +333,16 @@ el aislamiento superior a 5~min dispara una alerta. Se limita la
 conmutación a dos migraciones por sala cada 5~min como supuesto para
 contener avisos espurios.
 
+\paragraph{Justificación.}
+Asignar con cachés locales permitiría seguir admitiendo sin autoridad, con
+el riesgo de que los participantes lleguen a destinos distintos o de que se
+consuma la capacidad reservada. Una copia asíncrona del registro podría hacer
+que el sitio sobreviviente lea una generación anterior. El quórum confirma un
+solo cambio de destino por generación y suma a cada escritura la latencia
+entre los tres sitios; el etcd de medios se separa del clínico para que mover
+una sala no dependa de recuperar el primario de la base. Se prefiere
+suspender admisiones a arriesgar una sala partida.
+
 \paragraph{Verificación.}
 Las pruebas se hacen con 200 consultas activas y cifrado por cuadro.
 
@@ -389,6 +420,15 @@ la observación no se incorporó a la historia clínica, el borrador sigue
 cifrado en el dispositivo hasta que lo descarte, y el seguimiento se
 registra en una atención posterior. Restablecer la copia remota antes de
 ese plazo es una pregunta abierta para el plan de recuperación de sitio.
+
+\paragraph{Justificación.}
+Confirmar solo en el sitio sobreviviente acortaría la espera, pero dejaría
+la escritura expuesta a una segunda caída. Una réplica asíncrona no
+garantiza que el sitio promovido conserve lo confirmado, y una base
+multimaestro obligaría a resolver conflictos sobre datos clínicos. Se
+prefiere la durabilidad: lo confirmado sobrevive a la pérdida de un sitio
+y el costo es el viaje entre sitios en cada \texttt{COMMIT} (p95 menor que
+20~ms, supuesto) y las escrituras en espera mientras falte la segunda copia.
 
 \paragraph{Modelo de la historia clínica.}
 Las entradas son de solo inserción en PostgreSQL. \texttt{hc.entrada} guarda
@@ -516,6 +556,13 @@ el pedido y antes de emitir, y cruza el vencimiento con un trámite
 enviado. Debe conservarse lo aceptado, impedirse un nuevo intento
 fuera de plazo y notificarse el resultado sin duplicar la emisión.
 
+\paragraph{Justificación.}
+Esperar la firma antes de cerrar haría depender el cierre del certificador;
+dejar la receta pendiente mantiene disponible la atención. Consultar el
+trámite previo evita duplicar la firma, y exigir la copia en ambos sitios
+preserva los pedidos ya aceptados ante la caída de uno, a costa de demorar
+nuevas emisiones mientras falte la segunda copia.
+
 \subsection{Estudios durante la consulta}
 \label{sec:estudios}
 La prioridad del video se impone en el cliente, porque la red del médico
@@ -587,6 +634,13 @@ Sin bus, el paciente puede aportar el estudio. Si el archivo no termina
 de subir al cierre, se cancela y se avisa. Si el sitio pierde el tránsito,
 se solicita repetir la subida; lo ya guardado se sirve desde el otro
 sitio. Para una VM caída se propone recuperar el frente en hasta 30~s.
+
+\paragraph{Justificación.}
+Precargar desde la reserva aprovecha los segundos previos al video, cuando
+todavía no hay competencia por el enlace; esperar a la confirmación
+simplificaría el flujo, pero la primera imagen llegaría con la llamada en
+curso. Como el navegador no puede marcar prioridades en una red ajena, el
+límite se impone en el emisor y el frente solo limita la tasa como respaldo.
 
 \paragraph{Verificación.}
 Las pruebas se hacen con el cifrado por cuadro activo y con red emulada
