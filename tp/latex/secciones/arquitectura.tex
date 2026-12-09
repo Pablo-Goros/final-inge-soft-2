@@ -615,9 +615,6 @@ p.~2; \cite{PR-003}, §7.2.2; ETSI EN 319 102-1; Ley 25.506.
 \encargo{Manuel}{%
 Una subsubsección por componente, con la plantilla.
 \begin{itemize}[nosep]
-  \item \textbf{Protección del tráfico}: cifrado de extremo a extremo de
-        medios, mTLS interno, gestión de claves, tratamiento de metadatos y
-        su retención.
   \item \textbf{Custodia de claves y firma de recetas}: firma remota del
         médico con certificador externo y uno de respaldo (M5), HSM para
         claves de plataforma, OpenBao para secretos (P4, R3).
@@ -708,6 +705,92 @@ puede pasar inadvertido. Durante la lectura degradada, el sitio operativo
 registra el acceso y después lo replica al otro centro de datos. Si el
 sitio operativo también cae antes de enviar la copia, ese evento puede
 perderse.
+
+\subsubsection{Protección del tráfico}
+\label{sec:arq-trafico}
+
+\paragraph{Responsabilidad.}
+Los dispositivos del paciente y del médico son los únicos autorizados a
+descifrar el audio y el video. La infraestructura reenvía la llamada cifrada
+y autentica las conexiones entre servicios. Esta protección se mantiene
+cuando cambia la red del usuario o el servidor de medios (secciones
+\ref{sec:qa-seguridad}, \ref{sec:qa-disponibilidad} y~\ref{sec:pc-video}).
+
+\paragraph{Implementación elegida.}
+Cada dispositivo cifra los cuadros de audio y video con SFrame. WebRTC
+protege además cada tramo entre el dispositivo y el SFU con DTLS-SRTP.
+El SFU termina la protección del tramo y usa los metadatos de transporte
+para reenviar los cuadros, que siguen cifrados hasta el destinatario.
+El perfil inicial previsto combina VP8 para video y Opus para audio, con un
+flujo por emisor y un SFU por sala. Cada dispositivo ajusta la calidad de su
+propio envío. La plataforma opera sin grabación de llamadas.
+
+Para acordar las claves, los dispositivos usan MLS. La señalización
+transporta los mensajes del intercambio. Cada extremo comprueba el
+certificado del otro dispositivo y verifica de forma independiente que
+corresponda al paciente o al médico asignado por el núcleo clínico.
+Cada emisor deriva su clave de medios en el dispositivo. Un cambio de
+Wi-Fi a datos móviles o un cambio de SFU permite conservar las claves y
+sus contadores si ambos dispositivos siguen autorizados, mantienen el
+estado de cifrado y retoman dentro del plazo de reconexión. Si se pierde
+ese estado, cambia un dispositivo o se modifica la autorización, los
+dispositivos autorizados se validan de nuevo y acuerdan claves nuevas
+antes de reanudar la llamada.
+
+Los servicios internos usan TLS~1.3 con autenticación mutua (mTLS). Cada
+servicio comprueba el certificado del otro. OpenBao PKI gestiona la
+emisión y renovación mediante autoridades separadas para servicios y
+dispositivos de medios. La autoridad raíz se mantiene fuera de línea.
+Entre AMBA y Córdoba, los túneles WireGuard cifran el tránsito entre
+redes y usan rutas independientes.
+
+Se conservan métricas agregadas de calidad sin identificadores clínicos
+durante 90 días. Para investigar un incidente, los datos técnicos
+imprescindibles se guardan en un registro restringido y se borran
+automáticamente a los 7 días desde la captura. Si hace falta una dirección
+IP, se captura únicamente en el ingreso de señalización. Los servidores
+SFU y TURN omiten esas direcciones de sus registros.
+
+\paragraph{Alternativas y justificación.}\leavevmode\par
+
+\begin{description}
+  \item[Cifrado de la llamada.] Se eligió SFrame para mantener el SFU y
+        reservar el contenido a los extremos. Con solo DTLS-SRTP por
+        tramo, el SFU podría leerlo. Una conexión directa entre dispositivos
+        también permitiría cifrar de punta a punta y cambiaría la topología
+        de medios elegida.
+  \item[Acuerdo y renovación de claves.] Se eligió MLS porque establece
+        un intercambio autenticado entre los dispositivos. Generar una
+        clave por sala en el servidor le daría acceso a los medios.
+        Renovar en cada corte o a intervalos fijos agregaría intercambios
+        incluso cuando se conservan las condiciones para seguir usando las
+        claves vigentes.
+  \item[Protección de la red interna.] Se eligió mTLS nativo con OpenBao
+        para reutilizar la infraestructura de certificados sin incorporar
+        el plano de control de una malla de servicios. WireGuard protege
+        el enlace entre sitios. Con mTLS como única protección habría que
+        cubrir por separado cada conexión entre redes.
+  \item[Retención de metadatos.] Se eligió combinar métricas agregadas con
+        un registro acotado por incidente. Las métricas solas dificultan
+        investigar una llamada puntual. Capturar identificadores de todas
+        las llamadas aumentaría la exposición de datos.
+\end{description}
+
+\paragraph{Límites y dependencias.}
+El perfil inicial depende del soporte de SFrame y MLS en los navegadores y
+dispositivos objetivo. Un dispositivo comprometido puede exponer el
+contenido que reproduce. Si el enlace se pierde por completo, la consulta
+queda en pausa y solo puede retomarse con cifrado dentro del plazo de
+reconexión. El tamaño y los tiempos de los paquetes siguen siendo visibles.
+Se omite el indicador de nivel de audio. En el modo de conectividad
+degradada se reduce el envío durante los silencios para ahorrar ancho de
+banda, lo que puede revelar cuándo habla cada participante.
+
+Los servicios renuevan sus certificados con anticipación para tener margen
+si OpenBao deja de emitir. Durante la falla pueden seguir usando los
+certificados que aún estén vigentes. Si uno vence antes de que se recupere
+la emisión, el servicio afectado queda sin poder abrir nuevas conexiones
+hasta renovarlo.
 
 \subsection{Comunicación, persistencia e infraestructura}
 \label{sec:arq-infra}
