@@ -277,16 +277,10 @@ cuadros viajan cifrados de extremo a extremo
 
 La carga de referencia es de 200 consultas activas entre un paciente y
 un médico, con video de 720p a 30 cuadros por segundo en cada sentido.
-Con unos 2~Mbps por sentido (supuesto a medir,
-sección~\ref{sec:sup-operacion}), cada sala suma 4~Mbps de ingreso y
-4~Mbps de egreso en su SFU. Para las 200 salas son unos 800~Mbps en cada
-dirección, antes de audio, retransmisiones y encabezados. Cada núcleo
-se dimensiona para ese caudal, porque debe absorber todas las consultas
-si cae el otro (sección~\ref{sec:vf-video}). Una consulta media de
-10~minutos suma unos 300~MB de video entre los dos sentidos. Con
-700.000 consultas por año, los SFU reenvían unos 210~TB anuales. La
-plataforma no graba las llamadas, así que ese volumen es tránsito y no
-ocupa almacenamiento.
+Cada núcleo debe absorber todas las consultas si cae el otro. El caudal
+resultante se dimensiona en la sección~\ref{sec:vf-video} y el volumen
+anual, en la sección~\ref{sec:vf-almacenamiento}. Como la plataforma no
+graba las llamadas, ese volumen es tránsito y no ocupa almacenamiento.
 
 \subsubsection{Topología y servidor de medios}
 \label{sec:arq-medios-topologia}
@@ -395,7 +389,8 @@ de usar solo IaaS en nube pública \cite[p.~1]{PR-001}.
 \paragraph{Debilidades.}
 \begin{itemize}[nosep]
   \item Hay que operar servidores con estado y dimensionar su egreso
-        para unos 800~Mbps por dirección en cada núcleo.
+        para unos 0,9~Gbps por sentido en cada núcleo
+        (sección~\ref{sec:vf-video}).
   \item La señalización, la gestión de salas y la orquestación de
         mediasoup son código propio.
   \item Hay que integrar SFrame y MLS en los clientes y bloquear los que
@@ -748,19 +743,15 @@ SVC (VP9 o AV1) & Un solo flujo; bajar de capa no pide cuadro clave & Codificaci
 \end{xltabular}}
 
 \paragraph{Implementación elegida.}
-El perfil nominal es 720p30 en cada sentido, con 1080p cuando ambos
-enlaces y el servidor tienen margen. Cada emisor recorre una escalera
-de seis niveles sobre una sola codificación VP8 por emisor: baja en
-cuanto se cumple la condición y sube después de
-10~s estables. El nivel~3 deja solo audio y el nivel~5 pone la consulta
-en pausa (tabla~\ref{tab:escalera}). El emisor aplica el nivel en su
-codificador. Si se degrada la bajada del receptor, la señalización le
-envía al emisor un tope de bitrate según la estimación del SFU hacia ese
-receptor, cada 1 o 2~s. El audio usa Opus con corrección de errores
-propia y redundancia RED, y siempre una tasa variable
-restringida, que reduce lo que revela el tamaño de los paquetes. En
-solo audio se agregan paquetes de 40~ms y supresión de silencios (DTX).
-El video recupera pérdidas con NACK y RTX en el tramo corto hasta el SFU.
+Cada emisor envía una sola codificación VP8 y la adapta en su
+codificador según una escalera de seis niveles, que va de 720p30 a solo
+audio y a la pausa de la consulta (sección~\ref{sec:pc-video}). Si se
+degrada la bajada del receptor, la señalización le envía al emisor un
+tope de bitrate según la estimación del SFU. El audio usa Opus con
+corrección de errores propia y redundancia RED, y siempre
+una tasa variable restringida, que reduce lo que revela el tamaño de los
+paquetes. El video recupera pérdidas con NACK y RTX en el tramo corto
+hasta el SFU.
 La corrección de errores de video (FlexFEC) se activa solo con un RTT
 mayor que 150~ms, porque gasta ancho de banda justo en el enlace que no
 lo tiene. Las observaciones y recetas usan una bandeja de salida cifrada
@@ -819,7 +810,7 @@ Pieza & Tecnología & Licencia & Motivo \\
 Pieza & Tecnología & Licencia & Motivo \\
 \midrule
 \endhead
-Señalización, orquestador y agente del SFU & Node.js con TypeScript & MIT y Apache~2.0 & Acceso directo a la API de mediasoup; los tipos ayudan a detectar contratos incompatibles \\
+Señalización, orquestador y agente del SFU & Node.js con TypeScript & MIT y Apache~2.0 & Ver sección~\ref{sec:arq-desarrollo} \\
 SFU & mediasoup v3, \emph{workers} en C++ & ISC & Ver tabla~\ref{tab:medios-sfu} \\
 Relay & coturn & BSD-3-Clause & STUN y TURN maduros, con credenciales efímeras \\
 Mensajería & NATS con JetStream & Apache~2.0 & Ya se usa en el sistema; ordena por sala con escrituras condicionadas \\
@@ -1024,32 +1015,17 @@ afecta la regla, porque la confirmación siempre verifica el plazo exacto.
         crea \emph{Confirmada} y los eventos de medios la mueven entre esos
         estados. Un índice parcial por antigüedad cubre los pedidos en
         espera.
-  \item \textbf{Toma del pedido}: \texttt{SELECT \ldots{} FOR UPDATE SKIP
-        LOCKED} ordenado por antigüedad y \texttt{UPDATE} a
-        \emph{Reservada}, con \texttt{vence\_en} a 30~segundos y un intento
-        nuevo, en la misma transacción que la auditoría. Un índice único
-        parcial admite una sola reserva activa por médico, así que, si el
-        médico repite la toma, recibe la reserva que ya tiene en lugar de
-        tomar otro pedido.
-  \item \textbf{Asignación de medios}: la toma devuelve al médico la
-        consulta y el intento. Su cliente admite por la señalización, cuyo
-        nodo pide \texttt{orq.asignar} (\emph{request/reply} de NATS) con
-        consulta, intento y sala (sección~\ref{sec:arq-medios}).
-  \item \textbf{Eventos de medios}: la señalización publica los eventos de
-        la consulta (\emph{establecida}, \emph{interrumpida} y
-        \emph{reconectada}, con su hora) en un \emph{stream} de JetStream
-        de la cuenta de medios, exportado a la cuenta clínica.
-        \comp{api-clinica} lo lee con un consumidor durable. Con
-        \emph{establecida}, confirma mediante un \texttt{UPDATE} condicional
-        sobre la reserva vigente; si la reserva venció, no confirma nada.
-  \item \textbf{Liberación}: si vence una reserva o se cierra una
-        consulta, el núcleo pide al orquestador liberar la sala y la
-        capacidad por el outbox.
-  \item \textbf{Reconexión}: el participante vuelve a la misma consulta y
-        el evento \emph{reconectada} anula su \texttt{vence\_en}; las
-        reconexiones se atienden antes que las admisiones nuevas. El
-        destino y la verificación de la asignación vigente se desarrollan
-        en la sección~\ref{sec:pc-admision}.
+  \item \textbf{Toma, confirmación y reconexión}: la toma reserva el
+        pedido con \texttt{SELECT \ldots{} FOR UPDATE SKIP LOCKED}. La
+        señalización pide la sala con \texttt{orq.asignar}
+        (sección~\ref{sec:arq-medios-asignacion}) y publica los eventos
+        \emph{establecida}, \emph{interrumpida} y \emph{reconectada} en un
+        \emph{stream} de JetStream de la cuenta de medios, exportado a la
+        cuenta clínica. \comp{api-clinica} los lee con un consumidor
+        durable y aplica cada uno con un \texttt{UPDATE} condicional. Los
+        plazos, la liberación de la sala, la falta de quórum o de autoridad
+        de medios y la admisión con un sitio caído se desarrollan en la
+        sección~\ref{sec:pc-admision}.
     \item \textbf{Avisos}: SSE desde \comp{api-clinica}, con reenvío por
         NATS entre instancias. El cliente envía un latido con token y
         DPoP cada unos 20~segundos, que renueva la \emph{cookie} de avisos,
@@ -1058,29 +1034,6 @@ afecta la regla, porque la confirmación siempre verifica el plazo exacto.
         latido siguiente.
   \item \textbf{Vencimientos}: columna \texttt{vence\_en} y barrido
         periódico.
-  \item \textbf{Sin quórum de la base}: el alta de un pedido nuevo recibe
-        503 con \texttt{Retry-After}; el cliente reintenta solo y le
-        muestra al paciente que las admisiones están suspendidas
-        momentáneamente y que sigue en espera. Los pedidos ya encolados
-        conservan su lugar pero no se pueden tomar, y sus plazos no corren:
-        al recuperar el quórum, los \texttt{vence\_en} pendientes se corren
-        por la duración del corte. Las llamadas en curso siguen y los
-        eventos de medios esperan en el \emph{stream} durable.
-  \item \textbf{Sin autoridad de medios} (sin quórum de su etcd o sin
-        orquestador): el orquestador rechaza la asignación y el núcleo lo
-        trata como margen agotado: libera la reserva, el pedido sigue en la
-        cola con su antigüedad y no se ofrecen tomas hasta que el
-        orquestador vuelva a aceptar. Las reconexiones tienen prioridad.
-        Si un pedido sigue sin confirmarse por falta de capacidad de
-        medios a los 15~minutos desde su ingreso, se cierra sin atención,
-        con su causa y un aviso al paciente (decisión aceptada de espera
-        por saturación).
-  \item \textbf{Durabilidad de la admisión}: las transacciones de
-        admisión (alta, toma, reserva, confirmación, pausa y cierre, con su
-        auditoría) usan \texttt{synchronous\_commit = local}, así que no
-        esperan la copia del otro sitio y se sigue admitiendo con un sitio
-        caído. Las escrituras clínicas mantienen la copia remota
-        obligatoria (sección~\ref{sec:pc-escrituras}).
 \end{enumerate}
 
 \paragraph{Razones de la elección.}
@@ -1130,28 +1083,8 @@ afecta la regla, porque la confirmación siempre verifica el plazo exacto.
 \end{itemize}
 
 \paragraph{Verificación.}
-\begin{itemize}[nosep]
-  \item Dos médicos toman el mismo pedido: queda como máximo una consulta
-        confirmada.
-  \item Cae el orquestador entre la reserva y la confirmación: el pedido
-        vuelve a la cola con su antigüedad original y no queda capacidad
-        sin liberar.
-  \item Se pierde la respuesta después de preparar los medios: se consulta
-        el estado del intento y no se duplica la sala.
-  \item Llega una respuesta tardía con la reserva vencida: no confirma
-        nada.
-  \item Reconexión justo antes y justo después de cada plazo: se retoma, o
-        se cierra y se libera el lugar o la asignación, según corresponda.
-  \item Mientras un paciente está desconectado, los pedidos conectados
-        siguen avanzando.
-  \item Con la base sin quórum: 0 admisiones nuevas y 0 llamadas cortadas.
-  \item Un paciente desconectado durante la suspensión conserva su lugar
-        al recuperar el quórum.
-  \item Sin autoridad de medios: 0 pedidos perdidos y 0 tomas en bucle.
-  \item Al cerrar una consulta por vencimiento, la sala y la reserva de
-        capacidad quedan liberadas en el orquestador.
-  \item La \emph{cookie} de avisos no es aceptada por ninguna API clínica.
-\end{itemize}
+Las pruebas de la admisión y la reconexión están en la
+tabla~\ref{tab:admision-verificacion}.
 
 \paragraph{Atributos que resuelve.}
 \textbf{Disponibilidad} (sección~\ref{sec:qa-disponibilidad}): la reserva
@@ -1473,7 +1406,6 @@ Falla & Respuesta \\
 Falla & Respuesta \\
 \midrule
 \endhead
-Primario caído o copia remota indisponible & Las escrituras quedan pendientes en la bandeja del cliente y se reenvían con la misma clave de idempotencia. Las lecturas siguen como en solo lectura. El video no se ve afectado \\
 Base en solo lectura (sin quórum) & 503 con \texttt{Retry-After}; las escrituras esperan en la bandeja. El médico asignado, con permiso vigente, lee el historial del paciente en la plataforma desde la réplica, con la auditoría confirmada en JetStream antes de entregar los datos y aviso de hasta cuándo está actualizada la copia \\
 JetStream tampoco confirma la auditoría & Se niega la lectura (fallo cerrado) \\
 Lectura propia tras escribir & Va al primario; una réplica podría no haber aplicado todavía la entrada recién confirmada \\
@@ -1483,21 +1415,17 @@ Pedido de IPS con token inválido o vencido & Se rechaza sin acceder a la vista 
 Sitio caído con un aporte del paciente en tránsito & Se pierde, porque todavía no era HC, y se le pide volver a subirlo \\
 Certificador caído al cerrar & La consulta queda «pendiente de firma» y se reintenta; alerta si supera 24~h \\
 Conector FHIR comprometido & Solo ve la vista de exportación y la caché \\
-Alteración por un superusuario & La detecta la verificación contra la raíz Merkle en WORM; \texttt{pgaudit} registra la sesión \\
 \bottomrule
 \end{xltabular}}
 
-La sección~\ref{sec:pc-escrituras} desarrolla dos respuestas de la
-tabla~\ref{tab:hc-fallas}. Describe la escritura que queda pendiente y
-la lectura degradada ante la caída del primario.
+La caída del primario o de la copia remota durante el guardado y la
+alteración por un superusuario se desarrollan en la
+tabla~\ref{tab:escrituras-fallas} (sección~\ref{sec:pc-escrituras}).
 
 \paragraph{Verificación.}
+Las pruebas del guardado ante la caída de un sitio están en la
+tabla~\ref{tab:escrituras-verificacion}. Además:
 \begin{itemize}[nosep]
-  \item Caída de un sitio con todas las observaciones en vuelo del pico:
-        0 perdidas, 0 duplicadas y marca «diferida» exacta. El reintento de
-        una observación ya confirmada la deja registrada una sola vez.
-  \item \texttt{UPDATE} o \texttt{DELETE} sobre \texttt{hc.entrada} con el
-        rol de la aplicación: 0 éxitos.
   \item Token válido de otra consulta pidiendo otro paciente: 0 filas,
         probando por separado la autorización y RLS.
   \item Alteración de una entrada ya sellada: detectada en la verificación
@@ -2260,30 +2188,19 @@ sección~\ref{sec:arq-identidad}.
 \end{itemize}
 
 \paragraph{Verificación.}
+Las pruebas del uso de estudios durante la consulta, entre ellas que el
+video no se degrade, los tiempos de apertura, la copia en los dos sitios
+y los permisos de cada URL, están en la
+tabla~\ref{tab:estudios-verificacion}. Además:
 \begin{itemize}[nosep]
-  \item El video no se degrada: al abrir una tomografía con el enlace del
-                médico limitado a 6~Mbps, 0 descensos de nivel y 0 congelamientos
-        de más de 500~ms, el umbral de la sección~\ref{sec:qa-rendimiento}. Lo mismo cuando el paciente sube una tomografía
-        durante la consulta.
-  \item Objetivos propuestos de apertura, registrados como supuestos:
-        primera imagen útil de una serie precargada con p95 $\le 2$~s; una
-        radiografía sin precarga con p95 $\le 5$~s; una serie de 150~MB con
-        un enlace de 20~Mbps con p95 $\le 60$~s
-        (sección~\ref{sec:sup-pendientes}).
+  \item Una serie de 150~MB con un enlace de 20~Mbps se abre con
+        p95 $\le 60$~s (supuesto, sección~\ref{sec:sup-pendientes}).
   \item Una subida de 1~GB cortada a la mitad se retoma desde donde quedó.
-  \item Copia en los dos sitios: si cae un sitio a mitad de la copia de
-        cierre, el aporte no figura como guardado hasta estar confirmado en
-        ambos, y al recuperarse está presente en los dos con el mismo
-        SHA-256.
   \item Cuarentena: un corpus de DICOM malformados y de archivos que son a
         la vez DICOM y ejecutables no llega a Orthanc y no provoca caídas
         fuera del \emph{sandbox}.
   \item Un DICOM con otro identificador de paciente se muestra con el aviso
         en el 100\,\% de los casos.
-  \item Un estudio de otro paciente pedido con un token válido de otra
-        consulta recibe 403 siempre.
-  \item Una URL firmada usada después del cierre recibe 403 en 1~s o menos,
-        y la caché del visor queda vacía en el 100\,\% de los casos.
   \item Ningún puerto de Orthanc ni de Ceph RGW es alcanzable desde
         Internet.
   \item Un aporte rechazado o sin terminar al cierre no llega al
@@ -2294,9 +2211,8 @@ sección~\ref{sec:arq-identidad}.
         periódica.
     \item Objetivo propuesto, registrado como supuesto: lo guardado se lee en
         60~s o menos tras la caída de un sitio.
-  \item Egreso de al menos 1~Gbps por sitio con TTFB p99 $\le 200$~ms
-        (supuesto a medir), y al menos el 90\,\% de los estudios aportados
-        durante la cola listos al empezar la consulta.
+  \item Al menos el 90\,\% de los estudios aportados durante la cola están
+        listos al empezar la consulta.
 \end{itemize}
 
 \paragraph{Atributos que resuelve.}

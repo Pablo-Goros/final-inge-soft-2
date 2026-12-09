@@ -51,7 +51,7 @@ stateDiagram-v2
         state "Nivel 2 · 180p15 y RED de audio" as N2
         state "Nivel 3 · Solo audio" as N3
         [*] --> N0
-        N0 --> N1: < 2 Mbps
+        N0 --> N1: < 2,5 Mbps
         N1 --> N2: < 400 kbps o pérdida > 5 %
         N2 --> N3: < 150 kbps o<br/>pérdida > 10 % por 5 s
         N3 --> N2: 10 s estable

@@ -244,6 +244,7 @@ Se quita el quórum de la base durante 2~minutos & 0 admisiones nuevas, 0 llamad
 Se apaga el sitio de la réplica remota con la cola llena & Se siguen tomando y confirmando consultas; las observaciones quedan pendientes \\
 Se mata el primario justo después de confirmar consultas & Cada consulta en curso termina confirmada una sola vez tras la promoción; ninguna entrada clínica perdida \\
 Se saturan los medios durante 16~minutos & Los pedidos con 15~minutos se cierran sin atención con su causa; ninguno queda a la vez confirmado y cerrado \\
+Se presenta la \emph{cookie} de avisos ante las API clínicas & Ninguna la acepta \\
 \bottomrule
 \end{xltabular}}
 
@@ -260,8 +261,7 @@ ITU-T G.114 considera aceptable para la mayoría de las aplicaciones una
 demora de hasta 150~ms en un sentido. Entre 150 y 400~ms la demora se
 percibe, y por encima de 400~ms deja de ser aceptable \cite{itu-g114}.
 Por eso el modo solo audio, que ya es una degradación declarada, admite
-hasta 300~ms. Con 200 consultas, el plano de medios reenvía unos 800~Mbps
-en cada dirección.
+hasta 300~ms.
 
 El tramo que más fluctúa es el acceso del paciente rural, por 4G débil,
 satelital o sin saldo de datos, y la plataforma no lo controla. Además,
@@ -275,13 +275,9 @@ asigna un único SFU y acuerda las claves entre los dispositivos, una
 escalera de adaptación por sentido, rutas de red alternativas y una
 reconexión que conserva la consulta y sus claves.
 
-\emph{Establecimiento.} Antes de entrar a la cola, la prueba previa
-comprueba que el cliente puede cifrar por cuadro y mide el RTT contra los
-coturn de ambos núcleos. El paciente espera con el WSS abierto, sin
-conocer ningún SFU. Cuando el médico lo admite, la señalización pide la
-asignación y el orquestador la confirma con dos de los tres votos del
-etcd de medios. El SFU crea los transportes y cada cliente recibe los
-parámetros ICE, la huella DTLS y una credencial TURN efímera. El médico
+\emph{Establecimiento.} La prueba previa, la espera sin conocer ningún
+SFU, la asignación al admitir y la creación de los transportes siguen el
+proceso de la sección~\ref{sec:arq-medios-asignacion}. Después, el médico
 crea el grupo MLS y la señalización entrega en orden el mensaje de
 bienvenida. Cada extremo verifica la credencial del otro contra la
 asignación del núcleo y deriva su clave SFrame. El núcleo confirma la
@@ -409,16 +405,13 @@ Cae un host SFU o un núcleo & Un corte de pocos segundos & Conmutación a la re
 \end{xltabular}}
 
 \paragraph{Justificación.}
-El SFU con cifrado por cuadro se prefirió a P2P con relay porque mide
-cada tramo, recupera pérdidas cerca del paciente y permite asignar un
-destino verificable (sección~\ref{sec:arq-medios-topologia}). Cada
-emisor transmite una sola codificación VP8 y la adapta a su subida
-y a la bajada de su único receptor. El SFU reenvía esa codificación.
-La escalera fija qué se pierde primero: la resolución, después los cuadros por segundo y al final la
-imagen, mientras RED y los paquetes más largos protegen el audio. Pausar
-la consulta ante la pérdida de IP mantiene la confidencialidad. Un
-respaldo telefónico habría sostenido la voz a costa de exponer el audio
-en el \emph{gateway} y en la red telefónica. Reconectar sin rotar las
+La topología, la adaptación con una sola codificación por emisor y la
+ausencia de respaldo telefónico se justifican en las
+secciones~\ref{sec:arq-medios-topologia}
+y~\ref{sec:arq-medios-adaptacion}. Este punto fija además el orden de la
+escalera: se pierde primero la resolución, después los cuadros por
+segundo y al final la imagen, mientras RED y los paquetes más largos
+protegen el audio. Reconectar sin rotar las
 claves evita que cada corte rural fuerce una renegociación. Rotarlas
 siempre simplificaría los estados dudosos, pero sumaría tiempo a cada
 reconexión ordinaria.
@@ -846,25 +839,17 @@ el portal muestra por separado el resultado de verificar la firma y el
 estado de la receta.
 
 \paragraph{Solución.}
-El farmacéutico entra al portal con WebAuthn y una cuenta vinculada a una
-farmacia habilitada. Escanea el QR que presenta el paciente. El portal
-envía la CUIR (identificador único de la receta) y el hash del PDF firmado
-al rol \comp{validacion}. Si el QR es ilegible, usa la CUIR y el DNI del
-paciente. \comp{validacion} busca el documento en la réplica local. Si no
-aparece, consulta una vez al primario. Solo abre el PDF que conserva la
-plataforma y comprueba que corresponda a la receta indicada.
-
-En el mismo proceso, EU DSS verifica la firma PAdES con los certificados
-de confianza locales y la evidencia incorporada en el PDF. La validación
-comprueba que el prescriptor del certificado y la receta del documento
-coincidan con el registro, y aplica la política de la jurisdicción.
-Antes de mostrar el resultado, el sistema registra quién consultó,
-desde qué farmacia, qué receta, cuándo, el resultado y la versión de la
-política aplicada. El aviso al paciente se publica desde la plataforma.
-La entrega del medicamento y su registro corresponden a la farmacia.
-Si la misma receta se presenta dos veces, la plataforma registra dos
-validaciones. Para acreditar una entrega se consulta el registro de
-dispensa de la farmacia (figura~\ref{fig:validacion-farmacias}).
+El farmacéutico escanea el QR que presenta el paciente y el portal envía
+la CUIR (identificador único de la receta) y el hash del PDF firmado al
+rol \comp{validacion}. Este busca la receta, verifica con EU DSS la firma
+PAdES del PDF que conserva la plataforma, aplica la política de la
+jurisdicción y registra la auditoría antes de mostrar el resultado. Los
+pasos se detallan en el flujo de validación de la
+sección~\ref{sec:arq-recetas}, y la secuencia, en la
+figura~\ref{fig:validacion-farmacias}. La entrega del medicamento y su
+registro corresponden a la farmacia. Si la misma receta se presenta dos
+veces, la plataforma registra dos validaciones. Para acreditar una
+entrega se consulta el registro de dispensa de la farmacia.
 
 \begin{figure}[H]
   \centering
