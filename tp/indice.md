@@ -10,7 +10,6 @@ LaTeX. A continuación aparecen las secciones en este orden.
 1. [Introducción](latex/secciones/introduccion.tex)
 2. [Funcionalidad requerida](latex/secciones/funcionalidad.tex)
    - Funciones en orden de importancia
-   - Análisis de los requisitos funcionales
 3. [Atributos de calidad](latex/secciones/atributos-de-calidad.tex)
 4. [Arquitectura candidata](latex/secciones/arquitectura.tex)
 5. [Puntos críticos](latex/secciones/puntos-criticos.tex)

@@ -52,28 +52,3 @@ por fuera del sistema. La plataforma conserva lo producido en sus
 teleconsultas y, con autorización del paciente, consulta antecedentes en
 la Red Nacional de Salud Digital. No reemplaza la historia clínica de
 otros efectores y no graba las llamadas.
-
-\subsection{Análisis de los requisitos funcionales}
-
-Cada función tiene una solución candidata y un escenario que permite
-comprobarla en una implementación futura.
-
-{\small
-\begin{xltabular}{\textwidth}{>{\raggedright\arraybackslash}p{2.6cm}XX}
-\caption{Funciones, solución candidata y escenario que la comprueba.}\\
-\toprule
-Función & Solución candidata & Escenario que la comprueba \\
-\midrule
-\endfirsthead
-\toprule
-Función & Solución candidata & Escenario que la comprueba \\
-\midrule
-\endhead
-Videollamada & La cola del núcleo asigna un único médico. Al admitir, el orquestador asigna un SFU y su reserva. Los clientes envían audio y video cifrados con SFrame y cada emisor adapta su sentido & Con 200 consultas a 720p30 y un paciente en red degradada, el audio no se corta y el otro sentido no cambia; tras un corte, se retoma la misma consulta \\
-Historia clínica & API por HTTPS independiente de los medios; entradas de solo inserción con identificador de reintento, confirmadas con copia en ambos sitios; bandeja de salida cifrada en el cliente & Se pierde la respuesta antes y después de confirmar: la observación queda registrada una sola vez y la llamada sigue \\
-Recetas & El núcleo guarda el pedido en ambos sitios antes de enviarlo; el rol \comp{firma} pide la firma remota y recupera el trámite si se pierde la respuesta & Cae el certificador antes y después de firmar: una sola firma por receta y la consulta puede cerrarse con la receta pendiente \\
-Validación en farmacias & Portal con WebAuthn; \comp{validacion} verifica la firma con la evidencia del PDF, consulta el estado de la receta y audita antes de responder & Firma válida, PDF alterado, receta anulada y réplica atrasada dan resultados distintos, en \(p_{95}<2\)~s desde el escaneo \\
-Estudios & Subida en dos etapas y entrega por DICOMweb con URL firmadas por serie; los medios tienen prioridad en el cliente & Se abre una serie precargada durante la llamada: primera imagen útil en \(p_{95}\leq2\)~s sin degradar el video \\
-Identificación y permisos & Keycloak con alta acreditada por Mi Argentina o RENAPER, matrícula en REFEPS, token de consulta ligado al cliente con DPoP y política OPA en el proceso & Un profesional ajeno a la consulta intenta leer la historia clínica y un token se reutiliza desde otro cliente: ambos se rechazan y quedan auditados \\
-\bottomrule
-\end{xltabular}}
