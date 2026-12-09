@@ -558,8 +558,10 @@ jurisdicción nueva es una fila de política, no código \cite{PR-003}.
   \item \textbf{Escaneo.} La SPA lee el QR y envía la CUIR y el hash.
         \comp{validacion} consulta la réplica local; si no aparece,
         reintenta una vez contra el primario. Solo si el primario confirma
-        que no está registrada responde \texttt{NO\_EMITIDA}, sin abrir
-        ningún PDF. La CUIR del QR debe coincidir con la del registro. En el
+        que no está registrada responde «No emitida», sin abrir ningún
+        PDF. Si la receta falta en una réplica atrasada y el primario está
+        inaccesible, la ausencia sola no alcanza: el resultado es «Vigencia
+        sin confirmar». La CUIR del QR debe coincidir con la del registro. En el
         respaldo, se compara el hash del DNI tipeado; si no coincide, la
         respuesta es la misma que para una receta inexistente.
   \item \textbf{Verificación criptográfica} del PDF guardado: rango de bytes
@@ -576,7 +578,8 @@ jurisdicción nueva es una fila de política, no código \cite{PR-003}.
         la firma y el estado de la receta. «Vigente» exige un estado
         confirmado con datos actualizados; si la réplica está atrasada y no
         se puede confirmar, muestra «Firma digital verificada
-        \textperiodcentered{} Vigencia sin confirmar». En los medicamentos
+        \textperiodcentered{} Vigencia sin confirmar». Los resultados
+        posibles son los de la tabla~\ref{tab:validacion-farmacias}. En los medicamentos
         controlados, el farmacéutico verifica además el DNI del portador.
   \item \textbf{Después.} Se publica el aviso al paciente. La entrega y su
         registro los hace la farmacia.
@@ -595,14 +598,14 @@ Falla & Respuesta \\
 Falla & Respuesta \\
 \midrule
 \endhead
-QR falsificado o hash que el primario confirma como no registrado & \texttt{NO\_EMITIDA} sin abrir ningún PDF; métrica por farmacia \\
+QR falsificado o hash que el primario confirma como no registrado & «No emitida» sin abrir ningún PDF; métrica por farmacia \\
 CUIR con un DNI que no corresponde & Misma respuesta que una receta inexistente; alerta por volumen \\
-Hash registrado con firma inválida & La receta pasa a \emph{suspendida} y se emite una alerta crítica: el registro fue alterado o la firma tiene un defecto \\
-Base sin primario o sin quórum & Sigue consultando la réplica local e informa por separado la firma y la certeza sobre la vigencia. La auditoría se confirma en JetStream antes de responder; si falla, se niega la validación \\
+Hash registrado con firma inválida & «Validación rechazada» y alerta de seguridad: el registro fue alterado o la firma tiene un defecto \\
+Base sin primario o sin quórum & Sigue consultando la réplica local e informa por separado la firma y la certeza sobre la vigencia. La auditoría se confirma en JetStream antes de responder; si falla, el resultado es «Validación rechazada» \\
 La verificación excede memoria o tiempo & Se corta, responde 422 y alerta: un PDF propio nunca debería excederlos \\
 Pico por encima del \emph{bulkhead} & 503 con \texttt{Retry-After}; la API del médico usa otro pool y otra VM \\
 Paquete de políticas o anclajes vencidos o sin firma & \comp{validacion} no arranca y el despliegue azul-verde conserva la versión anterior \\
-Certificado del médico comprometido & Se anulan sus recetas y la respuesta es \texttt{ANULADA} \\
+Certificado del médico comprometido & Se anulan sus recetas y el resultado es «Anulada» \\
 Vulnerabilidad en DSS o PDFBox & Despliegue azul-verde de \comp{validacion} sin tocar el resto \\
 Cuenta de farmacéutico comprometida & Límite de tasa, alerta por volumen y baja en Keycloak; el token dura 5 minutos \\
 \bottomrule
