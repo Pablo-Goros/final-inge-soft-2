@@ -612,14 +612,6 @@ p.~2; \cite{PR-003}, §7.2.2; ETSI EN 319 102-1; Ley 25.506.
 \subsection{Seguridad}
 \label{sec:arq-seguridad}
 
-\encargo{Manuel}{%
-Una subsubsección por componente, con la plantilla.
-\begin{itemize}[nosep]
-  \item \textbf{Custodia de claves y firma de recetas}: firma remota del
-        médico con certificador externo y uno de respaldo (M5), HSM para
-        claves de plataforma, OpenBao para secretos (P4, R3).
-\end{itemize}}
-
 \subsubsection{Identidad y control de acceso}
 \label{sec:arq-identidad}
 
@@ -791,6 +783,90 @@ si OpenBao deja de emitir. Durante la falla pueden seguir usando los
 certificados que aún estén vigentes. Si uno vence antes de que se recupere
 la emisión, el servicio afectado queda sin poder abrir nuevas conexiones
 hasta renovarlo.
+
+\subsubsection{Custodia de claves y firma de recetas}
+\label{sec:arq-custodia}
+
+\paragraph{Responsabilidad.}
+El médico firma digitalmente el documento que aprobó y la plataforma
+conserva la evidencia que permitirá verificar esa firma en la farmacia.
+La plataforma protege por separado las claves que usa para autenticar
+consultas y sellar la auditoría (secciones~\ref{sec:qa-seguridad}
+y~\ref{sec:qa-auditabilidad}).
+
+\paragraph{Implementación elegida.}
+El médico revisa y confirma el documento con WebAuthn. La plataforma
+vincula esa confirmación a la huella criptográfica del PDF y guarda el
+pedido en ambos centros de datos antes de enviarlo al certificador.
+El rol \comp{firma} revalida la matrícula del médico y solicita la firma
+remota a un certificador licenciado. El certificador custodia la clave
+privada del médico y le pide que autorice la firma con un segundo factor.
+La integración prevé enviar la huella del documento y ensamblar el PDF
+firmado dentro de la plataforma. El paciente recibe la receta una vez
+que la emisión queda guardada en ambos sitios.
+
+Si el certificador principal falla, se ofrece un segundo certificador
+remoto al médico que ya tenga una credencial habilitada allí. El respaldo
+se usa si el primer pedido quedó sin enviar o si el certificador confirmó
+que terminó sin firma. Ante una respuesta perdida, primero se recupera
+el estado del trámite anterior para evitar una doble emisión. Si la
+receta queda pendiente, el médico puede seguir atendiendo y, tras cerrar
+la consulta, dispone de 24 horas para retomar la firma de ese mismo
+documento (sección~\ref{sec:pc-firma}).
+
+La plataforma opera dos módulos físicos de seguridad (HSM) por sitio
+para custodiar claves separadas por uso. Entre ellas están las de las
+autoridades certificadoras intermedias y las que firman los tokens de
+consulta y las raíces de auditoría. Las operaciones se ejecutan con claves
+que permanecen en el hardware. OpenBao gestiona los secretos de operación
+y las credenciales de corta duración de los servicios. Al iniciar,
+OpenBao usa el HSM para desbloquear su almacén cifrado.
+
+Al emitir, el rol \comp{firma} incorpora en el PDF el sello de tiempo, la
+cadena de certificados y la evidencia de revocación con el perfil
+PAdES-B-LT. Para conservar esa evidencia en el archivo se agregan sellos
+de tiempo de archivo mediante PAdES-B-LTA. La farmacia puede verificar
+la firma con la evidencia incorporada y consultar la vigencia de la
+receta en el registro de la plataforma. La verificación habitual
+prescinde de llamadas al certificador (sección~\ref{sec:pc-validacion}).
+
+\paragraph{Alternativas y justificación.}\leavevmode\par
+
+\begin{description}
+  \item[Firma del médico.] Se eligieron dos certificadores remotos para
+        que el médico pueda firmar desde el mismo cliente si falla el
+        principal y tiene acceso al respaldo. Un token físico exigiría
+        una credencial y software compatible en el puesto. Custodiar
+        las claves del médico en el HSM de la plataforma agregaría la
+        necesidad de demostrar su control exclusivo sobre la firma.
+  \item[Claves de la plataforma.] Se eligió conservar las claves críticas
+        en HSM y administrar los secretos operativos en OpenBao. Un HSM
+        por sí solo dejaría sin resolver la distribución de credenciales
+        de corta duración. Usar solo OpenBao dejaría las claves de firma
+        protegidas por software en los servidores que las usan.
+  \item[Evidencia de revocación.] Se eligió incorporarla al emitir para
+        que el portal pueda verificar con la información disponible en la
+        plataforma. Consultar la revocación cada vez que se presenta una
+        receta haría depender a la farmacia de un servicio externo.
+        Incorporar la evidencia más tarde acortaría la emisión, con un
+        intervalo en que la firma podría carecer de datos para validarla.
+\end{description}
+
+\paragraph{Límites y dependencias.}
+El certificador principal y el de respaldo deben ofrecer una API que
+permita firmar la huella del documento, consultar el estado de cada
+pedido por su identificador y recuperar la firma si ya se realizó. Así
+el PDF permanece en la plataforma. Si se pierde una respuesta, se
+comprueba el resultado del primer pedido antes de usar el respaldo.
+Para usar el segundo certificador, el médico debe tener una credencial
+habilitada allí.
+
+Para incorporar la evidencia de revocación se consulta el estado del
+certificado en línea (OCSP). Si esa consulta falla, se puede usar una
+lista de certificados revocados guardada en caché cuando la política de
+firma la admite. Si aun así falta evidencia, la receta queda pendiente
+salvo que la política autorice emitir con el perfil PAdES-B-T y completar
+los datos después.
 
 \subsection{Comunicación, persistencia e infraestructura}
 \label{sec:arq-infra}
