@@ -1,32 +1,33 @@
 \section{Vista física}
 \label{sec:vista-fisica}
 
-\encargo{Pablo (texto) y Manuel (diagrama de despliegue)}{%
-La consigna pide diagramas que detallen servidores, protocolos y
-plataforma, y espera bastante más detalle que el parcial. El diagrama de
-despliegue es la vista física de 4+1: se dibuja una sola vez, acá, y no se
-repite en C4. Pablo le pasa a Manuel servidores, protocolos y zonas.
+\encargo{Pablo (texto)}{%
 Fuente: \texttt{tp/informe/vista-fisica.md}, que ya está casi completa.
 \begin{itemize}[nosep]
-  \item Diagrama de despliegue: sitios AMBA y Córdoba, testigo de quórum,
-        bordes, desborde IaaS; nodos con su SO, contenedores y puertos;
-        protocolos en cada enlace.
   \item Tabla de inventario por zona y dimensionamiento de medios por
         núcleo con las cifras de la carga de referencia.
   \item Explicar qué sigue funcionando si cae un sitio (reserva para 200
         consultas activas).
 \end{itemize}}
 
-% \begin{figure}[H]
-%   \centering
-%   \includegraphics[width=\textwidth]{despliegue}
-%   \caption{Vista física: despliegue en los sitios nacionales.}
-%   \label{fig:despliegue}
-% \end{figure}
-
 \subsection{Sitios y cobertura de la reserva}
 \label{sec:vf-sitios}
-\pendiente{texto y diagrama}
+
+AMBA y Córdoba son dos colocations con operadores independientes.
+Cada núcleo puede sostener hasta 200 consultas activas, incluidas las
+que se recuperan tras la caída del otro. Los bordes y el desborde
+nacional amplían la capacidad de medios. La figura distingue los enlaces
+de usuario, la replicación entre núcleos y el quórum con un testigo
+independiente en Cuyo como ubicación candidata.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth,height=0.60\textheight,keepaspectratio]{vista-fisica-sitios.png}
+  \caption{Dominios de despliegue en Argentina y enlaces entre sitios.}
+  \label{fig:despliegue-sitios}
+\end{figure}
+
+\pendiente{texto}
 
 \subsection{Bordes y desborde nacional}
 \label{sec:vf-bordes}
@@ -38,6 +39,28 @@ Fuente: \texttt{tp/informe/vista-fisica.md}, que ya está casi completa.
 
 \subsection{Plataforma de ejecución y operación}
 \label{sec:vf-plataforma}
+
+El esquema de un núcleo se repite en AMBA y Córdoba. Las aplicaciones
+se ejecutan como contenedores OCI sobre Podman y systemd en VMs KVM.
+Las VMs y los hosts de medios usan una imagen común de sistema
+operativo inmutable con arranque verificado. El SFU y coturn usan
+servidores dedicados de medios. Las VMs de la
+DMZ de farmacias y las de firma usan hosts propios de sus respectivas
+zonas.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth,height=0.63\textheight,keepaspectratio]{vista-fisica-nucleo.png}
+  \caption{Nodos, zonas y conexiones de un colocation nacional.}
+  \label{fig:despliegue-nucleo}
+\end{figure}
+
+El tráfico web y de señalización entra por TCP/443. Los clientes usan
+el destino WebRTC anunciado o coturn si necesitan un relay
+(UDP/3478 o TLS sobre TCP/443). El control de salas accede a etcd
+y NATS con mTLS. La zona de farmacias accede al registro de recetas
+por SQL sobre TLS y el HSM queda en la zona de firma.
+
 \pendiente{empaquetado, red de ingreso, mantenimiento}
 
 \subsection{Persistencia, quórum y respaldo}

@@ -86,20 +86,90 @@ párrafo que explique qué muestra y qué decisión refleja.
 \subsection{Vistas lógica y de desarrollo (4+1)}
 \label{sec:arq-4mas1}
 
-\encargo{Manuel}{%
-Las vistas de 4+1 se reparten en el informe: la lógica y la de desarrollo
-van acá, la física en la sección de vista física y las de procesos y
-escenarios en los puntos críticos. Este apartado arranca con una tabla que
-diga qué vista está dónde y qué responde cada una.
-\begin{itemize}[nosep]
-  \item \textbf{Vista lógica}: módulos del núcleo y del plano de medios con
-        sus responsabilidades y dependencias, coherente con los contenedores
-        de C4.
-  \item \textbf{Vista de desarrollo}: repositorio único, pipeline, imágenes
-        por rol, cómo se generan imágenes reducidas para los roles expuestos
-        (portal de farmacias) y privilegiados (HSM).
-  \item Cruzar los nombres con Mateo antes de las 13 h del 9/12.
-\end{itemize}}
+Las vistas de 4+1 describen el mismo sistema desde sus responsabilidades,
+la organización del código, el despliegue y el comportamiento en ejecución.
+Los escenarios de los puntos críticos relacionan esas vistas.
+
+\begin{tabularx}{\linewidth}{@{}
+    >{\raggedright\arraybackslash\bfseries}p{0.17\linewidth}
+    >{\raggedright\arraybackslash}X
+    >{\raggedright\arraybackslash}p{0.18\linewidth}@{}}
+  \toprule
+  Vista & \textbf{Qué describe} & \textbf{Ubicación} \\
+  \midrule
+  Lógica & Responsabilidades y dependencias entre módulos y planos. &
+    Sección~\ref{sec:vista-logica} \\
+  \addlinespace[3pt]
+  Desarrollo & Organización del código, compilación y empaquetado. &
+    Sección~\ref{sec:vista-desarrollo} \\
+  \addlinespace[3pt]
+  Procesos & Interacciones y estados durante la ejecución. &
+    Sección~\ref{sec:puntos-criticos} \\
+  \addlinespace[3pt]
+  Física & Sitios, nodos, zonas y enlaces. &
+    Sección~\ref{sec:vista-fisica} \\
+  \addlinespace[3pt]
+  Escenarios & Recorridos completos en operación normal y ante fallas. &
+    Sección~\ref{sec:puntos-criticos} \\
+  \bottomrule
+\end{tabularx}
+
+\subsubsection{Vista lógica}
+\label{sec:vista-logica}
+
+El cliente usa conexiones independientes para los datos clínicos, el
+control de la sala y los medios. En el núcleo, \comp{api-clinica} integra
+atención, historia clínica, recetas y estudios. Atención gestiona el
+pedido y la asignación del médico. Historia clínica conserva las
+observaciones. Recetas prepara la emisión y registra su estado. Estudios
+organiza los metadatos y el acceso al visor. La autorización se comprueba
+en el servicio que entrega los datos y la auditoría se guarda junto con
+la operación.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth,height=0.60\textheight,keepaspectratio]{vista-logica-4-mas-1.png}
+  \caption{Responsabilidades y dependencias lógicas del núcleo, el portal y el plano de medios.}
+  \label{fig:vista-logica-4-mas-1}
+\end{figure}
+
+En el plano de medios, la señalización resuelve el ingreso y la
+reconexión. El orquestador mantiene la asignación de cada sala y su
+reserva en el etcd de medios. Los clientes intercambian audio y video con
+el SFU asignado, directamente o por TURN (sección~\ref{sec:arq-medios}).
+El rol \comp{firma} integra al certificador y arma el PDF firmado.
+\comp{validacion} comprueba la firma y consulta la vigencia usando el
+registro de recetas. El publicador del outbox envía referencias de
+operaciones confirmadas a JetStream y el conector FHIR las usa para
+publicar el documento clínico autorizado
+(secciones~\ref{sec:arq-hc}, \ref{sec:arq-custodia}
+y~\ref{sec:pc-validacion}).
+
+\subsubsection{Vista de desarrollo}
+\label{sec:vista-desarrollo}
+
+El núcleo comparte un repositorio y una versión. El pipeline de
+integración continua comprueba las dependencias entre módulos, los
+contratos y las políticas. Genera imágenes OCI independientes para cada
+rol del núcleo y cada unidad de medios. Las imágenes reducidas de
+\comp{validacion} y \comp{firma} llevan solo los módulos y dependencias
+de su función. La zona del portal recibe los permisos de consulta y
+auditoría de recetas. El rol de firma opera en su propia zona con
+las credenciales necesarias para acceder al HSM.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth,height=0.66\textheight,keepaspectratio]{vista-desarrollo-4-mas-1.png}
+  \caption{Organización del código y recorrido de una versión hasta su despliegue.}
+  \label{fig:vista-desarrollo-4-mas-1}
+\end{figure}
+
+Las imágenes se firman y se almacenan en un registro propio. Cada
+unidad Quadlet fija la versión por el \emph{digest} de la imagen, lo
+que permite promover a producción el mismo artefacto usado en
+preproducción. Podman y systemd ejecutan las unidades en sus zonas
+correspondientes. La promoción y la reversión con consultas activas
+se desarrollan en la sección~\ref{sec:pc-despliegue}.
 
 \subsection{Plano de medios}
 \label{sec:arq-medios}
