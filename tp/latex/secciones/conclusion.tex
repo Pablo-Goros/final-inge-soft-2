@@ -1,10 +1,26 @@
 \section{Conclusión}
 \label{sec:conclusion}
 
-\encargo{todo el equipo, en la revisión final}{%
-Media página: cómo la arquitectura cubre los atributos prioritarios, qué
-queda pendiente de validar y cuál sería la evolución (por ejemplo, la
-federación con PACS o la cascada de SFU). Fuente:
-\texttt{tp/informe/conclusion.md}.}
+La arquitectura separa el plano de medios del núcleo clínico para que
+una demora al cargar un estudio o guardar una observación no
+interrumpa la conversación. Cada participante adapta su envío a las
+condiciones de su enlace y el contenido de la llamada se cifra en los
+dispositivos. AMBA y Córdoba se dimensionan para sostener
+200 consultas activas cada uno. Si cae un núcleo, el otro conserva
+sus llamadas y ofrece a las afectadas un destino de reserva para
+retomar la misma consulta (sección~\ref{sec:vista-fisica}).
 
-% Texto de la conclusión.
+Esta recuperación exige mantener capacidad disponible en ambos sitios.
+La durabilidad clínica tiene otro costo. Cada escritura clínica se
+confirma cuando existe una copia durable en ambos núcleos. Si falta
+el acuse remoto, las observaciones pueden quedar pendientes y se
+pospone la emisión de nuevas recetas. La consulta puede continuar
+mientras los participantes conserven una ruta de medios utilizable
+(secciones~\ref{sec:pc-escrituras} y~\ref{sec:pc-firma}).
+
+Para validar el diseño quedan por medir la capacidad útil de los
+servidores y las rutas desde las zonas remotas, ensayar la recuperación
+con un núcleo aislado y comprobar la compatibilidad del cifrado en los
+clientes previstos. También quedan por verificar la independencia del
+sitio testigo y las condiciones de integración con los prestadores de
+firma y la Red Nacional de Salud Digital (sección~\ref{sec:sup-pendientes}).

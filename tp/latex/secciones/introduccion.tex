@@ -1,20 +1,31 @@
 \section{Introducción}
 \label{sec:introduccion}
 
-\encargo{todo el equipo, en la revisión final}{%
-Una página como máximo. Se escribe al final, cuando el resto está cerrado.
-\begin{itemize}[nosep]
-  \item Qué es el sistema: atención médica por videollamada bajo demanda,
-        historia clínica, recetas con firma digital, validación en farmacias
-        adheridas y estudios en alta resolución.
-  \item Carga de referencia: volumen anual de consultas y pico de 200
-        consultas concurrentes (ver \texttt{requisitos-de-producto.md}).
-  \item Restricciones que ordenan todo el diseño: solo IaaS si se usa nube
-        pública, sin servicios gestionados ni privativos; datos sensibles en
-        el país.
-  \item Cómo se lee el informe: qué responde cada sección y cómo se relacionan
-        las vistas C4 y 4+1.
-\end{itemize}
-Fuente en el repo: \texttt{tp/informe/introduccion.md}.}
+La Plataforma de Telemedicina en Tiempo Real brinda atención médica
+bajo demanda en Argentina. Durante la videollamada, el profesional puede
+revisar estudios de alta resolución, consultar la historia de las
+teleconsultas, registrar observaciones y emitir recetas con firma
+digital. El personal autorizado de las farmacias adheridas verifica en
+un portal la firma y la vigencia de la receta. La dispensa y su registro
+quedan a cargo de la farmacia \cite[p.~2]{PR-001}.
 
-% Texto de la introducción.
+El desafío es sostener la conversación mientras se realizan operaciones
+con exigencias distintas. Una degradación del enlace del paciente
+requiere adaptar los medios. Una falla de almacenamiento requiere
+preservar lo que ya se confirmó al profesional. El diseño separa ambos
+planos y protege el contenido de la llamada con cifrado de extremo a
+extremo. Como supuesto de adopción se toman 700.000 consultas
+completadas por año. El diseño cubre un pico de 200 consultas activas
+simultáneas y dimensiona la cola de espera por separado
+(secciones~\ref{sec:sup-carga} y~\ref{sec:vf-video}). Los datos clínicos
+persisten en Argentina. Si se contrata nube pública para ampliar la
+capacidad de medios, su uso se limita a IaaS \cite[p.~1]{PR-001}.
+
+El informe parte de las funciones y de los atributos de calidad que
+orientan el diseño. Los diagramas C4 ubican a los usuarios, las
+integraciones y los componentes. Las vistas 4+1 complementan esa
+descripción con la organización del código, el comportamiento en
+ejecución y el despliegue (sección~\ref{sec:arquitectura}). Los puntos
+críticos y la vista física detallan cómo se comprobarían las
+decisiones en operación normal, con conectividad degradada y ante
+la pérdida de un sitio.

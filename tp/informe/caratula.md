@@ -4,9 +4,13 @@
 
 Instituto Tecnológico de Buenos Aires
 
-**Equipo:** Lucas, Manuel, Mateo y Pablo
+**Equipo**
+
+- Lucas Desmery (65663)
+- Manuel García Puente (65505)
+- Mateo Arias (legajo por confirmar)
+- Pablo Gorostiaga (65148)
 
 **Entregable:** diseño y justificación de arquitectura
 
-La fecha completa de entrega y los datos de identificación del equipo
-quedan por completar antes del envío.
+La fecha exacta de entrega queda por confirmar.
