@@ -27,8 +27,48 @@ supuestos de su bloque; Lucas los redacta con una voz.
 
 \subsection{Operación e infraestructura}
 \label{sec:sup-operacion}
-\pendiente{supuestos de Pablo y Mateo}
+\pendiente{supuestos de Pablo}
+
+% Videollamadas (Mateo). Lucas: unificar formato y voz con el resto.
+Los supuestos de la videollamada condicionan el dimensionamiento de los
+medios y la elección de la topología
+(tabla~\ref{tab:sup-videollamadas}).
+
+{\small
+\begin{xltabular}{\textwidth}{>{\raggedright\arraybackslash}p{3.3cm}XXX}
+\caption{Supuestos de la videollamada.}\label{tab:sup-videollamadas}\\
+\toprule
+Supuesto & Origen & Qué depende de él & Si resulta falso \\
+\midrule
+\endfirsthead
+\toprule
+Supuesto & Origen & Qué depende de él & Si resulta falso \\
+\midrule
+\endhead
+El video de 720p30 usa unos 2~Mbps por sentido & Perfil acordado en los requisitos de producto; valor típico de WebRTC, sin medir con VP8 y SFrame & Unos 800~Mbps por dirección en cada núcleo y el umbral del nivel~0 & Se recalculan los enlaces, los hosts y la reserva de cada núcleo; con un bitrate mayor, más consultas empiezan en 360p \\
+Los clientes objetivo soportan el cifrado por cuadro & Navegadores con \texttt{RTCRtp\allowbreak Script\allowbreak Transform} y aplicaciones con \texttt{FrameEncryptor}; las versiones mínimas salen de la matriz de pruebas & La topología con SFU que no ve el contenido y el bloqueo de los clientes incompatibles & Se reabre la topología hacia P2P forzado por TURN para las consultas 1 a 1 (sección~\ref{sec:arq-medios-topologia}) \\
+mediasoup reenvía VP8 cifrado con SFrame y reconoce sus cuadros clave & mediasoup no inspecciona la carga útil; falta probarlo con SFrame & Los pedidos de cuadro clave, la recuperación tras una pérdida y la reconexión sin rotar claves & Se deja visible y autenticado el prefijo del cuadro VP8, o se evalúa LiveKit OSS \\
+El RTT \(p_{95}\) entre el cliente y su SFU es de 40~ms o menos en el país & Propuesta de infraestructura, con núcleos en AMBA y Córdoba & El presupuesto boca a oído de 150~ms y la recuperación por NACK sin corrección de errores de video & Se agregan nodos de borde donde la medición lo justifique y se activa FlexFEC con RTT mayor que 150~ms \\
+Pocas consultas necesitan el relay TURN & La mayoría de las redes permite UDP o TCP directo al SFU (conocimiento general, sin cifra medida) & La cantidad de instancias de coturn y su egreso & Cada consulta por relay duplica su tránsito en el núcleo y suma bloqueo de cabecera por TCP; se agregan instancias \\
+\bottomrule
+\end{xltabular}}
 
 \subsection{Parámetros pendientes de verificar}
 \label{sec:sup-pendientes}
-\pendiente{preguntas abiertas}
+\pendiente{preguntas abiertas de los otros bloques}
+
+% Videollamadas (Mateo).
+De la videollamada quedan por medir en una implementación futura:
+\begin{itemize}[nosep]
+  \item el bitrate de cada nivel de la escalera por perfil de cliente y
+        los umbrales de entrada, calibrados con red emulada
+        (tabla~\ref{tab:escalera});
+  \item el tiempo que tarda en actuar el tope de bitrate que la
+        señalización envía al emisor, supuesto de 1 a 2~s;
+  \item la capacidad de cada host SFU hasta el 70\,\% de CPU, en
+        consultas, paquetes por segundo y egreso;
+  \item la latencia de asignación desde la admisión hasta los parámetros
+        ICE, con objetivo de \(p_{95}<300\)~ms;
+  \item los plazos de 2 y 5~minutos para conservar el pedido y la
+        consulta, que requieren validación asistencial.
+\end{itemize}

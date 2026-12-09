@@ -42,12 +42,199 @@ puntos escritos en prosa.}
 
 \subsection{Transporte de video y adaptación de la llamada}
 \label{sec:pc-video}
-\encargo{Mateo}{%
-Escalera de adaptación por sentido, prioridad del audio, cifrado por
-cuadro sobre DTLS-SRTP, uso de TURN, pausa ante pérdida de IP. Secuencia de
-establecimiento de la llamada y diagrama de estados de la adaptación.
-Fuentes: \texttt{topologia-de-transmision-de-video.md} y
-\texttt{adaptacion-a-conectividad-limitada.md}.}
+\paragraph{Problema.}
+La consigna pide cero fluctuación en el video, protección absoluta del
+tráfico y operación continua ante fallas en zonas remotas
+\cite{PR-001}. El escenario de rendimiento lo traduce en objetivos para
+la red nominal: latencia boca a oído \(p_{95}\leq150\)~ms por sentido,
+variación del retardo menor que 30~ms y ningún congelamiento de más de
+500~ms por consulta (sección~\ref{sec:qa-rendimiento}). La recomendación
+ITU-T G.114 considera aceptable para la mayoría de las aplicaciones una
+demora de hasta 150~ms en un sentido. Entre 150 y 400~ms la demora se
+percibe, y por encima de 400~ms deja de ser aceptable \cite{itu-g114}.
+Por eso el modo solo audio, que ya es una degradación declarada, admite
+hasta 300~ms. Fijar estos umbrales atiende la devolución de un antecedente
+que no indicaba cuánta demora implicaba perder rendimiento \cite{PR-010}. Con 200 consultas, el plano de medios reenvía
+unos 800~Mbps en cada dirección.
+
+El tramo que más fluctúa es el acceso del paciente rural, por 4G débil,
+satelital o sin saldo de datos, y la plataforma no lo controla. Además,
+ninguna medida de continuidad puede sacar el contenido del cifrado de
+extremo a extremo. La mala red de un participante tampoco debe degradar
+lo que recibe el otro.
+
+\paragraph{Solución.}
+La llamada se resuelve con cuatro mecanismos: un establecimiento que
+asigna un único SFU y acuerda las claves entre los dispositivos, una
+escalera de adaptación por sentido, rutas de red alternativas y una
+reconexión que conserva la consulta y sus claves.
+
+\emph{Establecimiento.} Antes de entrar a la cola, la prueba previa
+comprueba que el cliente puede cifrar por cuadro y mide el RTT contra los
+coturn de ambos núcleos. El paciente espera con el WSS abierto, sin
+conocer ningún SFU. Cuando el médico lo admite, la señalización pide la
+asignación y el orquestador la confirma con dos de los tres votos del
+etcd de medios. El SFU crea los transportes y cada cliente recibe los
+parámetros ICE, la huella DTLS y una credencial TURN efímera. El médico
+crea el grupo MLS y la señalización entrega en orden el mensaje de
+bienvenida. Cada extremo verifica la credencial del otro contra la
+asignación del núcleo y deriva su clave SFrame. El núcleo confirma la
+consulta cuando comprueba el intercambio cifrado en ambos sentidos,
+dentro de los 30~s desde la reserva
+(figura~\ref{fig:secuencia-establecimiento-llamada}).
+
+\begin{figure}[tbp]
+  \centering
+  \includegraphics[width=\textwidth,height=0.80\textheight,keepaspectratio]{secuencia-establecimiento-llamada.png}
+  \caption{Establecimiento de la llamada, desde la prueba previa hasta los medios cifrados.}
+  \label{fig:secuencia-establecimiento-llamada}
+\end{figure}
+
+\emph{Adaptación por sentido.} Cada emisor recorre su propia escalera
+(tabla~\ref{tab:escalera}). Baja de nivel en cuanto se cumple la
+condición y sube solo después de 10~s estables, para evitar oscilaciones
+(figura~\ref{fig:estados-adaptacion-llamada}). El emisor mide su subida
+con su propio control de congestión y aplica el nivel en su codificador:
+resolución, cuadros por segundo y tope de bitrate. La bajada del receptor
+la estima el SFU, y la señalización le envía al emisor un tope de bitrate
+cada 1 o 2~s. Así, si se degrada la bajada del paciente, baja el video
+que envía el médico y el que envía el paciente no cambia. Ninguna
+transición renegocia el códec ni desactiva el cifrado por cuadro.
+
+{\small
+\begin{xltabular}{\textwidth}{>{\raggedright\arraybackslash}p{1.1cm}>{\raggedright\arraybackslash}p{3.5cm}X>{\raggedright\arraybackslash}p{2.6cm}>{\raggedright\arraybackslash}p{1.6cm}}
+\caption{Escalera de adaptación de cada sentido.}\label{tab:escalera}\\
+\toprule
+Nivel & Condición de entrada & Qué se envía & Audio & Boca a oído \(p_{95}\) \\
+\midrule
+\endfirsthead
+\toprule
+Nivel & Condición de entrada & Qué se envía & Audio & Boca a oído \(p_{95}\) \\
+\midrule
+\endhead
+0 & Estimación de 2~Mbps o más & 720p30; 1080p si hay margen & Opus, paquetes de 20~ms & 150~ms \\
+1 & Entre 0,4 y 2~Mbps & 360p & Igual & 150~ms \\
+2 & Entre 150 y 400~kbps, o pérdida mayor que 5\,\% & 180p a 15 cuadros por segundo & Con redundancia RED & 150~ms \\
+3 & Menos de 150~kbps, o pérdida mayor que 10\,\% durante 5~s & Solo audio; el video se pausa & Paquetes de 40~ms, DTX y RED & 300~ms \\
+4 & Más de 2~s sin medios & ICE restart por UDP, ICE-TCP o TURN sobre TLS~443 & Se conservan la sala y las claves & --- \\
+5 & 30~s sin medios & Pausa; la consulta se conserva hasta 5~min desde el corte & --- & --- \\
+\bottomrule
+\end{xltabular}}
+
+\begin{figure}[tbp]
+  \centering
+  \includegraphics[width=\textwidth,height=0.80\textheight,keepaspectratio]{estados-adaptacion-llamada.png}
+  \caption{Estados de cada sentido de la llamada: niveles con medios, reconexión, pausa y cierre.}
+  \label{fig:estados-adaptacion-llamada}
+\end{figure}
+
+\emph{Rutas de red y cifrado.} ICE prueba primero UDP directo al SFU,
+después ICE-TCP al mismo SFU y por último TURN sobre TLS en el puerto 443
+por coturn. TCP agrega bloqueo de cabecera, así que solo se usa cuando
+falta UDP. En todas las rutas, SFrame cifra el contenido de cada cuadro
+y DTLS-SRTP protege cada tramo. El SFU y coturn reenvían cuadros que no
+pueden descifrar (sección~\ref{sec:arq-trafico}).
+
+\emph{Reconexión.} Si un cliente pasa más de 2~s sin medios, entra en el
+nivel~4. Reabre el WSS con el mismo token y una prueba DPoP nueva. La
+señalización lee el destino vigente y el cliente hace un ICE restart
+contra el mismo SFU, que sigue enviando su latido. Si el cliente conserva
+su estado de cifrado, mantiene las claves. Si reinició la aplicación o
+cambió de dispositivo, vuelve a validarse y acuerda claves nuevas por
+MLS. Después, el SFU pide un cuadro clave a cada emisor y la imagen
+vuelve. Mientras tanto, el médico ve que el paciente se está reconectando
+y su propio transporte sigue activo. A los 30~s sin medios, la consulta
+pasa a pausa y conserva su identidad y su asignación. Si a los 5~min
+desde el corte no se recuperó, el núcleo registra el cierre por falta de
+conexión (figura~\ref{fig:secuencia-reconexion-paciente}).
+
+La sala cambia de SFU solo si el SFU deja de enviar su latido o si la
+pérdida se corrobora con los dos clientes o con las estadísticas del SFU.
+Así, la mala red de un participante no mueve al otro. La caída de un SFU
+o de un núcleo se desarrolla en la sección~\ref{sec:pc-control-salas}.
+
+\begin{figure}[tbp]
+  \centering
+  \includegraphics[width=\textwidth,height=0.80\textheight,keepaspectratio]{secuencia-reconexion-paciente.png}
+  \caption{Reconexión del paciente tras un corte de red.}
+  \label{fig:secuencia-reconexion-paciente}
+\end{figure}
+
+\needspace{10\baselineskip}
+\paragraph{Comportamiento ante fallas.}
+La tabla~\ref{tab:video-fallas} resume qué ve el usuario y cómo responde
+el sistema ante cada falla.
+
+{\small
+\begin{xltabular}{\textwidth}{>{\raggedright\arraybackslash}p{3.3cm}>{\raggedright\arraybackslash}p{4.2cm}X}
+\caption{Fallas durante la llamada y respuesta del sistema.}\label{tab:video-fallas}\\
+\toprule
+Falla & Qué ve el usuario & Respuesta del sistema \\
+\midrule
+\endfirsthead
+\toprule
+Falla & Qué ve el usuario & Respuesta del sistema \\
+\midrule
+\endhead
+Pérdida o jitter en el tramo del paciente & El video del paciente baja de resolución; el audio sigue & El emisor baja de nivel; RED protege el audio y NACK recupera el video en el tramo corto; sube tras 10~s estables \\
+Se degrada solo la bajada del paciente & El paciente ve al médico con menos calidad; el médico sigue viendo igual al paciente & La señalización envía al emisor del médico un tope según la estimación del SFU, en 2~s o menos \\
+Cambio de red, por ejemplo de Wi-Fi a 4G & Un congelamiento breve & ICE restart contra el mismo SFU, sin rotar claves \\
+UDP bloqueado & Ninguna diferencia al establecer la llamada & ICE-TCP al SFU o TURN sobre TLS~443 \\
+Cae una instancia de coturn & Los clientes que usaban ese relay pierden medios unos segundos & El cliente hace ICE restart con otra instancia del núcleo \\
+Pérdida total de la conexión IP & «Reconectando» y, a los 30~s, «Consulta en pausa» & Nivel~4 y luego pausa; se retoma dentro de 5~min desde el corte o se registra el cierre por falta de conexión \\
+Cae un \emph{worker} de mediasoup & Un corte breve en las salas de ese \emph{worker} & El agente lo reinicia y los clientes hacen ICE restart en el mismo host, en menos de 2~s (supuesto) \\
+Cae un nodo de señalización & Ninguna diferencia en los medios & El cliente reconecta el WSS a otro nodo y relee los mensajes desde su secuencia \\
+Cliente sin cifrado por cuadro & La prueba previa pide actualizar el navegador o usar la aplicación & Nunca se conecta sin cifrar \\
+Cae un host SFU o un núcleo & Un corte de pocos segundos & Conmutación a la reserva (sección~\ref{sec:pc-control-salas}) \\
+\bottomrule
+\end{xltabular}}
+
+\paragraph{Justificación.}
+El SFU con cifrado por cuadro se prefirió a P2P con relay porque mide
+cada tramo, recupera pérdidas cerca del paciente y permite asignar un
+destino verificable (sección~\ref{sec:arq-medios-topologia}). Adaptar en
+el emisor evita gastar la subida del paciente en capas de simulcast que,
+con un solo receptor, nadie elige. La escalera fija qué se pierde
+primero: la resolución, después los cuadros por segundo y al final la
+imagen, mientras RED y los paquetes más largos protegen el audio. Pausar
+la consulta ante la pérdida de IP mantiene la confidencialidad. Un
+respaldo telefónico habría sostenido la voz a costa de exponer el audio
+en el \emph{gateway} y en la red telefónica. Reconectar sin rotar las
+claves evita que cada corte rural fuerce una renegociación. Rotarlas
+siempre simplificaría los estados dudosos, pero sumaría tiempo a cada
+reconexión ordinaria.
+
+\needspace{10\baselineskip}
+\paragraph{Verificación.}
+Las pruebas se hacen con el cifrado por cuadro activo, en cada navegador
+y aplicación soportados, y con red emulada mediante \texttt{tc netem}
+entre el paciente y el SFU (tabla~\ref{tab:video-verificacion}).
+
+{\small
+\begin{xltabular}{\textwidth}{>{\raggedright\arraybackslash}p{6.2cm}X}
+\caption{Verificación del transporte y la adaptación de la llamada.}\label{tab:video-verificacion}\\
+\toprule
+Prueba & Criterio de aceptación \\
+\midrule
+\endfirsthead
+\toprule
+Prueba & Criterio de aceptación \\
+\midrule
+\endhead
+200 consultas con red nominal & Boca a oído \(p_{95}\leq150\)~ms; variación del retardo menor que 30~ms; ningún congelamiento de más de 500~ms \\
+Pérdida de 1 a 5\,\%, jitter de 30 a 100~ms y 1~Mbps en el tramo del paciente & El emisor baja de nivel sin cortar el audio; boca a oído \(p_{95}\leq150\)~ms en los niveles 0 a 2 y \(\leq300\)~ms en el nivel 3 \\
+La estimación cae por debajo de 150~kbps & Solo audio en 2~s o menos, sin cortar el audio \\
+Se degrada solo la bajada del paciente & El emisor del médico baja de nivel en 2~s o menos; el video del paciente no cambia; ningún corte de audio \\
+40~kbps, 10\,\% de pérdida y 300~ms de RTT & Ningún corte de audio de más de 1~s; menos del 3\,\% de muestras ocultadas; audio de 40~kbps o menos por sentido \\
+Forzar cada transición entre los niveles 0 y 4 & Ningún flujo sin SFrame ni renegociación sin cifrado \\
+Cortar la red del paciente durante 20~s y durante 60~s & Ninguna rotación de claves al reconectar; a los 30~s la consulta pasa a pausa y se retoma con la misma identidad \\
+Cliente que solo puede usar el puerto 443 & La llamada se establece por ICE-TCP o por TURN sobre TLS \\
+Volcado de memoria y captura de tráfico en el SFU y en coturn & Ningún cuadro decodificable \\
+Pedidos de relay a 127.0.0.1, 10.0.0.0/8 y 169.254.169.254, y credenciales vencidas & coturn rechaza todos \\
+mediasoup con VP8 cifrado con SFrame & Reconoce los cuadros clave y responde a los pedidos de cuadro clave; el cifrado agrega menos de 5~ms por cuadro (supuesto) \\
+Matar un \emph{worker} y un host SFU con llamadas activas & Medios restablecidos en menos de 2~s y de 3~s \\
+\bottomrule
+\end{xltabular}}
 
 \subsection{Falla del control de salas}
 \label{sec:pc-control-salas}

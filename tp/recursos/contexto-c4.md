@@ -1,20 +1,39 @@
 # Contexto C4 de la Plataforma de Telemedicina
 
 ```mermaid
-C4Context
-    UpdateLayoutConfig($c4ShapeInRow="3", $c4BoundaryInRow="1")
-    Person(paciente, "Paciente", "Solicita y participa en una teleconsulta.")
-    Person(medico, "Médico", "Atiende, revisa estudios, registra observaciones y prescribe.")
-    Person(farmacia, "Personal autorizado de farmacia", "Verifica la firma de una receta. Realiza y registra la dispensa en la farmacia.")
-    System(plataforma, "Plataforma de Telemedicina en Tiempo Real", "Gestiona la espera y la consulta por video, el registro clínico y el portal de verificación de firmas.")
-    System_Ext(redSalud, "Red Nacional de Salud Digital", "Bus de Interoperabilidad para consultar antecedentes e indexar documentos clínicos.")
-    Rel(paciente, plataforma, "Solicita consulta")
-    Rel(medico, plataforma, "Atiende y registra")
-    Rel(farmacia, plataforma, "Verifica firma")
-    Rel(plataforma, redSalud, "Consulta y publica documentos autorizados", "FHIR")
-    UpdateRelStyle(farmacia, plataforma, $offsetX="-26", $offsetY="-15")
+%% salida: c4-contexto.png
+flowchart TB
+    paciente("Paciente<br/>[Persona]<br/>Pide y realiza<br/>la consulta")
+    medico("Médico<br/>[Persona]<br/>Atiende, registra<br/>y prescribe")
+    farmaceutico("Farmacéutico<br/>[Persona]<br/>Verifica recetas<br/>en el mostrador")
+    operacion("Equipo de operación<br/>[Persona]<br/>Despliega<br/>y monitorea")
+
+    plataforma["Plataforma de Telemedicina<br/>en Tiempo Real<br/>[Sistema]<br/>Video bajo demanda, historia<br/>clínica, recetas y validación"]
+
+    red["Red Nacional de<br/>Salud Digital<br/>[Sistema externo]<br/>Bus de Interoperabilidad"]
+    estado["RENAPER, Mi Argentina,<br/>REFEPS y REFES<br/>[Sistemas externos]<br/>Identidad y registros"]
+    certificadores["Certificadores de<br/>firma digital<br/>[Sistemas externos]<br/>Principal y respaldo"]
+
+    paciente -->|"HTTPS, WSS<br/>y WebRTC"| plataforma
+    medico -->|"HTTPS, WSS<br/>y WebRTC"| plataforma
+    farmaceutico -->|"Escanea el QR<br/>HTTPS"| plataforma
+    operacion -->|"Red de<br/>administración"| plataforma
+    plataforma -->|"Antecedentes y<br/>documentos · FHIR"| red
+    plataforma -->|"Alta y matrícula<br/>HTTPS"| estado
+    plataforma -->|"Firma remota<br/>HTTPS"| certificadores
+    medico -.->|"Autoriza<br/>cada firma"| certificadores
+
+    classDef persona fill:#fbf4e8,stroke:#8a6d3b
+    classDef sistema fill:#ebf2f8,stroke:#38556f,stroke-width:2px
+    classDef externo fill:#f2f2f2,stroke:#7a7a7a,stroke-dasharray:4 3
+    class paciente,medico,farmaceutico,operacion persona
+    class plataforma sistema
+    class red,certificadores,estado externo
 ```
 
-El diagrama incluye el Bus de Interoperabilidad que el diseño usa para
-consultar antecedentes y publicar documentos. La habilitación del nodo y
-la cobertura de la integración quedan por verificar.
+La plataforma es el único sistema propio. El Bus de Interoperabilidad
+aporta antecedentes y recibe los documentos que el paciente autoriza
+publicar. La habilitación del nodo y la cobertura de la integración
+quedan por verificar. El médico autoriza cada firma ante el
+certificador, que custodia su clave. La farmacia realiza y registra la
+dispensa en su propio sistema, fuera del alcance.

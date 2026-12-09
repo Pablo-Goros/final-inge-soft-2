@@ -21,12 +21,68 @@ aporta los de su bloque; Lucas unifica el formato y evita duplicados.
 
 \subsection{Riesgos}
 \label{sec:riesgos-lista}
-\pendiente{tabla de riesgos}
+\pendiente{riesgos de los otros bloques}
+
+% Videollamadas (Mateo). Lucas: sumar las filas de los otros bloques a la
+% misma tabla o unificar el formato.
+{\small
+\begin{xltabular}{\textwidth}{>{\raggedright\arraybackslash}p{3.4cm}>{\raggedright\arraybackslash}p{1.3cm}>{\raggedright\arraybackslash}p{1.3cm}X>{\raggedright\arraybackslash}p{2.2cm}}
+\caption{Riesgos de la videollamada.}\label{tab:riesgos-videollamadas}\\
+\toprule
+Riesgo & Proba\-bilidad & Impacto & Mitigación & Decisión afectada \\
+\midrule
+\endfirsthead
+\toprule
+Riesgo & Proba\-bilidad & Impacto & Mitigación & Decisión afectada \\
+\midrule
+\endhead
+Pacientes con navegadores sin cifrado por cuadro quedan bloqueados & Media & Alto & La prueba previa indica cómo actualizar; se recomienda la aplicación nativa en zonas remotas; se mantiene la matriz de versiones soportadas & Topología (sección~\ref{sec:arq-medios-topologia}) \\
+Un paciente sin datos móviles útiles no puede seguir la consulta, porque no hay respaldo telefónico & Media en zonas rurales & Alto & El modo solo audio necesita 40~kbps o menos; la consulta se conserva 5~min desde el corte para retomarla & Adaptación (sección~\ref{sec:arq-medios-adaptacion}) \\
+mediasoup no reconoce los cuadros clave VP8 cifrados con SFrame & Baja & Alto & Prueba temprana; prefijo VP8 visible y autenticado; LiveKit OSS como segunda opción & Topología \\
+La supresión de silencios en solo audio y el tamaño de los paquetes revelan cuándo habla cada participante & Baja & Medio & Tasa variable restringida siempre; supresión de silencios solo en el nivel~3; sin indicador de nivel de audio & Adaptación y protección del tráfico \\
+La capacidad real de cada host SFU es menor que la estimada y un núcleo no absorbe las 200 consultas & Media & Alto & Ensayo de carga hasta el 70\,\% de CPU; desborde nacional en IaaS; se suspenden admisiones antes de degradar las llamadas activas & Asignación (sección~\ref{sec:arq-medios-asignacion}) y vista física \\
+\bottomrule
+\end{xltabular}}
 
 \subsection{No riesgos}
 \label{sec:no-riesgos}
-\pendiente{lista justificada}
+\pendiente{no riesgos de los otros bloques}
+
+% Videollamadas (Mateo).
+\begin{itemize}
+  \item \textbf{La caída de un nodo de señalización no corta la llamada.}
+        Los medios no pasan por la señalización. El cliente reconecta el
+        WSS a otro nodo y relee desde su secuencia los mensajes que se
+        perdió, sin rotar claves (sección~\ref{sec:arq-medios-senalizacion}).
+  \item \textbf{Perder el orquestador o el quórum del etcd de medios no
+        corta las llamadas en curso.} Los medios no dependen del control
+        para seguir; solo esperan las admisiones nuevas
+        (sección~\ref{sec:arq-medios-asignacion}).
+  \item \textbf{Un SFU o un relay comprometido no expone la consulta.}
+        Solo reenvía cuadros cifrados con SFrame, cuyas claves viven en
+        los dispositivos (sección~\ref{sec:arq-trafico}).
+\end{itemize}
 
 \subsection{Trade-offs}
 \label{sec:trade-offs}
-\pendiente{compromisos del diseño}
+\pendiente{compromisos de los otros bloques}
+
+% Videollamadas (Mateo).
+\begin{itemize}
+  \item \textbf{Control y medición sobre simplicidad.} Se elige un SFU en
+        lugar de P2P con relay. Se aceptan un salto más, servidores con
+        estado y la integración de SFrame y MLS a cambio de medir la
+        calidad desde el servidor, recuperar pérdidas cerca del paciente
+        y asignar un destino verificable.
+  \item \textbf{Confidencialidad sobre continuidad.} No hay respaldo
+        telefónico ni modo sin cifrar. Ante la pérdida de la conexión IP,
+        la consulta se pausa hasta 5~min en lugar de seguir por un canal
+        legible.
+  \item \textbf{Consistencia de la asignación sobre admisión.} Sin quórum
+        se suspenden las admisiones nuevas para garantizar un único
+        destino por sala; las llamadas en curso siguen.
+  \item \textbf{Estado mínimo sobre velocidad de conmutación.} La reserva
+        se preasigna sin transportes abiertos. Conmutar exige negociar
+        ICE y DTLS, dentro del objetivo de \(p_{95}\leq10\)~s, pero no
+        duplica el estado de cada consulta.
+\end{itemize}

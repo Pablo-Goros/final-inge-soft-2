@@ -59,29 +59,127 @@ detalle de lenguaje, frameworks, librerías, metodologías y procesos.
 \subsection{Vistas C4}
 \label{sec:arq-c4}
 
-\encargo{Mateo (diagramas) y Pablo (texto)}{%
-Mateo dibuja los tres niveles con la plantilla común. Cada figura lleva un
-párrafo que explique qué muestra y qué decisión refleja.
-\begin{itemize}[nosep]
-  \item \textbf{Contexto}: paciente, médico, farmacéutico, operador;
-        sistemas externos (certificadores de firma, Red Nacional de Salud
-        Digital, REFES, ReNaPDiS, proveedor de identidad si aplica).
-  \item \textbf{Contenedores}: clientes web, señalización, orquestador,
-        SFU y TURN, \comp{api-clinica}, portal de validación, PostgreSQL,
-        NATS/JetStream, MinIO, Orthanc, Keycloak, OpenBao, HSM. Protocolos
-        en cada flecha (HTTPS, WebRTC/DTLS-SRTP, FHIR, DICOMweb).
-  \item \textbf{Componentes}: al menos \comp{api-clinica} (atención,
-        historia clínica, recetas, estudios) y el plano de medios.
-  \item Fuentes: \texttt{tp/recursos/contexto-c4.md} y
-        \texttt{tp/recursos/contenedores-c4.md}.
-\end{itemize}}
+\encargo{Pablo}{%
+Mateo dejó los diagramas y un borrador de cada párrafo. Falta unificar la
+redacción con el resto de la sección. Las fuentes están en
+\texttt{tp/recursos/contexto-c4.md}, \texttt{contenedores-c4.md} y
+\texttt{componentes-c4.md}. Si cambia un nombre, hay que cambiarlo en el
+diagrama y volver a exportarlo con
+\texttt{herramientas/renderizar\_diagramas.py}
+(\texttt{tp/recursos/plantilla-de-diagramas.md}).}
 
-% \begin{figure}[H]
-%   \centering
-%   \includegraphics[width=\textwidth]{c4-contexto}
-%   \caption{Diagrama de contexto (C4, nivel 1).}
-%   \label{fig:c4-contexto}
-% \end{figure}
+El modelo C4 describe el sistema en niveles de detalle creciente
+\cite{brown-c4,EXT-001}. El contexto muestra quién usa la plataforma y con
+qué sistemas externos se integra. Los contenedores muestran las unidades
+que se despliegan y los protocolos que las unen. Los componentes detallan
+los dos contenedores cuya lógica interna sostiene los puntos críticos:
+el control de medios y \comp{api-clinica}. En todos los diagramas el
+azul identifica el núcleo clínico, el verde el plano de medios, el
+violeta las zonas restringidas de farmacias y firma, y el gris punteado
+los sistemas externos. La línea gruesa es el camino del audio y el video.
+
+\subsubsection{Contexto}
+\label{sec:c4-contexto}
+
+El paciente y el médico usan el cliente de consulta, en la web o en la
+aplicación nativa. El farmacéutico usa el portal de farmacias para
+verificar la receta que presenta el paciente. El equipo de operación
+administra la plataforma desde una red separada. La plataforma consulta
+antecedentes en la Red Nacional de Salud Digital y le publica los
+documentos autorizados. En el alta valida identidades con RENAPER o
+Mi Argentina, matrículas con REFEPS y establecimientos con REFES. Los
+certificadores licenciados
+firman las recetas con la autorización del médico
+(figura~\ref{fig:c4-contexto}). La dispensa del medicamento queda fuera
+del sistema: la farmacia la realiza y la registra con sus propios medios.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth,height=0.60\textheight,keepaspectratio]{c4-contexto.png}
+  \caption{Contexto de la plataforma: usuarios y sistemas externos.}
+  \label{fig:c4-contexto}
+\end{figure}
+
+\subsubsection{Contenedores}
+\label{sec:c4-contenedores}
+
+La vista de contenedores se divide en dos figuras para que el texto
+conserve un tamaño legible. La figura~\ref{fig:c4-contenedores-consulta}
+muestra lo que ocurre durante la llamada. El cliente obtiene su identidad
+de Keycloak. Opera los datos clínicos por HTTPS con DPoP contra
+\comp{api-clinica} y abre un WSS con la señalización. El audio y el video
+viajan directo al SFU asignado, o por coturn cuando la red solo permite
+TLS en el puerto 443. La señalización pide la asignación al orquestador
+por NATS y la lee del etcd de medios, donde solo escribe el orquestador.
+Los datos clínicos y los medios usan conexiones independientes: una
+descarga o un reintento clínico no comparte el camino de la llamada.
+
+\begin{figure}[tbp]
+  \centering
+  \includegraphics[width=\textwidth,height=0.80\textheight,keepaspectratio]{c4-contenedores-consulta.png}
+  \caption{Contenedores que intervienen en la consulta: datos clínicos, señalización y medios.}
+  \label{fig:c4-contenedores-consulta}
+\end{figure}
+
+La figura~\ref{fig:c4-contenedores-nucleo} muestra el resto del núcleo.
+El portal de farmacias envía la CUIR y el hash del PDF al rol
+\comp{validacion}, que verifica la firma en la DMZ de farmacias. Los
+estudios entran por la ingesta y se sirven por DICOMweb desde Orthanc y
+MinIO. El rol \comp{firma} es el único que usa el HSM y habla con los
+certificadores. \comp{relay-outbox} lee el outbox de PostgreSQL y publica
+en JetStream los eventos que el conector FHIR envía a la Red Nacional.
+Cada función sensible corre en su propio rol, con credenciales y red
+propias (sección~\ref{sec:arq-vision}). Todos los servicios obtienen sus
+certificados mTLS de OpenBao; esas flechas se omiten. HAProxy y PowerDNS
+forman parte del ingreso y aparecen en la vista física
+(sección~\ref{sec:vista-fisica}).
+
+\begin{figure}[tbp]
+  \centering
+  \includegraphics[width=\textwidth,height=0.85\textheight,keepaspectratio]{c4-contenedores-nucleo.png}
+  \caption{Contenedores del núcleo clínico, el portal de farmacias y la zona de firma.}
+  \label{fig:c4-contenedores-nucleo}
+\end{figure}
+
+\subsubsection{Componentes}
+\label{sec:c4-componentes}
+
+La figura~\ref{fig:c4-componentes-medios} detalla el control del plano de
+medios. En la señalización, el gestor de conexión valida el token y la
+prueba DPoP, admite participantes y aplica las revocaciones. El
+secuenciador MLS ordena en JetStream los mensajes que cambian las claves.
+El cliente de asignación lee el destino de la sala, pide los transportes
+al SFU y conduce la recuperación. El control de topes convierte la
+estimación de ancho de banda del SFU en un tope de bitrate para el
+emisor. En el orquestador, el monitor de salud sigue el latido de cada
+SFU y el asignador escribe principal, reserva y generación con una
+escritura condicionada (CAS). Los sujetos de NATS identifican cada
+intercambio: \texttt{orq.asignar}, \texttt{sfu-estado},
+\texttt{sfu.<id>.ctl} y \texttt{ds.<sala>}. La
+sección~\ref{sec:arq-medios} justifica estas piezas.
+
+\begin{figure}[tbp]
+  \centering
+  \includegraphics[width=\textwidth,height=0.80\textheight,keepaspectratio]{c4-componentes-medios.png}
+  \caption{Componentes de la señalización y del orquestador de salas.}
+  \label{fig:c4-componentes-medios}
+\end{figure}
+
+La figura~\ref{fig:c4-componentes-api-clinica} muestra \comp{api-clinica}
+como un monolito modular con Spring Modulith. Un filtro común valida el
+token, la prueba DPoP y la política OPA en el proceso, sin llamadas
+remotas por acceso. Atención, historia clínica, recetas y estudios
+escriben la auditoría, la clave de idempotencia y el outbox en la misma
+transacción. Cada módulo tiene su esquema y su rol en PostgreSQL, y las
+dependencias permitidas entre módulos se verifican en la integración
+continua.
+
+\begin{figure}[tbp]
+  \centering
+  \includegraphics[width=\textwidth,height=0.70\textheight,keepaspectratio]{c4-componentes-api-clinica.png}
+  \caption{Componentes de \comp{api-clinica}.}
+  \label{fig:c4-componentes-api-clinica}
+\end{figure}
 
 \subsection{Vistas lógica y de desarrollo (4+1)}
 \label{sec:arq-4mas1}
@@ -174,24 +272,563 @@ se desarrollan en la sección~\ref{sec:pc-despliegue}.
 \subsection{Plano de medios}
 \label{sec:arq-medios}
 
-\encargo{Mateo}{%
-Una subsubsección por componente, con la plantilla.
+El plano de medios establece la llamada, transporta el audio y el video
+y la sostiene ante fallas de la red o de los servidores. Lo forman la
+señalización, el orquestador de salas, los SFU mediasoup con su agente,
+los relays coturn y el etcd de medios
+(figuras~\ref{fig:c4-contenedores-consulta}
+y~\ref{fig:c4-componentes-medios}). Ninguno accede a datos clínicos ni
+al contenido de la llamada: la sala usa un identificador opaco y los
+cuadros viajan cifrados de extremo a extremo
+(sección~\ref{sec:arq-trafico}).
+
+La carga de referencia es de 200 consultas activas entre un paciente y
+un médico, con video de 720p a 30 cuadros por segundo en cada sentido.
+Con unos 2~Mbps por sentido (supuesto a medir,
+sección~\ref{sec:sup-operacion}), cada sala suma 4~Mbps de ingreso y
+4~Mbps de egreso en su SFU. Para las 200 salas son unos 800~Mbps en cada
+dirección, antes de audio, retransmisiones y encabezados. Cada núcleo
+se dimensiona para ese caudal, porque debe absorber todas las consultas
+si cae el otro (sección~\ref{sec:vf-video}). Una consulta media de
+10~minutos suma unos 300~MB de video entre los dos sentidos. Con
+700.000 consultas por año, los SFU reenvían unos 210~TB anuales. La
+plataforma no graba las llamadas, así que ese volumen es tránsito y no
+ocupa almacenamiento. Estimar el peso del video atiende la devolución de
+un antecedente que no lo dimensionaba \cite{PR-010}.
+
+\subsubsection{Topología y servidor de medios}
+\label{sec:arq-medios-topologia}
+
+\paragraph{Responsabilidad.}
+Definir por dónde viajan el audio y el video una vez establecida la
+sesión y qué servidor los reenvía. La señalización solo intercambia la
+descripción de la sesión y los parámetros de red: por ella no pasa
+video.
+
+\needspace{10\baselineskip}
+\paragraph{Opciones analizadas: topología.}
+
+{\small
+\begin{xltabular}{\textwidth}{>{\raggedright\arraybackslash}p{3.4cm}XX}
+\caption{Alternativas de topología para la videollamada.}\label{tab:medios-topologia}\\
+\toprule
+Alternativa & Ventajas & Desventajas \\
+\midrule
+\endfirsthead
+\toprule
+Alternativa & Ventajas & Desventajas \\
+\midrule
+\endhead
+A. P2P con STUN & Camino más corto; DTLS-SRTP de punta a punta; sin tránsito por servidores & Falla detrás de NAT simétricos o con UDP bloqueado; expone la IP de cada participante al otro \\
+B. P2P con relay TURN propio & Cifrado de extremo a extremo sin SFrame ni MLS; con relay forzado oculta las IP y atraviesa firewalls por TLS~443; menos piezas con estado & Las retransmisiones recorren todo el camino y en un enlace rural llegan tarde al \emph{buffer} de jitter; la plataforma no puede medir la calidad, porque todo viaja cifrado de punta a punta \\
+C. SFU con DTLS-SRTP por salto & Un solo camino que operar y medir; adaptación por receptor; retransmisiones en el tramo corto; IP ocultas & El SFU descifra: el contenido queda legible en la memoria de un servidor, contra la protección absoluta del tráfico \\
+\textbf{D. SFU con cifrado por cuadro sobre DTLS-SRTP (elegida)} & Conserva las ventajas de C sin que el SFU ni la infraestructura vean el contenido; cambiar de SFU no obliga a renegociar claves & Exige clientes con transformación de cuadros codificados; excluye grabación, transcodificación y mezcla en el servidor; el SFU debe reconocer cuadros clave sin leer el contenido \\
+E. Híbrido P2P y SFU & Latencia y costo de P2P en el caso común & Dos caminos y dos modelos de cifrado; la conmutación corta la llamada justo cuando la red ya está mal \\
+F. MCU & Un solo flujo mezclado por participante & Decodifica y recodifica: suma latencia y CPU, y es incompatible con el cifrado de extremo a extremo \\
+\bottomrule
+\end{xltabular}}
+
+\needspace{10\baselineskip}
+\paragraph{Opciones analizadas: servidor de medios.}
+Todas las opciones son software libre que se opera en servidores propios.
+
+{\small
+\begin{xltabular}{\textwidth}{>{\raggedright\arraybackslash}p{3.4cm}>{\raggedright\arraybackslash}p{3.6cm}X}
+\caption{Servidores de medios evaluados.}\label{tab:medios-sfu}\\
+\toprule
+Opción & Forma y licencia & Evaluación \\
+\midrule
+\endfirsthead
+\toprule
+Opción & Forma y licencia & Evaluación \\
+\midrule
+\endhead
+\textbf{mediasoup v3 (elegida)} & Librería para Node.js con \emph{workers} en C++; ISC & Mayor eficiencia por núcleo de CPU y menor superficie; no toca la carga útil; deja bajo control propio la asignación, la reserva y el ICE restart. La señalización y la orquestación son código propio \\
+LiveKit OSS (segunda opción) & Servidor en Go; Apache~2.0 & Exige menos código y trae cifrado por cuadro en su SDK, pero su modelo de ruteo fijaría la asignación y el balanceo de la señalización. Solo sería válido autoalojado \\
+Janus & Servidor en C con \emph{plugins}; GPLv3 & Sin \emph{clustering} nativo; \emph{plugins} amplios y antecedentes de fallas de memoria en C \\
+Jitsi Videobridge & Java con Jicofo y Prosody; Apache~2.0 & Demasiados componentes para consultas entre dos participantes \\
+\bottomrule
+\end{xltabular}}
+
+\paragraph{Implementación elegida.}
+Un SFU mediasoup por sala, en los núcleos de AMBA y Córdoba, y coturn
+propio como relay de respaldo. Cada participante envía un flujo de video
+VP8 y uno de audio Opus al SFU, que los reenvía al otro participante.
+Los clientes cifran cada cuadro con SFrame antes de empaquetarlo, y
+DTLS-SRTP protege además cada tramo hasta el SFU \cite{rfc9605}. El SFU
+lee los encabezados RTP, los informes RTCP y las extensiones que necesita
+para reenviar y estimar el ancho de banda, pero no el contenido. El
+agente del SFU, en Node.js, administra los \emph{workers} de C++, publica
+el latido del host y ejecuta las órdenes de la señalización. Cada host
+atiende en un \texttt{WebRtcServer}, con un puerto UDP y uno TCP por
+\emph{worker} y una IP pública estable.
+
+coturn corre en varias instancias por núcleo, con UDP~3478, TCP y
+TLS~443 \cite{rfc8656}. Acepta solo credenciales efímeras firmadas con
+HMAC, que la señalización entrega a cada participante y que vencen con la
+consulta. Solo releva hacia los bloques de IP de los
+SFU y rechaza destinos de \emph{loopback}, rangos privados y la dirección
+de metadatos de la nube (169.254.169.254). La plataforma no tiene modo
+sin cifrado por cuadro: la prueba previa bloquea los clientes
+incompatibles y pide actualizar el navegador o usar la aplicación
+nativa.
+
+\paragraph{Razones de la elección.}
+Con dos participantes por consulta, la alternativa más fuerte es B, que
+cifra de extremo a extremo con menos piezas. Se elige D por tres razones:
 \begin{itemize}[nosep]
-  \item \textbf{Topología de transmisión}: SFU mediasoup en los dos
-        núcleos, coturn propio de respaldo; opciones malla, MCU, SFU en
-        cascada; LiveKit OSS como segunda opción. Cifrado de extremo a
-        extremo por cuadro.
-  \item \textbf{Asignación de servidores de medios}: orquestador propio
-        como único escritor; SFU de reserva preasignado en el otro núcleo;
-        qué pasa si se pierde la autoridad sobre la asignación.
-  \item \textbf{Balanceo de señalización}: HAProxy \texttt{leastconn},
-        NATS núcleo, registro de la sala en etcd, sitio ancla.
-  \item \textbf{Adaptación a conectividad limitada}: perfil 720p30,
-        adaptación por sentido, prioridad del audio, pausa ante pérdida de
-        IP, sin respaldo telefónico.
-  \item Lenguaje y librerías del lado servidor y del cliente (WebRTC,
-        insertable streams para el cifrado por cuadro).
-\end{itemize}}
+  \item \textbf{Medir la cero fluctuación.} El SFU termina DTLS-SRTP en
+        cada tramo y lee RTCP. Así mide la pérdida, el jitter y el
+        bitrate de cada participante desde el servidor, aunque no vea el
+        contenido. En B, la medición depende de lo que informen los
+        clientes \cite{PR-001}.
+  \item \textbf{Recuperar pérdidas cerca del paciente.} Con el SFU a un
+        RTT de 40~ms o menos, un paquete perdido se pide y se reenvía
+        antes de que venza el \emph{buffer} de jitter. En B, la
+        retransmisión recorre el camino entre los dos dispositivos.
+  \item \textbf{Un destino que la plataforma asigna y verifica.} La
+        admisión, la reserva en el otro núcleo y la recuperación ante la
+        caída de un sitio se apoyan en el SFU
+        (sección~\ref{sec:arq-medios-asignacion}).
+\end{itemize}
+Frente a C, el cifrado por cuadro impide que un SFU comprometido o el
+operador de la infraestructura vean la consulta. Frente a E y F, D tiene
+un solo camino de medios y un solo modelo de cifrado. mediasoup y coturn
+son software libre sobre servidores propios, como exige la restricción
+de usar solo IaaS \cite{PR-001}. Documentar la implementación de TURN
+responde a la devolución de un antecedente que no la detallaba
+\cite{PR-005}.
+
+\paragraph{Debilidades.}
+\begin{itemize}[nosep]
+  \item Hay que operar servidores con estado y dimensionar su egreso
+        para unos 800~Mbps por dirección en cada núcleo.
+  \item La señalización, la gestión de salas y la orquestación de
+        mediasoup son código propio.
+  \item Hay que integrar SFrame y MLS en los clientes y bloquear los que
+        no los soporten. Si el cifrado por cuadro no resulta viable en
+        los clientes objetivo, se reabre la decisión hacia B.
+  \item Falta verificar que mediasoup reconozca los cuadros clave VP8
+        cifrados con SFrame. Si no alcanza, se deja visible y autenticado
+        el prefijo del cuadro VP8.
+  \item Frente a P2P directo se agrega un salto. La plataforma sigue
+        viendo metadatos: direcciones IP, horarios, duración y tamaño de
+        los paquetes.
+\end{itemize}
+
+\paragraph{Atributos que resuelve.}
+Seguridad (sección~\ref{sec:qa-seguridad}), rendimiento
+(sección~\ref{sec:qa-rendimiento}) y tolerancia a fallas
+(sección~\ref{sec:qa-tolerancia}). El comportamiento de la llamada se
+desarrolla en la sección~\ref{sec:pc-video}.
+
+\paragraph{Referencias.}
+Propuesta \texttt{topologia-de-transmision-de-video.md}; \cite{PR-001},
+pp.~1--2; \cite{PR-004}, pp.~13--14; \cite{PR-005};
+\cite{rfc9605,rfc8656,mediasoup-escalado,coturn}.
+
+\subsubsection{Asignación de servidores de medios}
+\label{sec:arq-medios-asignacion}
+
+\paragraph{Responsabilidad.}
+Decidir qué SFU atiende cada sala, por qué camino llega cada paquete,
+dónde queda registrada la decisión y qué pasa cuando un SFU cae. La
+devolución de un antecedente calificó de omisión crítica no documentar
+este proceso de punta a punta para un SFU con estado \cite{PR-005}. Por
+eso cada paso nombra el software, el protocolo y el lugar donde se
+guarda el estado.
+
+\needspace{10\baselineskip}
+\paragraph{Opciones analizadas.}
+
+{\small
+\begin{xltabular}{\textwidth}{>{\raggedright\arraybackslash}p{3.4cm}XX}
+\caption{Alternativas de asignación de servidores de medios.}\label{tab:medios-asignacion}\\
+\toprule
+Alternativa & Ventajas & Desventajas \\
+\midrule
+\endfirsthead
+\toprule
+Alternativa & Ventajas & Desventajas \\
+\midrule
+\endhead
+A. Balanceador UDP propio (IPVS) delante de los SFU & Una sola IP pública & Reparte por flujo y no por sala: no garantiza que médico y paciente lleguen al mismo SFU; rompe la ligadura de ICE y DTLS a una dirección estable; concentra tráfico y fallas \\
+B. Orquestador por sala y conexión directa al SFU & El balanceo ocurre una vez por sala y nada se interpone en el camino del medio & Sin definir cuándo se asigna, con qué criterio de cercanía ni cómo se detecta una caída \\
+C. Hash por sala sin orquestador & Sin componente central & Ignora carga, RTT y residencia; con vistas distintas, los participantes pueden llegar a SFU diferentes \\
+D. Cascada siempre & Cada participante usa su SFU más cercano & En consultas 1 a 1 duplica servidores y puntos de falla; el tramo entre SFU no reduce el RTT total \\
+\textbf{E. B con asignación al admitir según el RTT medido y reserva preasignada (elegida)} & Un solo SFU por sala; la cercanía se mide; ante una falla, el destino ya está decidido & Más lógica en el orquestador; la prueba previa suma cerca de 1~s; capacidad ociosa para las reservas \\
+\bottomrule
+\end{xltabular}}
+
+Para conmutar se compararon tres variantes. Elegir el destino recién al
+caer el SFU decide en plena ráfaga de reconexiones. Mantener transportes
+abiertos contra la reserva acorta la negociación, pero duplica el estado
+de cada consulta para cubrir un evento raro. Se elige una reserva
+preasignada sin transportes abiertos. Si el ensayo no logra recuperar los
+medios en menos de 3~s ante la caída de un host, se reabre la variante
+con transportes precalentados.
+
+\paragraph{Implementación elegida.}
+Un orquestador propio en Node.js y TypeScript, con al menos dos réplicas
+sin estado por sitio, es el único que escribe la asignación. Las
+asignaciones viven en un etcd de medios separado del clínico, con un
+votante en AMBA, otro en Córdoba y un tercero en el sitio candidato de
+Cuyo. La clave \texttt{salas/<sala\_id>} guarda el SFU principal, la
+reserva, el sitio que coordina la sala y la generación. No contiene datos
+clínicos ni claves de cifrado. El proceso completo es el siguiente:
+\begin{enumerate}[nosep]
+  \item \textbf{Alta del SFU.} El agente de cada host publica cada
+        500~ms en \texttt{sfu-estado.<id>} la carga de cada
+        \emph{worker}, el egreso y si está drenando. Publica con mTLS y
+        una credencial NATS propia. Un latido que no se renueva en 2~s
+        marca al SFU como caído. El país, el sitio y el tipo de servidor
+        salen del certificado y del inventario, no de lo que declara el
+        latido.
+  \item \textbf{Ingreso.} PowerDNS, autoritativo propio con DNSSEC,
+        devuelve las VIP de HAProxy del sitio. El DNS elige el sitio de
+        la señalización, nunca el SFU.
+  \item \textbf{Prueba previa.} El cliente comprueba que soporta el
+        cifrado por cuadro y mide el RTT por STUN contra los coturn de
+        ambos núcleos. Los RTT no se guardan.
+  \item \textbf{Espera.} El cliente abre el WSS. Mientras el paciente
+        espera, no recibe la IP de ningún SFU.
+  \item \textbf{Asignación al admitir.} Cuando el médico admite al
+        paciente, la señalización lee la asignación de la sala. Si no
+        existe, pide \texttt{orq.asignar} por NATS. El
+        orquestador filtra los SFU con latido vigente, sin drenar, con
+        CPU y egreso por debajo del 70\,\% y ubicados en Argentina.
+        Elige el que minimiza el RTT del paciente, siempre que el del
+        médico no supere los 80~ms, y una reserva en el otro núcleo.
+        Escribe con \emph{crear si no existe} (CAS): si dos réplicas
+        compiten, gana una y la otra lee el resultado. La escritura
+        requiere dos de los tres votos.
+  \item \textbf{Transportes.} La señalización pide al SFU, por
+        \texttt{sfu.<id>.ctl}, los transportes de cada participante. Cada
+        cliente recibe por el WSS la IP, el puerto, las credenciales ICE,
+        la huella DTLS y una credencial TURN efímera.
+  \item \textbf{Medios.} El cliente intenta UDP directo al SFU; si
+        falla, ICE-TCP al mismo SFU; si solo dispone del puerto 443,
+        TURN sobre TLS por coturn \cite{rfc8445}. El otro participante
+        lee la misma clave y llega al mismo SFU.
+  \item \textbf{Conmutación.} Si cae el SFU o su núcleo, el orquestador
+        comprueba que la reserva siga con latido y cambia el destino con
+        la generación siguiente, también con quórum. Los clientes
+        negocian ICE y DTLS con la reserva y conservan las claves de
+        cuadro (sección~\ref{sec:pc-control-salas}).
+  \item \textbf{Drenado y cierre.} Durante un despliegue, el SFU deja de
+        recibir salas nuevas y atiende las activas hasta que terminan
+        (sección~\ref{sec:pc-despliegue}). Al cerrar la consulta, el
+        orquestador libera la capacidad y borra la asignación.
+\end{enumerate}
+Si se pierde la autoridad sobre la asignación, porque caen todas las
+réplicas del orquestador o el etcd de medios pierde el quórum, las
+llamadas en curso siguen. Las admisiones nuevas esperan y se priorizan
+las reconexiones hacia una reserva que siga vigente. La cascada entre SFU
+queda para cuando haya nodos de borde regionales.
+
+\paragraph{Razones de la elección.}
+\begin{itemize}[nosep]
+  \item \textbf{Un solo destino por sala.} A y C pueden enviar al médico
+        y al paciente a SFU distintos. Con un único escritor y escrituras
+        condicionadas hay una sola asignación válida por generación
+        \cite{etcd-garantias}.
+  \item \textbf{La cercanía se mide.} En redes móviles con CGNAT, la IP
+        de salida no indica la provincia del paciente. El RTT medido en
+        la prueba previa sí refleja su tramo, que es el que fluctúa.
+  \item \textbf{Ante una falla ya se sabe adónde ir.} La detección cuesta
+        hasta 2~s y el resto es un ICE restart, sin renegociar claves.
+        Si el latido venciera a los 3~s, la detección sola consumiría el
+        objetivo de 3~s ante la caída de un host. Así se cumple el
+        objetivo de \(p_{95}\leq10\)~s y un máximo de 30~s ante la
+        caída de un núcleo (sección~\ref{sec:qa-tolerancia}).
+  \item \textbf{Continuidad.} Las llamadas en curso no dependen del
+        orquestador ni del etcd de medios para seguir. Solo las
+        admisiones necesitan confirmar la asignación \cite{PR-001}.
+  \item \textbf{Mínimo privilegio.} La señalización solo lee y pide. La
+        residencia de cada SFU sale de su certificado, no de lo que
+        declara el nodo.
+\end{itemize}
+
+\paragraph{Debilidades.}
+\begin{itemize}[nosep]
+  \item Suma código propio: el orquestador, el agente del SFU y la
+        recuperación en la señalización.
+  \item La prueba previa agrega alrededor de 1~s al ingreso, y cada
+        asignación paga la latencia entre los tres sitios del quórum. El
+        objetivo es \(p_{95}<300\)~ms desde la admisión hasta los
+        parámetros ICE (supuesto).
+  \item Cada núcleo reserva capacidad para las consultas del otro: en
+        operación normal, cerca de la mitad de la capacidad de medios
+        queda ociosa.
+  \item Sin quórum no se admiten consultas nuevas. Se prefiere esperar a
+        arriesgar que médico y paciente lleguen a SFU distintos.
+  \item Falta medir la capacidad por host según la CPU por
+        \emph{worker}, los paquetes por segundo, el egreso y la carga de
+        TURN.
+\end{itemize}
+
+\paragraph{Atributos que resuelve.}
+Disponibilidad (sección~\ref{sec:qa-disponibilidad}), tolerancia a
+fallas (sección~\ref{sec:qa-tolerancia}), escalabilidad
+(sección~\ref{sec:qa-escalabilidad}) y seguridad
+(sección~\ref{sec:qa-seguridad}). La falla del control se desarrolla en
+la sección~\ref{sec:pc-control-salas}.
+
+\paragraph{Referencias.}
+Propuesta \texttt{asignacion-de-servidores-de-medios.md}; \cite{PR-005};
+\cite{PR-001}, pp.~1--2; \cite{etcd-garantias,rfc8445}.
+
+\subsubsection{Balanceo de la señalización}
+\label{sec:arq-medios-senalizacion}
+
+\paragraph{Responsabilidad.}
+La señalización lleva por WSS la descripción de la sesión, los
+parámetros ICE, los eventos de la sala y los mensajes MLS. Un WSS es una
+conexión TCP que dura toda la consulta, así que queda fija a su nodo
+mientras vive. Lo que se decide es dónde vive el estado de la sala, cómo
+se reparten los mensajes entre nodos y quién los ordena. La señalización
+no lleva medios: su latencia no causa fluctuación. En cambio, dos
+mensajes de claves procesados en distinto orden bifurcan el grupo MLS y
+el video deja de descifrarse.
+
+Cada plano se balancea con un mecanismo propio
+(tabla~\ref{tab:medios-planos}). Ninguno usa balanceadores, DNS ni
+direcciones flotantes gestionados por un proveedor.
+
+{\small
+\begin{xltabular}{\textwidth}{>{\raggedright\arraybackslash}p{3.2cm}>{\raggedright\arraybackslash}p{3.4cm}X}
+\caption{Balanceo de cada plano de comunicación.}\label{tab:medios-planos}\\
+\toprule
+Plano & Estado & Mecanismo \\
+\midrule
+\endfirsthead
+\toprule
+Plano & Estado & Mecanismo \\
+\midrule
+\endhead
+Sitio (DNS) & Ninguno & PowerDNS propio con DNSSEC elige el sitio \\
+API clínica (HTTPS) & Ninguno & HAProxy con TLS~1.3 \\
+Señalización (WSS) & Conexión larga; sala en NATS y JetStream & HAProxy con \texttt{leastconn}, NATS y JetStream \\
+Medios (SRTP sobre UDP) & Sala en la memoria del SFU & Orquestador y etcd de medios (sección~\ref{sec:arq-medios-asignacion}) \\
+Relay (TURN) & Asignación del relay & Credenciales efímeras del sitio \\
+\bottomrule
+\end{xltabular}}
+
+\needspace{10\baselineskip}
+\paragraph{Opciones analizadas.}
+
+{\small
+\begin{xltabular}{\textwidth}{>{\raggedright\arraybackslash}p{3.4cm}XX}
+\caption{Alternativas de balanceo de la señalización.}\label{tab:medios-senalizacion}\\
+\toprule
+Alternativa & Ventajas & Desventajas \\
+\midrule
+\endfirsthead
+\toprule
+Alternativa & Ventajas & Desventajas \\
+\midrule
+\endhead
+A. Cualquier nodo, con un sujeto NATS por sala & Nodos intercambiables; la reconexión, la caída y el despliegue usan el mismo camino; se autentica antes de rutear & NATS núcleo no ordena entre publicadores ni guarda mensajes: dos \emph{commits} concurrentes bifurcan el grupo MLS y quien reconecta pierde lo publicado \\
+\textbf{A'. A con JetStream como secuenciador (elegida)} & Orden total por sala y recuperación al reconectar, sin líder ni estado en el nodo & JetStream entra en el camino de las admisiones y las rotaciones de claves \\
+B. Hash por sala en HAProxy & Sin bus en el caso normal; el nodo dueño ordena en memoria & La sala viaja en la URL antes de autenticar; el estado muere con el nodo; cada despliegue remapea salas; igual necesita el bus para revocar \\
+Señalización dentro del SFU o del orquestador & Menos procesos & Acopla los modos de falla del medio, o junta el WSS público con el único escritor de la asignación \\
+Redis Pub/Sub o Streams & Conocido; lo usaba un antecedente \cite{PR-004} & Réplica asíncrona que pierde mensajes confirmados al conmutar; un clúster más que operar \\
+\bottomrule
+\end{xltabular}}
+
+\paragraph{Implementación elegida.}
+\begin{enumerate}[nosep]
+  \item \textbf{Sitio ancla.} \comp{api-clinica} fija el sitio que
+        coordina la sala y el identificador opaco de la sala en el token
+        de consulta.
+  \item \textbf{Conexión.} El cliente abre el WSS sin token ni sala en
+        la URL. PowerDNS devuelve las dos VIP del sitio, cada una
+        maestra en un HAProxy con keepalived. HAProxy termina TLS~1.3,
+        reparte por \texttt{leastconn} y vuelve a cifrar con mTLS hacia
+        el nodo.
+  \item \textbf{Autenticación.} El nodo envía un \emph{nonce} y el
+        primer mensaje debe traer el token y una prueba DPoP sobre ese
+        \emph{nonce}. Sin autenticar en 5~s, la conexión se cierra.
+        Hay una sesión por consulta, rol y clave DPoP: con la misma
+        clave, la conexión nueva reemplaza a la anterior sin rotar las
+        claves de medios.
+  \item \textbf{Mensajes.} El nodo se suscribe a
+        \texttt{senal.sala.<sala\_id>} para los mensajes efímeros y
+        consume \texttt{ds.<sala\_id>} en JetStream, con tres réplicas en
+        el sitio ancla, desde la última secuencia que informa el
+        cliente. Cada \emph{commit} MLS se publica con la secuencia
+        esperada: si otro entró antes, el cliente rehace el suyo.
+  \item \textbf{Latido y revocación.} El servidor envía un
+        \emph{ping} cada 5~s. El cliente da el WSS por caído a los 10~s
+        sin tráfico, o a 1~s si además le falta RTP. Una revocación
+        cierra los WSS de la consulta en todos los nodos en menos de 1~s.
+\end{enumerate}
+Si cae el ingreso del sitio ancla, el cliente usa una lista autenticada
+de los dos ingresos sin esperar el vencimiento del DNS. El nodo
+sobreviviente consulta el etcd de medios, y el orquestador cambia la
+generación con quórum antes de mover la sala. HAProxy limita a 20 las
+conexiones sin autenticar por IP. Las autenticadas se limitan por clave
+DPoP, porque muchos pacientes comparten IP detrás de un CGNAT móvil.
+
+\paragraph{Razones de la elección.}
+\begin{itemize}[nosep]
+  \item \textbf{Disponibilidad.} La caída de un nodo cuesta una
+        reconexión, sin perder mensajes de estado: \(p_{95}<2\)~s y
+        ninguna rotación de claves.
+  \item \textbf{Cero fluctuación.} El orden total por sala evita que el
+        grupo MLS se bifurque \cite{rfc9420,rfc9750}.
+  \item \textbf{Protección.} La autenticación con DPoP ocurre antes de
+        suscribirse a nada y la URL no expone la sala. La señalización
+        transporta los mensajes MLS, pero no puede agregar miembros al
+        grupo.
+  \item \textbf{Simplicidad.} NATS ya se opera para el resto del sistema,
+        y los despliegues no remapean salas.
+\end{itemize}
+
+\paragraph{Debilidades.}
+\begin{itemize}[nosep]
+  \item Sin quórum de JetStream, la llamada sigue con las claves
+        vigentes, pero no se admiten participantes ni se renuevan claves.
+  \item Un nodo comprometido puede descartar o reordenar mensajes. Afecta
+        la disponibilidad, no la confidencialidad: MLS rechaza los
+        \emph{commits} inválidos y el cliente cambia de nodo tras dos
+        fallos.
+  \item La lista autenticada de ingresos es configuración que hay que
+        versionar y probar.
+  \item Falta dimensionar los nodos y la capacidad TLS de HAProxy con las
+        hasta 400 conexiones activas, las de espera y las ráfagas de
+        reconexión.
+\end{itemize}
+
+\paragraph{Atributos que resuelve.}
+Disponibilidad (sección~\ref{sec:qa-disponibilidad}), tolerancia a
+fallas (sección~\ref{sec:qa-tolerancia}) y seguridad
+(sección~\ref{sec:qa-seguridad}).
+
+\paragraph{Referencias.}
+Propuesta \texttt{balanceo-de-senalizacion.md}; \cite{PR-005};
+\cite{PR-004}, p.~17; \cite{rfc9420,rfc9750}.
+
+\subsubsection{Adaptación a conectividad limitada}
+\label{sec:arq-medios-adaptacion}
+
+\paragraph{Responsabilidad.}
+Sostener la conversación cuando el enlace del paciente remoto (4G débil,
+satelital o sin saldo de datos) no alcanza para el perfil nominal. Ese
+último tramo no lo controla la plataforma, así que la cero fluctuación
+literal no se puede garantizar. Se diseña una degradación controlada,
+declarada y medible, en la que el audio es lo último que se pierde.
+
+\needspace{10\baselineskip}
+\paragraph{Opciones analizadas.}
+
+{\small
+\begin{xltabular}{\textwidth}{>{\raggedright\arraybackslash}p{3.4cm}XX}
+\caption{Alternativas de adaptación y de respaldo.}\label{tab:medios-adaptacion}\\
+\toprule
+Alternativa & Ventajas & Desventajas \\
+\midrule
+\endfirsthead
+\toprule
+Alternativa & Ventajas & Desventajas \\
+\midrule
+\endhead
+\multicolumn{3}{@{}l}{\emph{Adaptación del video}} \\
+Simulcast con capas temporales & El SFU elige la capa sin leer la carga cifrada & Más subida justo en el enlace débil del paciente; subir de capa pide un cuadro clave \\
+SVC (VP9 o AV1) & Un solo flujo; bajar de capa no pide cuadro clave & Codificación por software en los teléfonos de gama baja, con CPU, calor y fluctuación en el dispositivo \\
+\textbf{Un flujo por emisor, adaptado en el dispositivo (elegida)} & Cada flujo tiene un solo receptor; no suma subida; adapta cada sentido por separado & Si se degrada la bajada del receptor, el emisor recibe un tope que tarda de 1 a 2~s en llegar \\
+\multicolumn{3}{@{}l}{\emph{Respaldo cuando no alcanza la conexión IP}} \\
+\textbf{Sin \emph{gateway} telefónico (elegida)} & Ninguna excepción al cifrado de extremo a extremo & Un paciente con voz celular y sin datos útiles queda sin atención en tiempo real \\
+\emph{Gateway} dentro del grupo cifrado & Una sola sala & FreeSWITCH y Asterisk no implementan SFrame ni MLS; pondría claves en un servidor \\
+\emph{Gateway} en una conexión separada & Cubre redes 2G con latencia fija & Audio legible en el \emph{gateway} y en la red telefónica; costo por minuto y contrato con una operadora \\
+\bottomrule
+\end{xltabular}}
+
+\paragraph{Implementación elegida.}
+El perfil nominal es 720p30 en cada sentido, con 1080p cuando ambos
+enlaces y el servidor tienen margen. Cada emisor recorre una escalera
+de seis niveles: baja en cuanto se cumple la condición y sube después de
+10~s estables. El nivel~3 deja solo audio y el nivel~5 pone la consulta
+en pausa (tabla~\ref{tab:escalera}). El emisor aplica el nivel en su
+codificador. Si se degrada la bajada del receptor, la señalización le
+envía al emisor un tope de bitrate según la estimación del SFU hacia ese
+receptor, cada 1 o 2~s. El audio usa Opus con corrección de errores
+propia y redundancia RED \cite{rfc2198}, y siempre una tasa variable
+restringida, que reduce lo que revela el tamaño de los paquetes. En
+solo audio se agregan paquetes de 40~ms y supresión de silencios (DTX).
+El video recupera pérdidas con NACK y RTX en el tramo corto hasta el SFU.
+La corrección de errores de video (FlexFEC) se activa solo con un RTT
+mayor que 150~ms, porque gasta ancho de banda justo en el enlace que no
+lo tiene. Las observaciones y recetas usan una bandeja de salida cifrada
+e idempotente en el cliente (sección~\ref{sec:pc-escrituras}).
+
+\paragraph{Razones de la elección.}
+\begin{itemize}[nosep]
+  \item Con dos participantes, cada flujo tiene un solo receptor. Las
+        capas de simulcast no aportan una elección y gastan la subida del
+        paciente remoto. Simulcast queda como evolución si el tope de
+        bitrate reacciona demasiado lento.
+  \item La escalera declara qué se pierde primero y mantiene el audio
+        hasta el final, con presupuestos boca a oído de 150~ms con video
+        y 300~ms en solo audio \cite{itu-g114}.
+  \item Sin respaldo telefónico, ninguna transición saca el contenido
+        del cifrado de extremo a extremo. Ante la pérdida de IP, la
+        consulta se pausa y se retoma dentro del plazo.
+\end{itemize}
+
+\paragraph{Debilidades.}
+\begin{itemize}[nosep]
+  \item Reaccionar a una caída en la bajada del receptor tarda de 1 a 2~s
+        (supuesto a medir).
+  \item Un paciente sin datos móviles útiles no puede seguir la consulta
+        en tiempo real.
+  \item En solo audio, la supresión de silencios revela cuándo habla cada
+        participante.
+  \item Falta medir el bitrate de cada nivel por perfil de cliente y
+        calibrar los umbrales con red emulada.
+\end{itemize}
+
+\paragraph{Atributos que resuelve.}
+Rendimiento (sección~\ref{sec:qa-rendimiento}), tolerancia a fallas
+(sección~\ref{sec:qa-tolerancia}), seguridad
+(sección~\ref{sec:qa-seguridad}) y usabilidad
+(sección~\ref{sec:qa-usabilidad}). El detalle de la escalera y de la
+reconexión está en la sección~\ref{sec:pc-video}.
+
+\paragraph{Referencias.}
+Propuesta \texttt{adaptacion-a-conectividad-limitada.md}; \cite{PR-001},
+p.~2; \cite{rfc2198,itu-g114}.
+
+\subsubsection{Tecnologías del plano de medios}
+\label{sec:arq-medios-tecnologias}
+
+Todas las piezas son software libre y se operan en servidores propios
+(tabla~\ref{tab:medios-tecnologias}).
+
+{\small
+\begin{xltabular}{\textwidth}{>{\raggedright\arraybackslash}p{3.2cm}>{\raggedright\arraybackslash}p{3.6cm}>{\raggedright\arraybackslash}p{2.2cm}X}
+\caption{Tecnologías del plano de medios.}\label{tab:medios-tecnologias}\\
+\toprule
+Pieza & Tecnología & Licencia & Motivo \\
+\midrule
+\endfirsthead
+\toprule
+Pieza & Tecnología & Licencia & Motivo \\
+\midrule
+\endhead
+Señalización, orquestador y agente del SFU & Node.js con TypeScript & MIT y Apache~2.0 & Acceso directo a la API de mediasoup; los tipos ayudan a detectar contratos incompatibles \\
+SFU & mediasoup v3, \emph{workers} en C++ & ISC & Ver tabla~\ref{tab:medios-sfu} \\
+Relay & coturn & BSD-3-Clause & STUN y TURN maduros, con credenciales efímeras \\
+Mensajería & NATS con JetStream & Apache~2.0 & Ya se usa en el sistema; ordena por sala con escrituras condicionadas \\
+Registro de asignación & etcd v3 & Apache~2.0 & Transacciones que comparan la revisión, con quórum Raft \\
+Ingreso & HAProxy y keepalived & GPL-2.0 & \texttt{leastconn}, TLS~1.3 y VIP con VRRP \\
+DNS & PowerDNS Authoritative & GPL-2.0 & Autoritativo propio con DNSSEC en ambos núcleos \\
+Cliente web & WebRTC del navegador con \texttt{RTCRtp\allowbreak Script\allowbreak Transform} & Estándar W3C & Cifrado por cuadro en el navegador \cite{w3c-encoded-transform} \\
+Aplicación nativa & libwebrtc con \texttt{FrameEncryptor} & BSD-3-Clause & Recomendada en zonas remotas \\
+MLS en los clientes & OpenMLS o mls-rs, en WebAssembly y nativo & MIT o Apache~2.0 & Implementaciones libres del RFC~9420 \\
+Códecs & VP8 y Opus & BSD-3-Clause & Codificación liviana por software; VP8 se cifra con SFrame sin el tratamiento por unidades NAL que exige H.264 \\
+\bottomrule
+\end{xltabular}}
 
 \subsection{Núcleo clínico}
 \label{sec:arq-nucleo}

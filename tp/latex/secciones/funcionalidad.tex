@@ -1,44 +1,84 @@
 \section{Funcionalidad requerida}
 \label{sec:funcionalidad}
 
-\encargo{Mateo (editor)}{%
-La consigna pide un \emph{breve} listado de funcionalidad en orden de
-importancia. Es corta, pero el orden tiene que estar justificado y coincidir
-con el de los atributos de calidad y los puntos críticos.
-\begin{itemize}[nosep]
-  \item Partir de \texttt{tp/informe/requisitos-funcionales.md} y de
-        \texttt{tp/requisitos-de-producto.md}.
-  \item Para cada función, una o dos líneas: qué hace, quién la usa y por qué
-        está en ese lugar del orden (impacto en la atención, en la seguridad
-        del paciente o en lo legal).
-  \item Marcar el alcance: la farmacia valida la firma en el portal propio,
-        pero realiza y registra la dispensa por fuera del sistema.
-  \item Cerrar con la tabla de análisis (función $\to$ solución candidata
-        $\to$ escenario que la comprueba) de
-        \texttt{tp/informe/analisis-de-requisitos-funcionales.md}, con
-        referencias cruzadas a la sección de puntos críticos.
-\end{itemize}}
+La plataforma brinda consultas médicas virtuales de alcance nacional y
+bajo demanda: el paciente pide atención, espera en una cola y lo atiende
+el primer médico disponible \cite{PR-001}. Las funciones se ordenan según
+cuánto afecta su falta a la atención, a la seguridad del paciente y al
+cumplimiento legal. El orden coincide con el de los atributos de calidad
+(sección~\ref{sec:atributos}) y con los puntos críticos
+(sección~\ref{sec:puntos-criticos}).
 
 \subsection{Funciones en orden de importancia}
 \label{sec:funciones}
 
 \begin{enumerate}
   \item \textbf{Consulta por videollamada en alta definición bajo demanda}
-        entre profesionales y pacientes.
-  \item \textbf{Consulta y registro de la historia clínica} sin interrumpir
-        la videollamada.
+        entre profesionales y pacientes. Es el servicio en sí: sin la
+        llamada no hay atención, y las demás funciones ocurren durante
+        ella. Por eso su transporte, su adaptación y su recuperación
+        concentran los objetivos de rendimiento y de tolerancia a fallas.
+  \item \textbf{Consulta y registro de la historia clínica} sin
+        interrumpir la videollamada. El médico no conoce al paciente y
+        necesita sus antecedentes para decidir. Además debe dejar
+        constancia de lo actuado: una observación perdida o duplicada
+        altera la atención posterior, y la ley exige la integridad y la
+        conservación del registro (Ley~26.529, arts.~13 y~18).
   \item \textbf{Emisión de recetas con firma digital} durante la consulta.
+        Completa el acto médico cuando hay un tratamiento y tiene validez
+        legal propia. Va después de la historia clínica porque una receta
+        pendiente puede firmarse dentro de las 24~horas siguientes al
+        cierre: su falla demora la entrega, pero no impide atender.
   \item \textbf{Validación de la firma de una receta} por el personal
-        autorizado de farmacias adheridas.
+        autorizado de las farmacias adheridas. Ocurre después de la
+        consulta y depende de que la receta se haya emitido. Sin ella, la
+        farmacia no puede comprobar la autoría, la integridad ni la
+        vigencia de la receta antes de dispensar.
   \item \textbf{Acceso y visualización de estudios} en alta resolución
-        durante la consulta.
-  \item \textbf{Identificación de participantes y control de permisos}:
-        paciente, profesional y farmacia.
+        durante la consulta. Aporta información diagnóstica, pero muchas
+        consultas se resuelven sin estudios. Cuando compite con la llamada
+        por el enlace del paciente, la llamada tiene prioridad.
+  \item \textbf{Identificación de participantes y control de permisos}
+        de pacientes, profesionales y farmacias. No aporta valor por sí
+        sola: es la condición de todas las funciones anteriores. Por eso
+        su peso se refleja en la seguridad, primer atributo de calidad
+        (sección~\ref{sec:qa-seguridad}), y no en el orden de las
+        funciones.
 \end{enumerate}
 
-\pendiente{justificar el orden de cada función}
+\paragraph{Alcance.}
+Cada consulta tiene un paciente y un médico, con una conexión por
+participante. Un acompañante presencial puede compartir el dispositivo
+del paciente. La farmacia valida la firma y la vigencia de la receta en
+el portal propio de la plataforma, pero realiza y registra la dispensa
+por fuera del sistema. La plataforma conserva lo producido en sus
+teleconsultas y, con autorización del paciente, consulta antecedentes en
+la Red Nacional de Salud Digital. No reemplaza la historia clínica de
+otros efectores y no graba las llamadas.
 
 \subsection{Análisis de los requisitos funcionales}
 \label{sec:analisis-funcional}
 
-\pendiente{pasar la tabla de análisis de requisitos funcionales}
+Cada función tiene una solución candidata y un escenario que permite
+comprobarla en una implementación futura
+(tabla~\ref{tab:analisis-funcional}).
+
+{\small
+\begin{xltabular}{\textwidth}{>{\raggedright\arraybackslash}p{2.6cm}XX}
+\caption{Funciones, solución candidata y escenario que la comprueba.}\label{tab:analisis-funcional}\\
+\toprule
+Función & Solución candidata & Escenario que la comprueba \\
+\midrule
+\endfirsthead
+\toprule
+Función & Solución candidata & Escenario que la comprueba \\
+\midrule
+\endhead
+Videollamada & La cola del núcleo asigna un único médico. Al admitir, el orquestador asigna un SFU y su reserva. Los clientes envían audio y video cifrados con SFrame y cada emisor adapta su sentido & Con 200 consultas a 720p30 y un paciente en red degradada, el audio no se corta y el otro sentido no cambia; tras un corte, se retoma la misma consulta (secciones~\ref{sec:pc-admision}, \ref{sec:pc-video} y~\ref{sec:pc-control-salas}) \\
+Historia clínica & API por HTTPS independiente de los medios; entradas de solo inserción con identificador de reintento, confirmadas con copia en ambos sitios; bandeja de salida cifrada en el cliente & Se pierde la respuesta antes y después de confirmar: la observación queda registrada una sola vez y la llamada sigue (secciones~\ref{sec:arq-hc} y~\ref{sec:pc-escrituras}) \\
+Recetas & El núcleo guarda el pedido en ambos sitios antes de enviarlo; el rol \comp{firma} pide la firma remota y recupera el trámite si se pierde la respuesta & Cae el certificador antes y después de firmar: una sola firma por receta y la consulta puede cerrarse con la receta pendiente (secciones~\ref{sec:arq-custodia} y~\ref{sec:pc-firma}) \\
+Validación en farmacias & Portal con WebAuthn; \comp{validacion} verifica la firma con la evidencia del PDF, consulta el estado de la receta y audita antes de responder & Firma válida, PDF alterado, receta anulada y réplica atrasada dan resultados distintos, en \(p_{95}<2\)~s desde el escaneo (secciones~\ref{sec:arq-recetas} y~\ref{sec:pc-validacion}) \\
+Estudios & Subida en dos etapas y entrega por DICOMweb con URL firmadas por serie; los medios tienen prioridad en el cliente & Se abre una serie precargada durante la llamada: primera imagen útil en \(p_{95}\leq2\)~s sin degradar el video (secciones~\ref{sec:arq-estudios} y~\ref{sec:pc-estudios}) \\
+Identificación y permisos & Keycloak con alta acreditada por Mi Argentina o RENAPER, matrícula en REFEPS, token de consulta ligado al cliente con DPoP y política OPA en el proceso & Un profesional ajeno a la consulta intenta leer la historia clínica y un token se reutiliza desde otro cliente: ambos se rechazan y quedan auditados (secciones~\ref{sec:arq-identidad} y~\ref{sec:qa-seguridad}) \\
+\bottomrule
+\end{xltabular}}

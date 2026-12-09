@@ -38,6 +38,7 @@
 \usepackage{listings}
 \usepackage[table]{xcolor}
 \usepackage{enumitem}
+\usepackage{needspace}
 
 % --- Recuadros de encargo ---
 \usepackage[most]{tcolorbox}
@@ -45,6 +46,10 @@
 % --- Referencias ---
 \usepackage[backend=biber,style=numeric,sorting=none]{biblatex}
 \addbibresource{bibliografia.bib}
+% Permite cortar las URL largas de la bibliografía.
+\setcounter{biburlnumpenalty}{9000}
+\setcounter{biburllcpenalty}{7000}
+\setcounter{biburlucpenalty}{8000}
 \usepackage[hidelinks]{hyperref}
 
 % Las figuras se guardan en tp/recursos, según las reglas del trabajo final.
