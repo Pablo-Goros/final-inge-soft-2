@@ -46,10 +46,10 @@ que los permisos impidan acceder al historial clínico y al HSM.
 
 \subsection{Vistas C4}
 
-C4 sitúa la frontera, las unidades ejecutables y sus componentes
-(modelo C4 de Simon Brown). Azul identifica clínica; verde, medios; violeta, las zonas restringidas
-de farmacia y firma; gris punteado, los externos. El trazo grueso
-identifica audio y video.
+C4 sitúa la frontera, las unidades ejecutables y sus componentes.
+El azul identifica la clínica, el verde los medios y el violeta las
+zonas restringidas de farmacia y firma. El gris punteado identifica
+los externos y el trazo grueso indica audio y video.
 
 \subsubsection{Contexto}
 
@@ -116,7 +116,7 @@ continua.
 \subsection{Vistas lógica y de desarrollo (4+1)}
 
 El modelo 4+1 organiza la descripción de la arquitectura en cuatro
-vistas relacionadas mediante escenarios (Kruchten, 1995).
+vistas relacionadas mediante escenarios.
 Las vistas lógica y de desarrollo describen las responsabilidades y
 dependencias de los módulos y la organización del código y su empaquetado.
 La vista física ubica los servicios en sitios, nodos y zonas de red. Los puntos críticos reúnen la vista
@@ -165,8 +165,7 @@ los relays coturn y el etcd de medios. Ninguno accede a datos clínicos ni
 al contenido de la llamada: la sala usa un identificador opaco y los
 cuadros viajan cifrados de extremo a extremo.
 
-Las llamadas no se graban. La capacidad y la reserva de tránsito se
-dimensionan en la sección~\ref{sec:fisica}.
+Las llamadas no se graban.
 
 \subsubsection{Topología y servidor de medios}
 La propuesta combina un SFU mediasoup v3 por sala, coturn propio como
@@ -190,8 +189,7 @@ objetivo falla en estabilidad o reconexión cifrada, se reabre la propuesta
 para los perfiles afectados con P2P y TURN forzado, que pierde la medición
 desde el servidor. Queda por verificar el reconocimiento de cuadros clave
 VP8; ante un fallo se evalúa un prefijo visible y autenticado. coturn
-acepta credenciales efímeras HMAC y solo destinos SFU autorizados. La
-topología y los puertos se detallan en la sección~\ref{sec:fisica}.
+acepta credenciales efímeras HMAC y solo destinos SFU autorizados.
 
 \subsubsection{Asignación de servidores de medios}
 El orquestador Node.js/TypeScript, replicado y sin estado, es el único
@@ -210,9 +208,9 @@ al conmutar, pero duplicaría el estado DTLS. Si el ensayo no recupera los medio
 \(p_{95}<5\)~s ante la caída de un host, se reabre la variante con
 transportes precalentados. Las claves de cuadro se conservan. El costo es negociar ICE y DTLS durante la conmutación, mantener
 capacidad ociosa y pagar el viaje al quórum en cada asignación. Se propone
-p95 inferior a 300~ms desde la admisión hasta los parámetros ICE. La
-pérdida de autoridad limita ingresos y reasignaciones, con las condiciones
-de recuperación de la sección~\ref{sec:control-salas}.
+p95 inferior a 300~ms desde la admisión hasta los parámetros ICE. Si el
+orquestador pierde el quórum, suspende los ingresos y las reasignaciones
+hasta recuperar la autoridad.
 
 \subsubsection{Balanceo de la señalización}
 
@@ -312,8 +310,7 @@ claves en un servidor, y uno en una conexión separada dejaría el audio
 legible en la red telefónica, con costo por minuto y contrato con una
 operadora. Un paciente con voz celular y sin datos útiles queda sin atención
 en tiempo real; quien pierda la conectividad IP deberá reconectarse para
-continuar. La escalera, la recuperación de paquetes y
-los ensayos se detallan en la sección~\ref{sec:adaptacion}.
+continuar.
 
 \subsubsection{Tecnologías del plano de medios}
 
@@ -339,7 +336,7 @@ Ingreso & HAProxy y keepalived & GPL-2.0 & \texttt{leastconn}, TLS~1.3 y VIP con
 DNS & PowerDNS Authoritative & GPL-2.0 & Autoritativo propio con DNSSEC en ambos núcleos \\
 Cliente web & WebRTC del navegador con \texttt{RTCRtp\allowbreak Script\allowbreak Transform} & Estándar W3C & Cifrado por cuadro en el navegador \\
 Aplicación nativa & libwebrtc con \texttt{FrameEncryptor} & BSD-3-Clause & Recomendada en zonas remotas \\
-MLS en los clientes & OpenMLS o mls-rs, en WebAssembly y nativo & MIT o Apache~2.0 & Implementaciones libres del RFC~9420 \\
+MLS en los clientes & OpenMLS o mls-rs, en WebAssembly y nativo & MIT o Apache~2.0 & Implementaciones libres de MLS \\
 Códecs & VP8 y Opus & BSD-3-Clause & Codificación liviana por software; VP8 se cifra con SFrame sin el tratamiento por unidades NAL que exige H.264 \\
 \bottomrule
 \end{xltabular}}
@@ -378,8 +375,7 @@ estado vigente limitan el efecto. El latido HTTPS con DPoP renueva una
 cookie de un minuto, restringida al canal sin datos clínicos
 (\texttt{HttpOnly}, \texttt{Secure}, \texttt{SameSite=Strict}).
 JetStream entrega eventos de medios al consumidor durable clínico
-mediante exportación entre cuentas. Los plazos, la compensación de
-reservas y las pruebas se describen en la sección~\ref{sec:admision}.
+mediante exportación entre cuentas.
 
 \subsubsection{Historia clínica}
 
@@ -480,9 +476,7 @@ sin proteger frente a la propia aplicación.
 El cliente cifra la observación mientras se edita, evitando las
 escrituras del autoguardado en el servidor. El médico firma el resumen
 criptográfico de las entradas en el mismo lote que las recetas. Si
-falla el certificador, queda pendiente de firma. Las confirmaciones,
-correcciones, escrituras diferidas y restauración se detallan en la
-sección~\ref{sec:escritura}.
+falla el certificador, queda pendiente de firma.
 
 \subsubsection{Registro y validación de recetas}
 
@@ -492,8 +486,8 @@ verifica la firma digital. La plataforma verifica y audita; la farmacia
 realiza y registra la dispensa en su propio sistema.
 
 \paragraph{Requisitos y carga.}
-La consigna pide recetas con firma digital validada al instante por
-farmacias adheridas y operación continua. Con 200 salas de 10
+Las farmacias adheridas deben poder validar al instante la firma digital
+de una receta, con operación continua. Con 200 salas de 10
 minutos cierran unas 20 consultas por minuto y se supone que el 60\,\%
 termina con receta. En ese escenario se emiten unas 12 recetas por minuto,
 $\approx 0{,}2$ por segundo. También se ensaya un escenario de 12\,\%. La carga del portal depende
@@ -535,9 +529,9 @@ y límites de recursos. Abrir una JVM por pedido sumaría cientos de
 milisegundos (conocimiento general). Un pool de procesos aislados se
 justificaría si el portal volviera a recibir PDF externos.
 
-EU DSS valida según ETSI EN 319 102-1, funciona sin red con anclajes
-propios, admite una política de validación por jurisdicción y genera un
-reporte que queda como evidencia. El rol \comp{firma} usa la misma
+EU DSS comprueba las firmas PAdES con anclajes propios sin conexión,
+admite una política de validación por jurisdicción y genera un reporte
+que queda como evidencia. El rol \comp{firma} usa la misma
 biblioteca para generar la firma.
 
 \begin{enumerate}[nosep]
@@ -704,7 +698,6 @@ azul-verde del rol de validación.
 \end{itemize}
 
 \subsubsection{Acceso y visualización de estudios}
-\label{sec:arquitectura-estudios}
 
 El módulo de estudios permite que el médico vea durante la consulta
 estudios por imágenes de alta resolución (radiografías, tomografías,
@@ -811,7 +804,7 @@ durante la consulta y conserva la auditoría por serie.
         herramientas de línea de comandos que corren sin un intérprete
         dentro del \emph{sandbox}. Pone en cero
         el preámbulo de 128~bytes, que permite archivos que son a la vez
-        DICOM y ejecutables de Windows (CVE-2019-11687); aplica listas
+        DICOM y ejecutables de Windows. Aplica listas
         blancas de sintaxis de transferencia y de tipos de objeto, y
                 límites de tamaño; convierte a imagen el PDF que venga dentro del
         DICOM o lo rechaza, y analiza malware. Se aceptan DICOM, PDF e
@@ -840,8 +833,7 @@ durante la consulta y conserva la auditoría por serie.
 La entrega estática y el presupuesto por consulta protegen la llamada;
 la cuarentena y la autorización por serie limitan el alcance de archivos
 y credenciales. La plataforma debe sostener código propio de conversión,
-control de tasa y confirmación de copias. La sección~\ref{sec:estudios}
-reúne el recorrido y las pruebas.
+control de tasa y confirmación de copias.
 
 \subsection{Seguridad}
 
@@ -1148,8 +1140,7 @@ prescinde de llamadas al certificador.
 El certificador principal y el de respaldo deben ofrecer una API que
 permita firmar la huella del documento, consultar el estado de cada
 pedido por su identificador y recuperar la firma si ya se realizó. Así
-el PDF permanece en la plataforma. La autorización del respaldo y la
-conciliación de pedidos se detallan en la sección~\ref{sec:firma}.
+el PDF permanece en la plataforma.
 
 Para incorporar la evidencia de revocación se consulta el estado del
 certificado en línea (OCSP). Si esa consulta falla, se puede usar una
@@ -1189,9 +1180,8 @@ identificador debe producir un solo efecto de negocio.
 La colocation nacional conserva la custodia y el control del software
 con intervención local contratada por SLA. Un centro propio aumenta
 la carga operativa; una IaaS integral exige demostrar independencia
-entre sitios y custodia de claves. La sección~\ref{sec:fisica}
-detalla el despliegue, la persistencia intersitio y la opción IaaS
-limitada al desborde de medios.
+entre sitios y custodia de claves. La opción IaaS se limita al desborde
+de medios.
 
 \paragraph{Ejecución y observación.}
 Los contenedores OCI se ejecutan con Podman y unidades Quadlet de systemd.
@@ -1206,8 +1196,8 @@ requiere implementar y ensayar la reposición, el drenaje y la reversión.
 \subsection{Marco regulatorio y condiciones de puesta en producción}
 
 \paragraph{Datos personales y acceso a la historia clínica.}
-Los datos de salud son sensibles. La Ley~25.326 exige limitar el
-tratamiento a su finalidad, adoptar medidas de seguridad y guardar
+Los datos de salud son sensibles. Su tratamiento se limita a la
+finalidad autorizada y requiere medidas de seguridad y
 confidencialidad. El núcleo separa datos clínicos de la señalización,
 autoriza por consulta y audita cada acceso protegido. Las métricas se
 agregan sin contenido clínico. Para el intercambio externo se registra
@@ -1218,10 +1208,10 @@ queda como asiento vinculado al anterior y la supresión se evalúa
 según las obligaciones de guarda.
 
 \paragraph{Derechos del paciente y custodia.}
-La Ley~26.529 vincula confidencialidad, consentimiento y titularidad de
-la historia clínica. Se prevé informar el alcance de la teleconsulta y
-registrar el consentimiento asistencial según el acto. La autorización
-de intercambio con la Red Nacional se registra por separado. El
+El paciente es titular de su historia clínica. La plataforma informa
+el alcance de la teleconsulta y registra el consentimiento asistencial
+según el acto. La autorización de intercambio con la Red Nacional se
+registra por separado. El
 prestador custodio debe poder entregar, a pedido del paciente, una
 copia autenticada de su historia dentro de 48~h, salvo emergencia.
 El diseño prevé tramitarla desde el canal autenticado, generar la copia con
@@ -1238,12 +1228,9 @@ El intercambio mediante FHIR y el registro como dominio complementan
 la custodia del historial propio.
 
 \paragraph{Receta electrónica y firma digital.}
-La Ley~27.553 contempla recetas electrónicas o digitales y regula la
-teleasistencia. Su reglamentación establece los requisitos de
-implementación de la receta digital. El caso exige
-específicamente firma digital del prescriptor. La Ley~25.506 motiva verificar la
-autoría, la integridad, la vigencia del certificado al firmar y su
-emisión por un certificador licenciado. Se firman los bytes
+La receta del caso exige firma digital del prescriptor. Al validarla
+se comprueban la autoría, la integridad, la vigencia del certificado
+al firmar y que lo haya emitido un certificador licenciado. Se firman los bytes
 aprobados por el médico y se conservan el PDF firmado, la huella y
 la evidencia de validación. Las claves de la plataforma quedan
 separadas de la credencial del prescriptor.

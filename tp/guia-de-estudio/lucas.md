@@ -10,34 +10,43 @@ Las otras tres guías están en esta carpeta: [pablo.md](pablo.md),
 
 ## 0. Base común (la sabe todo el equipo)
 
-- [ ] Sistema: teleconsulta bajo demanda en Argentina, 1 paciente y 1 médico por
-      consulta, sin grabación, datos clínicos en el país, nube pública solo IaaS.
-- [ ] Carga: 700.000 consultas/año, 10 min de media, pico de **200 activas**
-      (≈13,3 de promedio calendario). Cola: 1.000 pedidos/h con esperas de
-      5/10/15 min dan 83/167/250 personas (ley de Little).
-- [ ] Dos núcleos (AMBA y Córdoba), cada uno sostiene las 200 solo; testigo de
-      quórum en Gran Mendoza.
-- [ ] Núcleo clínico separado del plano de medios. El cliente usa tres
-      conexiones: HTTPS con DPoP (clínica), WSS (señalización) y WebRTC (medios).
-- [ ] Plazos: reserva 30 s · pedido desconectado 2 min · consulta en pausa 5 min ·
-      saturación de medios 15 min · firma y observación diferida 24 h.
-- [ ] Objetivos: boca a oído p95 ≤ 150 ms, jitter < 30 ms, sin congelamiento
-      > 500 ms; recuperación de medios p95 ≤ 10 s y máximo 30 s ante la caída de
-      un núcleo; RPO clínico 0.
-- [ ] Orden de las 6 funciones y de los 10 atributos de calidad (ver
-      `funcionalidad.tex` y `atributos-de-calidad.tex`).
-- [ ] Qué dicen la introducción y la conclusión (qué se traduce de «cero
-      fluctuación» y «protección absoluta», qué queda por medir).
-- [ ] Colores C4: azul núcleo, verde medios, violeta zonas restringidas, gris
-      punteado externos, línea gruesa = audio/video.
-- [ ] Alcance: un acompañante presencial puede compartir el dispositivo del
-      paciente; la farmacia dispensa y registra por fuera; no reemplaza la HC de
-      otros efectores. Emergencias: el cliente muestra los contactos locales
-      (cargados antes de la llamada) y el médico puede indicar derivación; el
-      despacho es de los servicios locales; protocolo a validar por jurisdicción.
-- [ ] Tareas de todo el equipo: carátula, índice, bibliografía, revisión final y
-      PDF; cada persona le pasa a Lucas de 3 a 5 supuestos y riesgos de su
-      bloque.
+- [ ] Teleconsulta bajo demanda en Argentina. Un paciente y un médico por
+      consulta, sin grabación. Los datos clínicos persisten en el país y, si
+      se usa nube pública, es IaaS para el desborde de medios.
+- [ ] Carga de diseño: 700.000 consultas/año, 10 min de media y **200 activas**
+      en el pico. Son unas 13,3 activas en promedio calendario. Con 1.000
+      pedidos/h, esperas medias de 5/10/15 min implican 83/167/250 en cola.
+- [ ] Dos núcleos activos, AMBA y Córdoba, con capacidad propia de 200 cada
+      uno. Gran Mendoza es la ubicación elegida para el testigo, sujeto a
+      comprobar la independencia del establecimiento y sus rutas.
+- [ ] Tres conexiones: HTTPS con DPoP para datos clínicos, WSS para
+      señalización y WebRTC para medios. La llamada puede seguir si se pierde
+      el control y los medios permanecen sanos.
+- [ ] Plazos que hay que distinguir: 30 s de reserva, 2 min para conservar la
+      antigüedad del pedido desconectado, 5 min para retomar con el médico
+      asignado, 15 min de espera por saturación y 24 h después del cierre
+      para la observación diferida o la firma pendiente.
+- [ ] Perfil nominal: 720p30, al menos 2,5 Mbps por sentido y RTT de hasta
+      40 ms por tramo al SFU. Boca a oído p95 ≤ 150 ms, jitter < 30 ms y
+      ningún congelamiento > 500 ms por consulta.
+- [ ] Disponibilidad: 99,95 % mensual de reservas elegibles con medios
+      cifrados en ambos sentidos dentro de 30 s desde la reserva. Las fallas
+      previas a reservar y la espera se miden por separado. Recuperación de
+      medios tras perder un núcleo: p95 ≤ 10 s, máximo 30 s. RPO 0 para las
+      escrituras clínicas confirmadas ante la pérdida de un sitio.
+- [ ] Seis funciones en orden: videollamada, historia clínica, emisión de
+      recetas, validación en farmacias, estudios e identidad. Atributos:
+      seguridad, disponibilidad, rendimiento, tolerancia a fallas,
+      confiabilidad, auditabilidad, escalabilidad, interoperabilidad,
+      usabilidad y mantenibilidad.
+- [ ] Alcance: un acompañante puede compartir el dispositivo del paciente.
+      La farmacia valida en el portal y registra la dispensa en su sistema.
+      La plataforma conserva su historia y consulta la Red Nacional con
+      autorización. Si hay una emergencia, orienta y deriva. Los servicios
+      locales despachan y atienden.
+- [ ] Para la defensa, explicar qué condiciones convierten «cero fluctuación»
+      y «protección absoluta» en objetivos observables, y qué falta medir
+      antes del alta operativa.
 
 ## 1. Tus secciones del informe
 
@@ -45,7 +54,7 @@ Las otras tres guías están en esta carpeta: [pablo.md](pablo.md),
 |---|---|
 | Núcleo clínico: admisión y atención bajo demanda | `arquitectura.tex` |
 | Núcleo clínico: historia clínica | `arquitectura.tex` |
-| Núcleo clínico: registro de recetas (modelo de datos, estados, publicación) | `arquitectura.tex` §Recetas |
+| Núcleo clínico: registro de recetas (modelo de datos, estados, publicación) | `arquitectura.tex` §Registro y validación de recetas |
 | Núcleo clínico: acceso y visualización de estudios | `arquitectura.tex` |
 | Punto crítico: atención bajo demanda y reconexión | `puntos-criticos.tex` |
 | Punto crítico: escrituras clínicas durante la caída de un sitio (cliente, idempotencia, modelo HC) | `puntos-criticos.tex` |
@@ -83,14 +92,18 @@ Las otras tres guías están en esta carpeta: [pablo.md](pablo.md),
       que informa el evento de medios; evento *reconectada*.
 - [ ] Saturación: 15 min sin capacidad → cierre con causa y aviso. Margen
       agotado: el pedido espera y no se reofrece.
-- [ ] Debilidades (9) y atributos (Disponibilidad, Tolerancia a fallas,
-      Escalabilidad).
-- [ ] **Punto crítico:** las 11 filas de fallas y las 12 pruebas (50 médicos
+- [ ] Explicar qué mide Disponibilidad desde la reserva y qué ocurre con
+      los pedidos que nunca llegan a reservarse. El 99,95 % usa las reservas
+      elegibles. La espera y la admisión previa se miden aparte.
+- [ ] **Punto crítico:** repasar los ensayos (50 médicos
       sobre 250 pedidos; evento tardío; orquestador muerto; cortes a 1:50/2:10 y
       4:50/5:10; sala movida durante pausa; base sin quórum 2 min; primario
       muerto; saturación 16 min; *cookie* rechazada por las API clínicas).
 - [ ] Admisión con sitio caído: `synchronous_commit = local`, RPO de segundos de
-      cola, promoción ≤ 60 s. Justificación de por qué no exigir copia remota.
+      cola, promoción ≤ 60 s como supuesto. Justificación de por qué no
+      exigir copia remota. El evento `establecida` solo confirma si sigue
+      vigente la reserva y coincide el intento. Preparar el caso en que
+      el nuevo primario haya perdido la reserva o falte también el evento.
 
 ## 3. Historia clínica
 
@@ -101,8 +114,10 @@ Las otras tres guías están en esta carpeta: [pablo.md](pablo.md),
       HAPI FHIR JPA, M3 MongoDB (SSPL), M4 *event sourcing*.
 - [ ] **Firma de cierre:** digital (no electrónica), en el mismo lote que las
       recetas; si el certificador falla, «pendiente de firma» y alerta a 24 h.
-- [ ] Requisitos: Ley 26.529 (integridad, autenticidad, inalterabilidad, 10 años
-      desde la última actuación), Ley 25.326, Ley 27.706 y Dto. 393/2023.
+- [ ] Requisitos de custodia: integridad, autenticidad e inalterabilidad,
+      guarda mínima de 10 años desde la última actuación y entrega de copia
+      autenticada a pedido del paciente. Separar el consentimiento
+      asistencial de la autorización para el intercambio con la Red Nacional.
 - [ ] Carga: ≈ 0,3/s resumen, ≈ 7/s relecturas, ≈ 2/s (≤ 3,5/s) observaciones;
       3,5 GB/año; p95 < 150 ms y < 100 ms (objetivos a medir).
 - [ ] Orden de carga mientras espera: lo guardado → bus (IPS, asíncrono, con
@@ -125,18 +140,22 @@ Las otras tres guías están en esta carpeta: [pablo.md](pablo.md),
       escribe la caché; HAPI FHIR + `hapi-fhir-validation` + AR Core 0.5.0;
       OAuth2 *client credentials* con JWT; autenticación del bus aún sin
       documentar (JWKS, introspección o mTLS).
-- [ ] Tabla de 9 fallas, 9 pruebas de verificación y los atributos.
+- [ ] Repasar caída del bus, acuse perdido en la federación y acceso
+      ante una réplica en solo lectura.
 - [ ] Riesgos asociados: cobertura de la Red Nacional (c entre 15 y 40 %),
-      superusuario en la ventana de 60 s, inscripción pendiente.
+      inscripción pendiente y alteración antes del sellado de auditoría.
 
 ## 4. Registro de recetas (la parte de datos)
 
-- [ ] Carga: 60 % de consultas con receta ≈ 12/min ≈ 0,2/s (escenario de 12 %).
+- [ ] Carga: escenario de diseño con 60 % de consultas con receta
+      (≈ 12/min, ≈ 0,2/s en el pico) y sensibilidad con 12 %. Son supuestos
+      de dimensionamiento.
 - [ ] Tablas `recetas` y `receta_documentos` (CUIR única, estado, CUIL, hash del
       DNI, jurisdicción, versión de política, tipo de firma, vencimiento; varios
-      hashes por receta por ampliación B-T → B-LT). No hay tabla de dispensas.
-- [ ] Estados *emitida*, *anulada*, *vencida* (y *Vencida sin emitir*/*Firma en
-      verificación* de la contingencia).
+      hashes por receta por ampliación B-LT → B-LTA). No hay tabla de dispensas.
+- [ ] El registro empieza con la emisión: *emitida*, *anulada* y *vencida*.
+      *Vencida sin emitir* y *Firma en verificación* pertenecen al trámite
+      de firma, antes de incorporar la receta al registro de emitidas.
 - [ ] Publicación al repositorio y datos para el índice nacional vía outbox,
       reintentos con la misma CUIR e identificador de transacción.
 - [ ] Qué guarda `api-clinica` y qué hace el portal (lo defiende Manuel).
@@ -166,24 +185,31 @@ Las otras tres guías están en esta carpeta: [pablo.md](pablo.md),
 - [ ] Visor: OHIF (MIT) con Cornerstone3D (MIT), CSP estricta, caché solo en
       memoria con `no-store`, sin botón de exportar (control de interfaz, no de
       seguridad), solo recibe lo que produjo el codificador propio.
-- [ ] Cifrado en reposo de los *buckets* de Ceph con claves en OpenBao
-      (pendiente de definir; lo coordinás con Manuel).
+- [ ] Cifrado en reposo de los objetos aceptados y claves en OpenBao.
+      Queda por definir el mecanismo de cifrado de los *buckets* de Ceph.
 - [ ] **Autorización de cada lectura:** firma HMAC por serie (5 min) verificada
       por nginx + njs sin llamar a nadie, lista de consultas cerradas por NATS,
       mTLS a Ceph. Descartadas: URL prefirmadas de Ceph (exponen el
       almacenamiento y no se revocan).
 - [ ] Cuarentena en *sandbox* sin red (bubblewrap, seccomp), DCMTK, preámbulo
-      en cero (CVE-2019-11687), listas blancas, rasterizado de PDF/imagen,
+      en cero, listas blancas, rasterizado de PDF/imagen,
       ClamAV, OpenJPH; DNI que no coincide → aviso y decide el médico.
-- [ ] Zonas: `ingesta-estudios` y `frente-estudios` en la DMZ; Orthanc y Ceph
-      sin ruta desde Internet; *buckets* `transito` y `estudios`.
+- [ ] Zonas: el texto de arquitectura ubica `ingesta-estudios` y
+      `frente-estudios` en aplicaciones, detrás del ingreso. Orthanc y
+      Ceph quedan sin ruta desde Internet, en datos. Cruzar esta ubicación
+      con el inventario físico para preparar la defensa.
 - [ ] Prioridad del video: presupuesto cada 2 s atado a la escalera,
       *token bucket* en el visor, `limit_rate` de respaldo; subida del paciente
       pausada si baja el video. Tabla de presupuesto por nivel (la defendés con
       Mateo).
-- [ ] **Punto crítico (estudios durante la consulta):** precarga desde la
-      reserva, cierre (403 en ≤ 1 s, caché borrada), 12 fallas y 10 pruebas.
-- [ ] Debilidades (7) y verificación (10), atributos.
+- [ ] **Punto crítico (estudios durante la consulta):** el servidor prepara
+      durante la espera. El flujo de estudios describe una precarga en el
+      visor desde la reserva y la política difiere la lectura clínica hasta
+      confirmar. Preparar qué puede preparar el servidor y qué permiso
+      necesita el visor. Al cerrar, 403 en ≤ 1 s y caché borrada.
+- [ ] Objetivos de imágenes: primera imagen útil precargada p95 ≤ 2 s,
+      radiografía sin precarga p95 ≤ 5 s y serie de 150 MB en 20 Mbps
+      p95 ≤ 60 s. Son objetivos a medir.
 
 ## 6. Escrituras clínicas (tu parte del punto crítico)
 
@@ -192,33 +218,39 @@ Las otras tres guías están en esta carpeta: [pablo.md](pablo.md),
       dos sitios.
 - [ ] Respuesta perdida antes y después del COMMIT (`UNIQUE` devuelve la entrada
       existente).
-- [ ] Caída prolongada: 24 h de máximo tolerable, observación diferida, qué
-      ocurre después del plazo.
+- [ ] Caída prolongada: 24 h desde el cierre para que el médico envíe la
+      observación diferida. Si vence, la bandeja avisa, el borrador sigue
+      cifrado hasta descartarlo y el seguimiento se registra en otra atención.
 - [ ] Modelo HC (diagrama de clases), eventos `entrada.confirmada` sin datos
       clínicos (7 días).
-- [ ] Recuperación (PITR) y conciliación: cómo se informa al médico lo que falta.
+- [ ] Recuperación (PITR): el punto restaurable está a ≤ 1 min del
+      incidente como supuesto. La conciliación también alcanza las entradas
+      que se confirmaron entre el incidente y la detección, hasta 24 h.
+      JetStream conserva identificadores para avisar a los médicos.
 - [ ] Mecanismo de réplica y promoción: lo defiende Pablo.
 
 ## 7. Supuestos, riesgos y trade-offs (los editás)
 
-- [ ] Supuestos de carga (cola con Little, recetas 60 %/12 %), integraciones
-      ($f$, acceso a la red), operación (particionado mensual) y la tabla de
-      parámetros pendientes completa (≈ 25 filas) con a quién pertenece cada una.
-- [ ] Riesgos: los 4 bloques y la matriz probabilidad × impacto (baja/media/alta
-      → baja/media/alta/crítica); los de datos clínicos son 8.
-- [ ] No riesgos (10): nodo de señalización, orquestador/etcd, confidencialidad,
+- [ ] Supuestos de carga (cola y recetas 60 %/12 %), integraciones
+      ($f$, acceso a la red), operación (particionado mensual) y los
+      parámetros pendientes de verificar por bloque.
+- [ ] Riesgos: los cuatro bloques, qué cambia la probabilidad o el impacto y
+      qué control corresponde. Los riesgos críticos condicionan el alta.
+- [ ] No riesgos y condiciones: nodo de señalización, orquestador/etcd, confidencialidad,
       capacidad con un núcleo, escrituras confirmadas, reintento, Red Nacional,
       descarga de estudios, certificador, URL filtrada.
-- [ ] Trade-offs (12): conocelos todos y quién es dueño de cada uno.
-- [ ] Recibir de los otros 3 a 5 supuestos y riesgos por bloque y unificarlos.
+- [ ] Defender los trade-offs clínicos: disponibilidad de lectura frente a
+      custodia, retención propia frente a dependencia del bus, descarga
+      local frente a cómputo remoto y cierre con receta pendiente.
 
-## 8. Atributos que lideras
+## 8. Atributos que liderás
 - [ ] Confiabilidad, Interoperabilidad, Usabilidad.
 - [ ] Cómo cada uno se comprueba (observación pendiente vs confirmada, 90 % de
       tareas sin ayuda, IPS conforme al perfil, un solo vínculo federado).
 
 ## 9. Volúmenes de almacenamiento (vista física)
-- [ ] Estudios 31,5 TB/año; tránsito 75 GB; asientos HC 3,5 GB/año; recetas
+- [ ] Estudios 31,5 TB/año y 315 TB por sitio en diez años (630 TB en dos copias);
+      tránsito 75 GB; asientos HC 3,5 GB/año; recetas
       0,42–0,84 TB/año; auditoría 17,5 GB/año; medios 210 TB/año de tránsito.
 - [ ] Qué falta sumar antes de contratar discos (derivados, índices, WAL,
       respaldos, redundancia de Ceph).
@@ -232,3 +264,7 @@ Las otras tres guías están en esta carpeta: [pablo.md](pablo.md),
 6. ¿Cómo se evita que abrir una tomografía degrade el video?
 7. ¿Cómo evitás que un estudio malicioso llegue a la historia o al médico?
 8. ¿Qué pasa si la Red Nacional no responde o no tiene nada?
+9. ¿Qué hacés si después de promover se perdió tanto la reserva como el evento
+   que acreditaba el inicio de la llamada?
+10. ¿Qué puede preparar el servidor antes de que el médico tenga permiso de
+    leer un estudio?

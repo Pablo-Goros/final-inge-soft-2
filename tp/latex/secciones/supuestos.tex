@@ -1,7 +1,6 @@
 \section{Supuestos}
 
 \subsection{Carga y demanda}
-\label{sec:carga}
 
 Se dimensiona a partir de 700.000 consultas completadas
 por año como supuesto de adopción, 10~minutos de duración media y un
@@ -15,7 +14,7 @@ La referencia de carga usa 5.000 consultas diarias durante un pico
 epidémico y supone que el 20\,\% comienza en la hora de mayor demanda. Como
 escenario ilustrativo se ensaya un flujo estable de 1.000 pedidos por hora
 que ingresan a la cola. Con esperas medias supuestas de 5, 10 y 15 minutos,
-la ley de Little ($L = \lambda W$, conocimiento general) da unas 83, 167 y
+$L = \lambda W$ da unas 83, 167 y
 250 personas en espera simultánea. Si los pedidos siguen entrando a esa tasa
 durante cinco minutos sin que se inicien consultas, se acumulan unos 83
 pedidos más antes de considerar abandonos. Quedan por estimar las llegadas
@@ -24,10 +23,9 @@ reintentos; de ellos dependen el máximo de espera, el límite de pedidos
 pendientes y la capacidad del canal de espera.
 
 \paragraph{Consultas con receta.}
-Se supone que el 60\,\% de las consultas termina con receta. Es el redondeo
-del 58,9\,\% observado en la muestra de un prestador argentino. Para las consultas
-de 2019, la proporción fue del 11,5\,\%, por lo que se ensaya también
-un escenario de 12\,\%. De este supuesto dependen
+Se usa un escenario de dimensionamiento en el que el 60\,\% de las
+consultas termina con receta y otro de menor carga con el 12\,\%.
+De este supuesto dependen
 la carga de firma y de emisión de recetas (unas 12 por minuto en el pico).
 Si resulta menor, el diseño sobra;
 si resulta mayor, la carga sigue lejos de la capacidad de un primario
@@ -40,14 +38,11 @@ Se estima la fracción de consultas en que el bus de la Red Nacional no tiene
 el antecedente como $f = 1 - c \cdot p$:
 \begin{itemize}[nosep]
   \item $c$ es la cobertura efectiva de la red, entre 15 y 40\,\% (25\,\%
-        como valor medio). La red nació en 2019 con nodos en seis
-        jurisdicciones, sobre todo del sector público, y el 60,9\,\% de la
-        población tenía obra social, prepaga o PAMI en 2022. No hay una cifra oficial actual de cobertura, por eso es un
-        rango (inferencia propia).
+        como valor medio). Es un rango exploratorio ante la falta de una
+        medición de cobertura sobre la población que atendería la plataforma.
   \item $p$ es la probabilidad de que ese tipo de dato viaje por el bus.
-        Para imágenes es casi 0, porque la guía AR Core no perfila estudios
-        por imágenes; para informes y resúmenes se toma
-        entre 30 y 70\,\%.
+        Se supone un valor cercano a cero para imágenes y un valor entre
+        30 y 70\,\% para informes y resúmenes.
 \end{itemize}
 El resultado es $f \approx 100$\,\% para imágenes y $f \approx 88$\,\%
 (entre 72 y 95\,\%) para informes. La historia clínica extiende ese valor al
@@ -114,7 +109,7 @@ Supuesto & Origen & Qué depende de él & Si resulta falso \\
 Supuesto & Origen & Qué depende de él & Si resulta falso \\
 \midrule
 \endhead
-El video de 720p30 usa unos 2~Mbps por sentido & Perfil acordado en los requisitos de producto; valor típico de WebRTC, sin medir con VP8 y SFrame & Unos 800~Mbps de video por dirección en cada núcleo (unos 0,9~Gbps con un margen supuesto de 15\,\% para audio, SRTP, SFrame y retransmisiones) y el umbral de 2,5~Mbps del nivel~0 & Se recalculan los enlaces, los hosts y la reserva de cada núcleo; con un bitrate mayor, más consultas empiezan en 360p \\
+El video de 720p30 usa unos 2~Mbps por sentido & Perfil nominal de diseño, sin medir con VP8 y SFrame & Unos 800~Mbps de video por dirección en cada núcleo (unos 0,9~Gbps con un margen supuesto de 15\,\% para audio, SRTP, SFrame y retransmisiones) y el umbral de 2,5~Mbps del nivel~0 & Se recalculan los enlaces, los hosts y la reserva de cada núcleo; con un bitrate mayor, más consultas empiezan en 360p \\
 Los clientes objetivo soportan el cifrado por cuadro & Navegadores con \texttt{RTCRtp\allowbreak Script\allowbreak Transform} y aplicaciones con \texttt{FrameEncryptor}; las versiones mínimas salen de la matriz de pruebas & La topología con SFU que no ve el contenido y el bloqueo de los clientes incompatibles & Se reabre la topología hacia P2P forzado por TURN para las consultas 1 a 1 \\
 mediasoup reenvía VP8 cifrado con SFrame y reconoce sus cuadros clave & mediasoup no inspecciona la carga útil; falta probarlo con SFrame & Los pedidos de cuadro clave, la recuperación tras una pérdida y la reconexión sin rotar claves & Se deja visible y autenticado el prefijo del cuadro VP8, o se evalúa LiveKit OSS \\
 El RTT \(p_{95}\) entre el cliente y su SFU es de 40~ms o menos en el país & Ubicación de los núcleos en AMBA y Córdoba & El presupuesto boca a oído de 150~ms y la recuperación por NACK sin corrección de errores de video & Se agregan nodos de borde donde la medición lo justifique y se activa FlexFEC con RTT mayor que 150~ms \\

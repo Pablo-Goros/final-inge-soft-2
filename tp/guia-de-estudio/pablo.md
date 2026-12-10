@@ -10,41 +10,50 @@ Las otras tres guías están en esta carpeta: [mateo.md](mateo.md),
 
 ## 0. Base común (la sabe todo el equipo)
 
-- [ ] Sistema: teleconsulta bajo demanda en Argentina, 1 paciente y 1 médico por
-      consulta, sin grabación, datos clínicos en el país, nube pública solo IaaS.
-- [ ] Carga: 700.000 consultas/año, 10 min de media, pico de **200 activas**
-      (≈13,3 de promedio calendario). Cola: 1.000 pedidos/h con esperas de
-      5/10/15 min dan 83/167/250 personas (ley de Little).
-- [ ] Dos núcleos (AMBA y Córdoba), cada uno sostiene las 200 solo; testigo de
-      quórum en Gran Mendoza.
-- [ ] Núcleo clínico separado del plano de medios. El cliente usa tres
-      conexiones: HTTPS con DPoP (clínica), WSS (señalización) y WebRTC (medios).
-- [ ] Plazos: reserva 30 s · pedido desconectado 2 min · consulta en pausa 5 min ·
-      saturación de medios 15 min · firma y observación diferida 24 h.
-- [ ] Objetivos: boca a oído p95 ≤ 150 ms, jitter < 30 ms, sin congelamiento
-      > 500 ms; recuperación de medios p95 ≤ 10 s y máximo 30 s ante la caída de
-      un núcleo; RPO clínico 0.
-- [ ] Orden de las 6 funciones y de los 10 atributos de calidad (ver
-      `funcionalidad.tex` y `atributos-de-calidad.tex`).
-- [ ] Qué dicen la introducción y la conclusión (qué se traduce de «cero
-      fluctuación» y «protección absoluta», qué queda por medir).
-- [ ] Colores C4: azul núcleo, verde medios, violeta zonas restringidas, gris
-      punteado externos, línea gruesa = audio/video.
-- [ ] Alcance: un acompañante presencial puede compartir el dispositivo del
-      paciente; la farmacia dispensa y registra por fuera; no reemplaza la HC de
-      otros efectores. Emergencias: el cliente muestra los contactos locales
-      (cargados antes de la llamada) y el médico puede indicar derivación; el
-      despacho es de los servicios locales; protocolo a validar por jurisdicción.
-- [ ] Tareas de todo el equipo: carátula, índice, bibliografía, revisión final y
-      PDF; cada persona le pasa a Lucas de 3 a 5 supuestos y riesgos de su
-      bloque.
+- [ ] Teleconsulta bajo demanda en Argentina. Un paciente y un médico por
+      consulta, sin grabación. Los datos clínicos persisten en el país y, si
+      se usa nube pública, es IaaS para el desborde de medios.
+- [ ] Carga de diseño: 700.000 consultas/año, 10 min de media y **200 activas**
+      en el pico. Son unas 13,3 activas en promedio calendario. Con 1.000
+      pedidos/h, esperas medias de 5/10/15 min implican 83/167/250 en cola.
+- [ ] Dos núcleos activos, AMBA y Córdoba, con capacidad propia de 200 cada
+      uno. Gran Mendoza es la ubicación elegida para el testigo, sujeto a
+      comprobar la independencia del establecimiento y sus rutas.
+- [ ] Tres conexiones: HTTPS con DPoP para datos clínicos, WSS para
+      señalización y WebRTC para medios. La llamada puede seguir si se pierde
+      el control y los medios permanecen sanos.
+- [ ] Plazos que hay que distinguir: 30 s de reserva, 2 min para conservar la
+      antigüedad del pedido desconectado, 5 min para retomar con el médico
+      asignado, 15 min de espera por saturación y 24 h después del cierre
+      para la observación diferida o la firma pendiente.
+- [ ] Perfil nominal: 720p30, al menos 2,5 Mbps por sentido y RTT de hasta
+      40 ms por tramo al SFU. Boca a oído p95 ≤ 150 ms, jitter < 30 ms y
+      ningún congelamiento > 500 ms por consulta.
+- [ ] Disponibilidad: 99,95 % mensual de reservas elegibles con medios
+      cifrados en ambos sentidos dentro de 30 s desde la reserva. Las fallas
+      previas a reservar y la espera se miden por separado. Recuperación de
+      medios tras perder un núcleo: p95 ≤ 10 s, máximo 30 s. RPO 0 para las
+      escrituras clínicas confirmadas ante la pérdida de un sitio.
+- [ ] Seis funciones en orden: videollamada, historia clínica, emisión de
+      recetas, validación en farmacias, estudios e identidad. Atributos:
+      seguridad, disponibilidad, rendimiento, tolerancia a fallas,
+      confiabilidad, auditabilidad, escalabilidad, interoperabilidad,
+      usabilidad y mantenibilidad.
+- [ ] Alcance: un acompañante puede compartir el dispositivo del paciente.
+      La farmacia valida en el portal y registra la dispensa en su sistema.
+      La plataforma conserva su historia y consulta la Red Nacional con
+      autorización. Si hay una emergencia, orienta y deriva. Los servicios
+      locales despachan y atienden.
+- [ ] Para la defensa, explicar qué condiciones convierten «cero fluctuación»
+      y «protección absoluta» en objetivos observables, y qué falta medir
+      antes del alta operativa.
 
 ## 1. Tus secciones del informe
 
 | Sección | Archivo |
 |---|---|
 | Visión general y estilo arquitectónico | `arquitectura.tex` §Visión general |
-| Vista de desarrollo (4+1) | `arquitectura.tex` §Vista de desarrollo |
+| Vista de desarrollo (4+1), en coordinación con Manuel | `arquitectura.tex` §Vista de desarrollo |
 | Balanceo de la señalización | `arquitectura.tex` §Plano de medios |
 | Comunicación, persistencia e infraestructura | `arquitectura.tex` |
 | Tecnologías, metodología y proceso de desarrollo | `arquitectura.tex` |
@@ -77,9 +86,10 @@ Las otras tres guías están en esta carpeta: [mateo.md](mateo.md),
       (demostrar independencia de sitios y custodia de claves); IaaS nacional
       solo como desborde de medios.
 - [ ] La restricción «solo IaaS» viene de la consigna.
-- [ ] Reserva: cada núcleo instala capacidad para las 200 del otro; uso 3,3 %
-      del promedio y 50 % en el pico (trade-off «capacidad de reserva y costo
-      fijo»).
+- [ ] Reserva: un núcleo solo sostiene las 200 del pico, incluidas las que
+      ya atendía. Las 400 plazas combinadas quedan ocupadas cerca del 3,3 %
+      en promedio calendario y al 50 % en el pico. Es capacidad con un host
+      retirado por núcleo.
 - [ ] Qué se verifica antes de contratar: rutas de fibra, dependencia entre
       operadores, energía, intervención local, RTT entre núcleos, SLA.
 - [ ] Operar ambos sitios activos vs reserva pasiva y por qué.
@@ -121,17 +131,20 @@ Las otras tres guías están en esta carpeta: [mateo.md](mateo.md),
 - [ ] Dos clústeres etcd separados (Patroni y medios), cada uno con un voto en
       AMBA, uno en Córdoba y uno en el testigo; por qué un voto por núcleo exige
       testigo y por qué no dos votos en un núcleo.
-- [ ] Testigo: dos VMs con redes y credenciales separadas; criterios de
-      independencia (rutas, operadores, tránsito, energía, acceso operativo).
-      Decisión aceptada «ubicación del testigo».
+- [ ] Testigo en Gran Mendoza: dos VMs con redes y credenciales separadas.
+      El establecimiento se elige tras verificar que las rutas, operadores,
+      tránsito, energía y acceso operativo sean independientes.
 - [ ] Promoción: ≤ 60 s (supuesto), con réplica elegible y evidencia de que el
       primario anterior quedó aislado; si el sobreviviente pierde el testigo se
       bloquea la promoción automática.
 - [ ] Respaldos: pgBackRest, WAL archivado cada 60 s a un *bucket* Ceph RGW con
       Object Lock en el otro sitio, credenciales distintas del administrador,
       copia cifrada aislada.
-- [ ] PITR: RPO ≤ 1 min, RTO ≤ 4 h; qué se pierde y cómo se concilia con los
-      eventos `entrada.confirmada` (retención 7 días en JetStream).
+- [ ] PITR: RPO ≤ 1 min con respecto al incidente, RTO ≤ 4 h desde que se
+      declara la restauración. La conciliación puede abarcar hasta 24 h de
+      actividad posterior al incidente. Se avisa al médico para que registre
+      de nuevo las entradas ausentes; los identificadores de
+      `entrada.confirmada` se conservan 7 días en JetStream.
 - [ ] Punto crítico de escrituras (tu parte): respuesta perdida antes y después
       del COMMIT, `pg_stat_replication` para no informar confirmada sin copia
       remota, 503 con `Retry-After`, caída de cada sitio, caída prolongada
@@ -148,8 +161,10 @@ Las otras tres guías están en esta carpeta: [mateo.md](mateo.md),
 - [ ] Patrón *outbox*: dato clínico y entrada de outbox en la misma transacción;
       `relay-outbox` publica en JetStream; consumidores deduplican por
       identificador; mensajes con referencias opacas.
-- [ ] Espejo asíncrono entre núcleos, atraso ≤ 2 min (supuesto) y republicación
-      desde el outbox.
+- [ ] Espejo asíncrono entre núcleos, atraso ≤ 2 min como supuesto y
+      republicación desde el outbox. Para defender cómo se mediría, distinguir
+      cuánto duró la caída, cuántos eventos quedaron acumulados y a qué tasa
+      podrían drenarse.
 - [ ] Ensayos: cortar JetStream tras confirmar, perder el acuse, detener un
       consumidor.
 - [ ] Sujetos NATS que conocés: `orq.asignar`, `sfu-estado`, `sfu.<id>.ctl`,
@@ -160,7 +175,9 @@ Las otras tres guías están en esta carpeta: [mateo.md](mateo.md),
       TLS 1.3), WSS (HAProxy `leastconn` + NATS/JetStream), medios (orquestador y
       etcd), relay (credenciales efímeras). Ninguno usa balanceadores
       gestionados por un proveedor.
-- [ ] **Elegida A':** cualquier nodo + JetStream como secuenciador por sala.
+- [ ] **Elección:** cualquier nodo + JetStream como secuenciador por sala.
+      Si un sitio pierde un *commit* MLS y los clientes no concuerdan sobre
+      la época, deben volver a acordar claves.
 - [ ] Descartadas: A (NATS núcleo no ordena ni guarda: dos *commits* MLS
       bifurcan el grupo); B hash por sala en HAProxy (sala en la URL antes de
       autenticar, estado muere con el nodo, remapeo en despliegues); señalización
@@ -201,9 +218,10 @@ Las otras tres guías están en esta carpeta: [mateo.md](mateo.md),
       (EC2, EBS gp2, IPv4 pública por nodo), mapeo IP pública-privada para ICE,
       DNS y asignación siguen en los núcleos, alta supuesta de 5 min.
 - [ ] Umbral 70 % del límite propio (140 de 200 → 60 plazas libres); por qué se
-      pide igual en un pico de 200; cierre a los 15 min con causa; reserva de
-      reconexión protegida. Decisiones aceptadas «activación del desborde» y
-      «espera por saturación».
+      cuenta cada sala activa y reserva temporal. Con 1.000 pedidos/h y
+      5 min de arranque pueden demandarse unas 83 plazas, así que se pide
+      antes si la previsión supera el margen. Cierre por saturación a los
+      15 min de ingreso y protección de la reserva de reconexión.
 - [ ] Persistencia, quórum y respaldo (ver 2.5).
 - [ ] **Tabla RPO/RTO por plano** (medios, señalización, admisión, HC/recetas/
       auditoría, estudios, JetStream, OpenBao, PITR) y la política «consistencia
@@ -211,13 +229,21 @@ Las otras tres guías están en esta carpeta: [mateo.md](mateo.md),
 - [ ] Observación y alertas (2.9).
 - [ ] Dimensionamiento inicial supuesto: 3 hosts SFU por núcleo (100 salas c/u),
       ≥ 2 coturn, 2 HAProxy, 2 nodos PostgreSQL, 3 JetStream, 2 HSM por sitio,
-      OpenBao 3 votantes AMBA + 2 no votantes Córdoba, ≥ 2 Gbps por sitio.
+      OpenBao 3 votantes AMBA + 2 no votantes Córdoba. Los ≥ 2 Gbps por
+      sitio son un supuesto que combina unos 0,9 Gbps de medios por sentido
+      y al menos 1 Gbps de egreso de estudios, antes de sumar TURN.
 - [ ] Inventario por zona (ingreso, aplicaciones, control de salas, medios,
-      farmacia, firma, datos, coordinación, observación).
-- [ ] Zonas y protocolos para pasarle a Manuel (vista física de 4+1).
+      farmacia, firma, datos, coordinación, observación). Comparar la
+      ubicación del frente de estudios en el inventario y en el texto de
+      arquitectura.
+- [ ] Explicar el diagrama de sitios y el detalle de un núcleo con Manuel.
+      Distinguir WireGuard entre sitios, mTLS entre servicios y las rutas
+      públicas para HTTPS, WSS, ICE y TURN.
 
-## 4. Atributos de calidad que lideras
-- [ ] Disponibilidad (99,95 % de reservas elegibles con medios en 30 s).
+## 4. Atributos de calidad que liderás
+- [ ] Disponibilidad (99,95 % de reservas elegibles con medios en ambos
+      sentidos en 30 s). La espera y las fallas anteriores a la reserva
+      quedan fuera de ese porcentaje.
 - [ ] Escalabilidad (nodo de medios extra aumenta consultas nominales; desborde).
 - [ ] Mantenibilidad (reversión ≤ 5 min).
 - [ ] La tabla «Cómo la arquitectura resuelve cada atributo» completa.
@@ -237,8 +263,9 @@ Las otras tres guías están en esta carpeta: [mateo.md](mateo.md),
       certificados y túneles.
 
 ## 6. Marco regulatorio y amenazas (nivel mínimo)
-- [ ] Qué leyes aplican y para qué (25.326, 26.529, 27.553, 25.506, 27.706): una
-      frase cada una; el detalle lo defiende Manuel.
+- [ ] Qué obligaciones condicionan el despliegue: confidencialidad, guarda
+      clínica, firma digital, auditoría y acceso de farmacias habilitadas.
+      El detalle lo defiende Manuel.
 - [ ] Qué activos cruzan qué zonas del modelo de amenazas.
 
 ## 7. Preguntas que te van a hacer
@@ -250,3 +277,7 @@ Las otras tres guías están en esta carpeta: [mateo.md](mateo.md),
 6. ¿Por qué JetStream secuencia la señalización y no basta NATS Core?
 7. ¿Cuál es el costo real de la reserva y cómo se justifica?
 8. ¿Qué hacés si Patroni no promueve? ¿Y si la copia remota tarda más de 24 h?
+9. ¿Qué tráfico falta sumar para comprobar que el enlace de cada sitio
+   alcanza con 200 llamadas, relays TURN y estudios concurrentes?
+10. ¿Qué parte del atraso podría recuperar JetStream y cuál depende de
+    republicar desde el outbox?

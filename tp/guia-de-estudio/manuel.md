@@ -10,34 +10,43 @@ Las otras tres guías están en esta carpeta: [pablo.md](pablo.md),
 
 ## 0. Base común (la sabe todo el equipo)
 
-- [ ] Sistema: teleconsulta bajo demanda en Argentina, 1 paciente y 1 médico por
-      consulta, sin grabación, datos clínicos en el país, nube pública solo IaaS.
-- [ ] Carga: 700.000 consultas/año, 10 min de media, pico de **200 activas**
-      (≈13,3 de promedio calendario). Cola: 1.000 pedidos/h con esperas de
-      5/10/15 min dan 83/167/250 personas (ley de Little).
-- [ ] Dos núcleos (AMBA y Córdoba), cada uno sostiene las 200 solo; testigo de
-      quórum en Gran Mendoza.
-- [ ] Núcleo clínico separado del plano de medios. El cliente usa tres
-      conexiones: HTTPS con DPoP (clínica), WSS (señalización) y WebRTC (medios).
-- [ ] Plazos: reserva 30 s · pedido desconectado 2 min · consulta en pausa 5 min ·
-      saturación de medios 15 min · firma y observación diferida 24 h.
-- [ ] Objetivos: boca a oído p95 ≤ 150 ms, jitter < 30 ms, sin congelamiento
-      > 500 ms; recuperación de medios p95 ≤ 10 s y máximo 30 s ante la caída de
-      un núcleo; RPO clínico 0.
-- [ ] Orden de las 6 funciones y de los 10 atributos de calidad (ver
-      `funcionalidad.tex` y `atributos-de-calidad.tex`).
-- [ ] Qué dicen la introducción y la conclusión (qué se traduce de «cero
-      fluctuación» y «protección absoluta», qué queda por medir).
-- [ ] Colores C4: azul núcleo, verde medios, violeta zonas restringidas, gris
-      punteado externos, línea gruesa = audio/video.
-- [ ] Alcance: un acompañante presencial puede compartir el dispositivo del
-      paciente; la farmacia dispensa y registra por fuera; no reemplaza la HC de
-      otros efectores. Emergencias: el cliente muestra los contactos locales
-      (cargados antes de la llamada) y el médico puede indicar derivación; el
-      despacho es de los servicios locales; protocolo a validar por jurisdicción.
-- [ ] Tareas de todo el equipo: carátula, índice, bibliografía, revisión final y
-      PDF; cada persona le pasa a Lucas de 3 a 5 supuestos y riesgos de su
-      bloque.
+- [ ] Teleconsulta bajo demanda en Argentina. Un paciente y un médico por
+      consulta, sin grabación. Los datos clínicos persisten en el país y, si
+      se usa nube pública, es IaaS para el desborde de medios.
+- [ ] Carga de diseño: 700.000 consultas/año, 10 min de media y **200 activas**
+      en el pico. Son unas 13,3 activas en promedio calendario. Con 1.000
+      pedidos/h, esperas medias de 5/10/15 min implican 83/167/250 en cola.
+- [ ] Dos núcleos activos, AMBA y Córdoba, con capacidad propia de 200 cada
+      uno. Gran Mendoza es la ubicación elegida para el testigo, sujeto a
+      comprobar la independencia del establecimiento y sus rutas.
+- [ ] Tres conexiones: HTTPS con DPoP para datos clínicos, WSS para
+      señalización y WebRTC para medios. La llamada puede seguir si se pierde
+      el control y los medios permanecen sanos.
+- [ ] Plazos que hay que distinguir: 30 s de reserva, 2 min para conservar la
+      antigüedad del pedido desconectado, 5 min para retomar con el médico
+      asignado, 15 min de espera por saturación y 24 h después del cierre
+      para la observación diferida o la firma pendiente.
+- [ ] Perfil nominal: 720p30, al menos 2,5 Mbps por sentido y RTT de hasta
+      40 ms por tramo al SFU. Boca a oído p95 ≤ 150 ms, jitter < 30 ms y
+      ningún congelamiento > 500 ms por consulta.
+- [ ] Disponibilidad: 99,95 % mensual de reservas elegibles con medios
+      cifrados en ambos sentidos dentro de 30 s desde la reserva. Las fallas
+      previas a reservar y la espera se miden por separado. Recuperación de
+      medios tras perder un núcleo: p95 ≤ 10 s, máximo 30 s. RPO 0 para las
+      escrituras clínicas confirmadas ante la pérdida de un sitio.
+- [ ] Seis funciones en orden: videollamada, historia clínica, emisión de
+      recetas, validación en farmacias, estudios e identidad. Atributos:
+      seguridad, disponibilidad, rendimiento, tolerancia a fallas,
+      confiabilidad, auditabilidad, escalabilidad, interoperabilidad,
+      usabilidad y mantenibilidad.
+- [ ] Alcance: un acompañante puede compartir el dispositivo del paciente.
+      La farmacia valida en el portal y registra la dispensa en su sistema.
+      La plataforma conserva su historia y consulta la Red Nacional con
+      autorización. Si hay una emergencia, orienta y deriva. Los servicios
+      locales despachan y atienden.
+- [ ] Para la defensa, explicar qué condiciones convierten «cero fluctuación»
+      y «protección absoluta» en objetivos observables, y qué falta medir
+      antes del alta operativa.
 
 ## 1. Tus secciones del informe
 
@@ -45,15 +54,16 @@ Las otras tres guías están en esta carpeta: [pablo.md](pablo.md),
 |---|---|
 | Atributos de calidad (los 10) | `atributos-de-calidad.tex` |
 | Vista lógica (4+1) | `arquitectura.tex` §Vista lógica |
+| Vista de desarrollo (4+1) | `arquitectura.tex` §Vista de desarrollo |
+| Diagramas de despliegue (vista física de 4+1) | `vista-fisica.tex` |
 | Seguridad: identidad y control de acceso | `arquitectura.tex` |
 | Seguridad: protección del tráfico | `arquitectura.tex` |
 | Seguridad: modelo de amenazas | `arquitectura.tex` |
 | Seguridad: custodia de claves y firma de recetas | `arquitectura.tex` |
-| Registro y validación de recetas: portal y validación (no el registro) | `arquitectura.tex` |
+| Registro y validación de recetas: portal, flujo, resultados y ensayos | `arquitectura.tex` §Registro y validación de recetas |
 | Marco regulatorio y condiciones de puesta en producción | `arquitectura.tex` |
 | Punto crítico: caída del prestador de firma digital | `puntos-criticos.tex` |
-| Validación de firma en farmacias (flujo, tabla de resultados, fallas) | `arquitectura.tex` §Recetas |
-| Aprobación de las secuencias de todos (vistas de procesos y escenarios) | `puntos-criticos.tex` |
+| Revisión de secuencias (vistas de procesos y escenarios) | `puntos-criticos.tex` |
 
 ## 2. Identidad y control de acceso
 
@@ -71,16 +81,19 @@ Las otras tres guías están en esta carpeta: [pablo.md](pablo.md),
       registrar observación diferida, cada permiso limitado a su tarea. Sin
       lectura fuera de consulta, ni siquiera por urgencia.
 - [ ] Qué pasa si cae Keycloak (validación local del token).
-- [ ] **Auditoría:** registro en la misma transacción + lotes sellados con árbol
-      de Merkle + raíz firmada en *bucket* WORM de Ceph RGW del otro sitio
-      (Object Lock *compliance*, credenciales independientes). Descartadas:
+- [ ] **Auditoría:** registro en la misma transacción, árbol de Merkle por
+      lote, raíz enlazada con la anterior y firmada en un *bucket* WORM de
+      Ceph RGW del otro sitio (Object Lock *compliance*, credenciales
+      independientes). Descartadas:
       tabla común, cadena de hashes por operación (contención en la cabecera).
 - [ ] Lectura degradada (base en solo lectura): médico asignado, permiso vigente,
       2 de 3 réplicas locales de JetStream confirman la auditoría antes de
       entregar; aviso de hasta cuándo está actualizada la copia.
 - [ ] Límites: sello solo detecta alteraciones posteriores; si cae el sitio
       operativo antes de replicar, puede perderse el evento.
-- [ ] Revocación: cierre de los WSS en < 1 s; token del farmacéutico 5 min.
+- [ ] Revocación: cierre de los WSS de la consulta en < 1 s. Distinguir
+      revocar la autorización de cerrar el transporte o esperar que expire
+      el token.
 
 ## 3. Protección del tráfico
 
@@ -110,7 +123,7 @@ Las otras tres guías están en esta carpeta: [pablo.md](pablo.md),
 - [ ] Activos y límites de confianza (Internet → señalización/TURN/DMZ →
       servicios → datos; dispositivos, bus y certificadores como dominios
       separados).
-- [ ] Las 7 filas: intermediario/TURN/SFU, señalización comprometida, cuenta o
+- [ ] Filas para repasar: intermediario/TURN/SFU, señalización comprometida, cuenta o
       dispositivo robado, QR/PDF/receta falsificada, estudio malicioso,
       credencial de servicio, agotamiento; control, ensayo y riesgo residual de
       cada una.
@@ -122,7 +135,8 @@ Las otras tres guías están en esta carpeta: [pablo.md](pablo.md),
       firma remota a un certificador licenciado; ensambla el PDF en la
       plataforma; el paciente recibe la receta cuando la emisión está en los
       dos sitios.
-- [ ] **Firma del médico:** dos certificadores remotos. Descartados: token
+- [ ] **Firma del médico:** certificador remoto licenciado y un segundo
+      certificador con habilitación independiente del médico. Descartados: token
       físico; custodiar las claves del médico en el HSM de la plataforma
       (demostrar control exclusivo).
 - [ ] **Claves de plataforma:** HSM (2 por sitio, claves separadas por uso: AC
@@ -139,13 +153,15 @@ Las otras tres guías están en esta carpeta: [pablo.md](pablo.md),
       solo si nunca se envió o se confirmó fin sin firma; receta pendiente 24 h;
       estados *Vencida sin emitir* y *Firma en verificación*; cortacircuitos;
       fallas con el acuse remoto faltante.
-- [ ] Riesgo: caen los dos certificadores (el médico puede cerrar, firma en 24 h).
+- [ ] Si fallan ambos certificadores, el médico puede cerrar la consulta.
+      Las 24 h son el plazo para firmar con el permiso acotado. Un trámite
+      enviado a tiempo puede seguir en verificación hasta conciliarse.
 
 ## 6. Validación de recetas en farmacias
 
-- [ ] **Cómo se presenta la receta:** Q2 QR con CUIR + hash del PDF (elegida).
-      Descartadas: Q1 subir el PDF (mayor superficie de ataque, un PDF
-      reguardado deja de validar), Q3 API con cada software de farmacia.
+- [ ] **Cómo se presenta la receta:** QR con CUIR y SHA-256 del PDF
+      custodiado. Subir un PDF abriría el proceso a archivos de terceros,
+      y una API por software de farmacia multiplicaría las integraciones.
 - [ ] **Alcance:** solo verificar (portal de solo lectura salvo auditoría); la
       farmacia dispensa y registra. Costo: doble dispensa posible (se mitiga con
       aviso al paciente y verificación del DNI del portador en controlados).
@@ -167,23 +183,33 @@ Las otras tres guías están en esta carpeta: [pablo.md](pablo.md),
 - [ ] SPA en Svelte 5 + TypeScript: por qué (no HTML en servidor, no JS sin
       framework, no React/Vue), CSP estricta, lector 2D USB en modo teclado,
       cámara con `@zxing/browser`, caracteres neutros en el QR.
-- [ ] Flujo de 7 pasos y las seis respuestas: *Vigente*, *Anulada o vencida*,
+- [ ] El flujo y las seis respuestas: *Vigente*, *Anulada o vencida*,
       *Firma digital verificada · Vigencia sin confirmar*, *Vigencia sin
       confirmar*, *No emitida*, *Validación rechazada*.
-- [ ] Fallas (10 filas), verificación (11 pruebas), debilidades (código de
-      terceros en el proceso, anclajes de la AC Raíz a mano, perfil de carga del
-      portal sin medir, preguntas legales).
+- [ ] Separar firma válida y estado actualizado. Si falta la receta en una
+      réplica atrasada y el primario es inaccesible, se informa *Vigencia sin
+      confirmar*. Si se verifica la firma pero falta estado actualizado,
+      se informa *Firma digital verificada · Vigencia sin confirmar*. El
+      caso para defender es una anulación aún ausente de la réplica.
+- [ ] En modo degradado, la respuesta requiere dos acuses locales de
+      JetStream. Si falta auditoría, se rechaza.
+- [ ] Ensayos de hash, enumeración, evidencia, saturación y auditoría.
+      Límites: bibliotecas de terceros en el proceso, mantenimiento de
+      anclajes raíz y perfil de carga del portal todavía sin medir.
 - [ ] Objetivo «al instante»: p95 < 2 s del escaneo al resultado (a 120
       validaciones/min con un sitio).
 
-## 7. Marco regulatorio (5 párrafos)
-- [ ] Datos personales y acceso a la historia clínica (Ley 25.326).
-- [ ] Derechos del paciente y custodia (Ley 26.529: 10 años, copia autenticada en
-      48 h, inalterabilidad).
-- [ ] Receta electrónica y firma digital (Leyes 27.553 y 25.506).
+## 7. Marco regulatorio y condiciones de puesta en producción
+- [ ] Datos de salud sensibles, finalidad del tratamiento, acceso autenticado,
+      rectificación como asiento nuevo y autorización separada para el bus.
+- [ ] Derechos del paciente y custodia: 10 años desde la última actuación,
+      copia autenticada en 48 h salvo emergencia, integridad de los asientos.
+- [ ] Firma digital de la receta: autoría, integridad y evidencia de
+      certificado válido al firmar, emitido por un certificador licenciado.
 - [ ] Registro e interoperabilidad de la receta: ReNaPDiS, CUIR, repositorio,
-      índice nacional, acceso de cualquier farmacia habilitada, mínimo 3 años,
-      habilitación REFEPS para subtipos restringidos.
+      índice nacional y acceso de cualquier farmacia habilitada ante un pedido
+      de dispensa. Guarda mínima de 3 años para los subtipos archivados o
+      restringidos. Estos últimos requieren habilitación específica en REFEPS.
 - [ ] Condiciones de alta: ensayar con el entorno oficial; bloquear tipos de
       receta cuya habilitación no se pueda verificar; libro recetario digital a
       cargo del director técnico.
@@ -192,14 +218,19 @@ Las otras tres guías están en esta carpeta: [pablo.md](pablo.md),
 - [ ] **Lógica:** responsabilidades de atención, HC, recetas y estudios; la
       autorización se comprueba donde se entregan los datos; auditoría con la
       operación.
-- [ ] **Desarrollo** (la explica Pablo, la cruzás con C4).
-- [ ] **Física** (con los servidores, protocolos y zonas que te pasa Pablo).
+- [ ] **Desarrollo:** una versión del núcleo, imágenes OCI por rol, imágenes
+      reducidas para `validacion` y `firma`, CI, registro propio y promoción
+      por digest con Quadlet. Cruzar componentes y nombres con C4 y el
+      despliegue explicado por Pablo.
+- [ ] **Física:** dos diagramas, sitios y enlaces nacionales por un lado,
+      zonas, nodos y protocolos de un núcleo por el otro. Pablo defiende
+      inventario y dimensionamiento.
 - [ ] **Procesos y escenarios:** las secuencias de los puntos críticos de todos;
-      verificar que nombres de componentes y estados coincidan con las
-      decisiones y la plantilla.
+      explicar qué interacción cubre cada una y qué cambia cuando falla
+      un participante, un servicio o un sitio.
 
 ## 9. Atributos, riesgos, supuestos y trade-offs
-- [ ] Atributos que lideras: Seguridad y Auditabilidad (y los umbrales de los
+- [ ] Atributos que liderás: Seguridad y Auditabilidad (y los umbrales de los
       10, que editás).
 - [ ] Riesgos de seguridad (5): misma receta en dos farmacias; caen los dos
       certificadores; vulnerabilidad en DSS/PDFBox; dispositivo comprometido;
@@ -220,3 +251,6 @@ Las otras tres guías están en esta carpeta: [pablo.md](pablo.md),
 6. ¿Para qué el HSM si ya está OpenBao?
 7. ¿Cómo se detecta un administrador que modifica la historia?
 8. ¿Qué exige la ley para entregar una copia de la historia?
+9. ¿Qué muestra el portal si la firma es válida y la réplica aún dice
+   «vigente» para una receta que se acaba de anular?
+10. ¿Qué habilita la reserva y qué cambia cuando se confirma la consulta?

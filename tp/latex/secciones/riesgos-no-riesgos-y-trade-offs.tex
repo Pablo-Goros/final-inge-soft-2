@@ -62,7 +62,8 @@ La pérdida de señalización o de autoridad de salas no interrumpe la
 conversación si los medios siguen sanos. Con extremos e identidad
 íntegros, SFU y TURN solo ven contenido cifrado. Con rutas utilizables,
 quórum y reserva disponible, perder un núcleo permite retomar las
-consultas afectadas dentro del objetivo de la sección~\ref{sec:fisica}.
+consultas afectadas en hasta 10~s en el percentil~95 y con un máximo
+de 30~s.
 
 La pérdida de un sitio preserva los datos clínicos confirmados y el
 reintento conserva una sola observación. La falla del bus deja disponibles
@@ -81,8 +82,8 @@ núcleos permite ensayar y recuperar el pico sin esperar recursos IaaS.
 La comparación económica requiere cotizar los sitios y estimar el impacto
 de las interrupciones con el perfil horario real.
 
-El equipo asume mantener versiones, certificados y recuperación de las
-piezas de la sección~\ref{sec:fisica}. Reutilizar PostgreSQL y NATS
+El equipo asume mantener versiones y certificados, y recuperar los
+servicios ante fallas. Reutilizar PostgreSQL y NATS
 reduce la variedad de procedimientos. La suficiencia operativa se
 evalúa por horas de guardia y mantenimiento, suplencias disponibles
 y resultados de los ejercicios de recuperación.

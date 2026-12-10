@@ -1,5 +1,4 @@
 \section{Vista física}
-\label{sec:fisica}
 
 \subsection{Sitios y cobertura de la reserva}
 
@@ -85,8 +84,7 @@ La reserva de reconexión se protege aun con el desborde demorado.
 
 El disparador anticipado puede activarse durante el pico aunque la
 capacidad propia pueda atenderlo. El ensayo con IaaS indisponible
-comprueba que admitir no consume la reserva. El cierre de pedidos
-pendientes por saturación se verifica en la sección~\ref{sec:admision}.
+comprueba que admitir no consume la reserva.
 
 \subsection{Presupuesto de video y dimensionamiento de medios}
 El perfil nominal es 720p a 30 cuadros por segundo en cada sentido.
@@ -217,8 +215,8 @@ estudios se ensaya por separado.
 \subsection{Objetivos de continuidad por plano}
 
 Cada plano se recupera de forma distinta y por eso tiene su propio RTO
-(cuánto tarda en volver) y RPO (cuánto puede perder). La consigna exige
-continuidad ante fallas. Los objetivos de RTO y RPO se derivan de la carga de referencia, el alcance de la recuperación y la política de
+(cuánto tarda en volver) y RPO (cuánto puede perder). Los objetivos se
+derivan de la carga de referencia, el alcance de la recuperación y la política de
 confirmación clínica. Se comprueban con los ensayos de cada plano.
 
 \begin{table}[H]

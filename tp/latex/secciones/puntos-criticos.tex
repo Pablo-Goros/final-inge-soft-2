@@ -1,7 +1,6 @@
 \section{Puntos críticos}
 
 \subsection{Atención bajo demanda y reconexión}
-\label{sec:admision}
 El pedido y la consulta ocupan tablas separadas y tienen transiciones coordinadas. El pedido está \emph{En espera},
 \emph{Desconectado} o \emph{Reservada}. Al confirmarse nace la consulta,
 que está \emph{Confirmada} o \emph{En pausa} hasta quedar \emph{Cerrada} o
@@ -93,7 +92,7 @@ cuya confirmación se perdió vuelve a confirmarse con el evento
 obliga al paciente a volver a pedir atención. No se pierde ningún dato
 clínico, porque esos siguen exigiendo la copia remota. Exigir copia remota
 también a la admisión suspendería todas las consultas nuevas al caer un
-sitio, contra la operación continua que pide la consigna.
+sitio, lo que impediría continuar la atención bajo demanda.
 
 Si cae el primario, la admisión se reanuda tras la promoción de Patroni
 (objetivo supuesto: hasta 60~s). El sitio sobreviviente retoma el barrido
@@ -139,7 +138,6 @@ Las pruebas inyectan las fallas durante la reserva, la preparación de la sala y
 \end{itemize}
 
 \subsection{Transporte de video y adaptación de la llamada}
-\label{sec:adaptacion}
 \emph{Establecimiento.} La prueba previa se ejecuta antes de entrar a la
 cola. El SFU se asigna al admitir al paciente y se crean los transportes.
 Después, el médico
@@ -165,8 +163,7 @@ margen. En una ruta de desborde con 80~ms de RTT en un participante, ese
 tramo aporta 40~ms y el total sube a unos 148~ms: sin margen. Por eso el
 objetivo de \(p_{95}\leq150\)~ms rige para la ruta nominal y para la que
 tiene RTT de 40~ms o menos; en el desborde con RTT mayor se acepta un
-objetivo de 200~ms, dentro del rango que G.114 considera aceptable con
-conciencia de la demora, y el ensayo mide ambos casos.
+objetivo de 200~ms. El ensayo mide ambos casos.
 
 \emph{Adaptación por sentido.} Cada emisor recorre su propia escalera. Baja de nivel en cuanto se cumple la
 condición y sube solo después de 10~s estables, para evitar oscilaciones. El emisor mide su subida
@@ -216,8 +213,7 @@ pueden descifrar.
 
 Al perder medios, un cliente con estado criptográfico vigente intenta
 ICE restart sin rotar claves. Si reinició la aplicación o cambió de
-dispositivo, se revalida y acuerda claves por MLS. La consulta y sus
-plazos se resuelven según la sección~\ref{sec:admision}. Si cae coturn,
+dispositivo, se revalida y acuerda claves por MLS. Si cae coturn,
 el cliente prueba otra instancia. Si se reinicia un trabajador de
 mediasoup, perdió el estado DTLS y necesita transportes nuevos en el
 mismo host. En ambos casos se preservan las claves SFrame si los extremos
@@ -251,9 +247,6 @@ entre el paciente y el SFU.
 \end{itemize}
 
 \subsection{Falla del control de salas}
-\label{sec:control-salas}
-
-La sección~\ref{sec:fisica} fija la ubicación del quórum y la reserva.
 Los SFU sanos siguen reenviando durante la pérdida del control.
 
 \emph{Cae un SFU o un núcleo.} Al admitir, el orquestador dejó registrados
@@ -352,7 +345,6 @@ Las pruebas se hacen con 200 consultas activas y cifrado por cuadro.
 \end{itemize}
 
 \subsection{Escrituras clínicas durante la caída de un sitio}
-\label{sec:escritura}
 Una observación pasa por tres momentos. En el dispositivo queda
 \emph{pendiente} en una bandeja cifrada, con una clave de idempotencia
 generada al guardar. En el servidor se inserta en una sola transacción
@@ -497,7 +489,6 @@ Las pruebas cortan cada sitio en forma alternada, antes y después del
 \end{itemize}
 
 \subsection{Caída del prestador de firma digital}
-\label{sec:firma}
 
 El certificador puede dejar de responder antes de firmar o después de
 haber firmado. Si se pierde la respuesta, repetir el pedido con otro
@@ -567,7 +558,6 @@ preserva los pedidos ya aceptados ante la caída de uno, a costa de demorar
 nuevas emisiones mientras falte la segunda copia.
 
 \subsection{Estudios durante la consulta}
-\label{sec:estudios}
 La prioridad del video se impone en el cliente, porque la red del médico
 y la del paciente no son de la plataforma y el navegador no puede marcar
 el tráfico HTTP con DSCP. La descarga respeta un presupuesto atado al
@@ -583,8 +573,8 @@ informe, las vistas previas y la serie principal hasta que empieza el
 video.
 
 
-\emph{Apertura.} La API concede y audita el permiso por serie según
-la sección~\ref{sec:arquitectura-estudios}. El visor muestra primero
+\emph{Apertura.} La API concede y audita el permiso por serie.
+El visor muestra primero
 la imagen a baja resolución y coteja las instancias con el manifiesto;
 si falta alguna, indica que la serie está incompleta.
 

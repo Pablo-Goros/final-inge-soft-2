@@ -10,34 +10,43 @@ Las otras tres guías están en esta carpeta: [pablo.md](pablo.md),
 
 ## 0. Base común (la sabe todo el equipo)
 
-- [ ] Sistema: teleconsulta bajo demanda en Argentina, 1 paciente y 1 médico por
-      consulta, sin grabación, datos clínicos en el país, nube pública solo IaaS.
-- [ ] Carga: 700.000 consultas/año, 10 min de media, pico de **200 activas**
-      (≈13,3 de promedio calendario). Cola: 1.000 pedidos/h con esperas de
-      5/10/15 min dan 83/167/250 personas (ley de Little).
-- [ ] Dos núcleos (AMBA y Córdoba), cada uno sostiene las 200 solo; testigo de
-      quórum en Gran Mendoza.
-- [ ] Núcleo clínico separado del plano de medios. El cliente usa tres
-      conexiones: HTTPS con DPoP (clínica), WSS (señalización) y WebRTC (medios).
-- [ ] Plazos: reserva 30 s · pedido desconectado 2 min · consulta en pausa 5 min ·
-      saturación de medios 15 min · firma y observación diferida 24 h.
-- [ ] Objetivos: boca a oído p95 ≤ 150 ms, jitter < 30 ms, sin congelamiento
-      > 500 ms; recuperación de medios p95 ≤ 10 s y máximo 30 s ante la caída de
-      un núcleo; RPO clínico 0.
-- [ ] Orden de las 6 funciones y de los 10 atributos de calidad (ver
-      `funcionalidad.tex` y `atributos-de-calidad.tex`).
-- [ ] Qué dicen la introducción y la conclusión (qué se traduce de «cero
-      fluctuación» y «protección absoluta», qué queda por medir).
-- [ ] Colores C4: azul núcleo, verde medios, violeta zonas restringidas, gris
-      punteado externos, línea gruesa = audio/video.
-- [ ] Alcance: un acompañante presencial puede compartir el dispositivo del
-      paciente; la farmacia dispensa y registra por fuera; no reemplaza la HC de
-      otros efectores. Emergencias: el cliente muestra los contactos locales
-      (cargados antes de la llamada) y el médico puede indicar derivación; el
-      despacho es de los servicios locales; protocolo a validar por jurisdicción.
-- [ ] Tareas de todo el equipo: carátula, índice, bibliografía, revisión final y
-      PDF; cada persona le pasa a Lucas de 3 a 5 supuestos y riesgos de su
-      bloque.
+- [ ] Teleconsulta bajo demanda en Argentina. Un paciente y un médico por
+      consulta, sin grabación. Los datos clínicos persisten en el país y, si
+      se usa nube pública, es IaaS para el desborde de medios.
+- [ ] Carga de diseño: 700.000 consultas/año, 10 min de media y **200 activas**
+      en el pico. Son unas 13,3 activas en promedio calendario. Con 1.000
+      pedidos/h, esperas medias de 5/10/15 min implican 83/167/250 en cola.
+- [ ] Dos núcleos activos, AMBA y Córdoba, con capacidad propia de 200 cada
+      uno. Gran Mendoza es la ubicación elegida para el testigo, sujeto a
+      comprobar la independencia del establecimiento y sus rutas.
+- [ ] Tres conexiones: HTTPS con DPoP para datos clínicos, WSS para
+      señalización y WebRTC para medios. La llamada puede seguir si se pierde
+      el control y los medios permanecen sanos.
+- [ ] Plazos que hay que distinguir: 30 s de reserva, 2 min para conservar la
+      antigüedad del pedido desconectado, 5 min para retomar con el médico
+      asignado, 15 min de espera por saturación y 24 h después del cierre
+      para la observación diferida o la firma pendiente.
+- [ ] Perfil nominal: 720p30, al menos 2,5 Mbps por sentido y RTT de hasta
+      40 ms por tramo al SFU. Boca a oído p95 ≤ 150 ms, jitter < 30 ms y
+      ningún congelamiento > 500 ms por consulta.
+- [ ] Disponibilidad: 99,95 % mensual de reservas elegibles con medios
+      cifrados en ambos sentidos dentro de 30 s desde la reserva. Las fallas
+      previas a reservar y la espera se miden por separado. Recuperación de
+      medios tras perder un núcleo: p95 ≤ 10 s, máximo 30 s. RPO 0 para las
+      escrituras clínicas confirmadas ante la pérdida de un sitio.
+- [ ] Seis funciones en orden: videollamada, historia clínica, emisión de
+      recetas, validación en farmacias, estudios e identidad. Atributos:
+      seguridad, disponibilidad, rendimiento, tolerancia a fallas,
+      confiabilidad, auditabilidad, escalabilidad, interoperabilidad,
+      usabilidad y mantenibilidad.
+- [ ] Alcance: un acompañante puede compartir el dispositivo del paciente.
+      La farmacia valida en el portal y registra la dispensa en su sistema.
+      La plataforma conserva su historia y consulta la Red Nacional con
+      autorización. Si hay una emergencia, orienta y deriva. Los servicios
+      locales despachan y atienden.
+- [ ] Para la defensa, explicar qué condiciones convierten «cero fluctuación»
+      y «protección absoluta» en objetivos observables, y qué falta medir
+      antes del alta operativa.
 
 ## 1. Tus secciones del informe
 
@@ -52,12 +61,11 @@ Las otras tres guías están en esta carpeta: [pablo.md](pablo.md),
 | Vista física: bordes, presupuesto de video y dimensionamiento | `vista-fisica.tex` |
 | Punto crítico: transporte de video y adaptación de la llamada | `puntos-criticos.tex` |
 | Punto crítico: falla del control de salas | `puntos-criticos.tex` |
-| Plantilla común de diagramas | `tp/recursos/plantilla-de-diagramas.md` |
 
 ## 2. Decisiones y alternativas
 
 ### 2.1 Topología de transmisión
-- [ ] **Elegida D:** SFU con cifrado por cuadro (SFrame) sobre DTLS-SRTP por salto.
+- [ ] **Elección:** SFU con cifrado por cuadro (SFrame) sobre DTLS-SRTP por salto.
 - [ ] Las otras cinco y por qué se descartan:
   - A: P2P con STUN (falla con NAT simétrico o UDP bloqueado; expone IP).
   - B: P2P con relay TURN propio (**la alternativa más fuerte**: cifra de punta a
@@ -73,17 +81,18 @@ Las otras tres guías están en esta carpeta: [pablo.md](pablo.md),
 - [ ] Qué se paga: servidores con estado, egreso ≈ 0,9 Gbps por sentido por
       núcleo, código propio de señalización y orquestación, SFrame y MLS en los
       clientes, un salto más y metadatos visibles.
-- [ ] **Condición de reapertura hacia B:** en la matriz de dispositivos,
-      SFrame con VP8 y reconexión con MLS deben pasar los ensayos; el perfil que
-      falle pasa a P2P con TURN.
+- [ ] **Condición de reapertura:** si SFrame con VP8 o la reconexión con MLS
+      falla en la matriz objetivo, evaluar P2P con TURN forzado para el
+      perfil afectado. La prueba previa bloquea clientes incompatibles en
+      el diseño inicial.
 - [ ] Riesgo abierto: que mediasoup reconozca cuadros clave VP8 cifrados con
       SFrame; plan B: prefijo del cuadro visible y autenticado.
 
 ### 2.2 Servidor de medios
 - [ ] **Elegida:** mediasoup v3 (librería Node.js con *workers* C++, ISC).
-- [ ] Descartadas: LiveKit OSS (segunda opción; su ruteo fijaría la asignación y
-      el balanceo; solo autoalojado), Janus (GPLv3, sin *clustering*, fallas de
-      memoria en C), Jitsi Videobridge (demasiados componentes).
+- [ ] Alternativas: LiveKit OSS (segunda opción, simplifica integración y
+      condiciona el ruteo), Janus y Jitsi Videobridge (más integración u
+      operación para el caso 1 a 1).
 - [ ] Todas libres y autooperadas (restricción de IaaS).
 - [ ] Implementación: un SFU por sala, VP8 + Opus, un flujo por emisor,
       `WebRtcServer` con un puerto UDP y uno TCP por *worker*, agente en Node.js
@@ -95,15 +104,16 @@ Las otras tres guías están en esta carpeta: [pablo.md](pablo.md),
       incompatibles.
 
 ### 2.3 Asignación de servidores de medios
-- [ ] **Elegida E:** orquestador por sala, asignación al admitir según RTT
+- [ ] **Elección:** orquestador por sala, asignación al admitir según RTT
       medido y reserva preasignada.
-- [ ] Descartadas: A IPVS (reparte por flujo, no por sala), B orquestador sin
-      definir criterios, C hash por sala (ignora carga y RTT), D cascada siempre
-      (duplica servidores en 1 a 1).
+- [ ] Descartadas: balanceo por DNS o flujo y selección por IP. No garantizan
+      un solo destino para la sala ni reflejan la ruta móvil real. La cascada
+      queda como evolución si cambia la escala de una sala.
 - [ ] Variantes de conmutación: elegir el destino al caer, transportes abiertos
       contra la reserva, **reserva preasignada sin transportes** (elegida);
-      condición de reapertura: no lograr < 3 s ante caída de host.
-- [ ] Los 9 pasos del proceso (alta del SFU con latido 500 ms y caída a 2 s;
+      condición de reapertura: no recuperar con p95 < 5 s ante caída de host.
+      El ensayo de control de salas fija p95 < 3 s como objetivo más exigente.
+- [ ] El proceso (alta del SFU con latido 500 ms y caída a 2 s;
       ingreso por PowerDNS; prueba previa con RTT por STUN; espera sin IP de
       SFU; asignación al admitir con CAS; transportes; medios UDP → ICE-TCP →
       TURN/TLS 443; conmutación; drenado y cierre).
@@ -137,8 +147,9 @@ Las otras tres guías están en esta carpeta: [pablo.md](pablo.md),
       emisor lo estima el SFU y llega por señalización cada 1–2 s.
 - [ ] Opus con RED y tasa variable restringida, NACK y RTX en el tramo corto,
       FlexFEC solo con RTT > 150 ms.
-- [ ] Presupuesto de latencia: 30 + red + 3 + red + 30 + 20 + 5 ≈ 128 ms con
-      40 ms de RTT y ≈ 148 ms con 80 ms (por eso 200 ms en el desborde, G.114).
+- [ ] Presupuesto estimado de latencia: 30 + red + 3 + red + 30 + 20 + 5 ≈
+      128 ms con 40 ms de RTT en cada tramo. Si un tramo sube a 80 ms de
+      RTT, el total estimado es 148 ms y el objetivo p95 del desborde es 200 ms.
 - [ ] Bandeja de salida cifrada e idempotente para observaciones y recetas.
 - [ ] Debilidades: 1–2 s de reacción en la bajada, paciente sin datos queda sin
       atención, DTX revela cuándo habla cada uno.
@@ -161,6 +172,9 @@ Las otras tres guías están en esta carpeta: [pablo.md](pablo.md),
       orquestador; sujetos NATS.
 - [ ] **Componentes de `api-clinica`:** filtro común (token + DPoP + OPA),
       módulos, auditoría + idempotencia + outbox en una transacción.
+- [ ] Convención C4: azul para clínica, verde para medios, violeta para
+      farmacia y firma, gris punteado para externos y trazo grueso para
+      audio y video.
 - [ ] Cruzar C4 con las vistas lógica y de desarrollo de Manuel.
 
 ## 3. Puntos críticos que defendés
@@ -176,7 +190,9 @@ Las otras tres guías están en esta carpeta: [pablo.md](pablo.md),
 - [ ] Reconexión: nivel 4 a los 2 s, WSS nuevo con DPoP nueva, ICE restart al
       mismo SFU, claves conservadas si hay estado; sala cambia de SFU solo si
       falta latido o la pérdida se corrobora.
-- [ ] Tabla de fallas (10 filas) y tabla de verificación con `tc netem`.
+- [ ] Ensayos con `tc netem`: perfil nominal, cortes de 20 y 60 s, degradación
+      de subida o bajada, solo audio a 40 kbps y cliente limitado a TCP/443.
+      Revisar que los cambios de nivel no dejen cuadros sin cifrar.
 - [ ] Caída de un *worker* de mediasoup: transportes nuevos en el mismo host,
       sin rotar claves, < 2 s.
 
@@ -188,8 +204,11 @@ Las otras tres guías están en esta carpeta: [pablo.md](pablo.md),
       reconexiones antes que altas); cae la señalización; partición AMBA–Córdoba
       (gana el lado con el testigo).
 - [ ] Orden de plazos: 1 s, 2 s, 2 s de latido, 10 s de WSS, 30 s de pausa.
-- [ ] Tabla de fallas (10 filas) y de verificación; límite de 2 migraciones por
-      sala cada 5 min.
+- [ ] Ensayos con 200 consultas y cifrado activo. Caída de un núcleo: p95
+      ≤ 10 s y máximo 30 s para las salas afectadas. Un corte de
+      señalización se mide aparte: WSS p95 < 2 s sin cortar medios.
+- [ ] Dos orquestadores que intentan conmutar a la vez producen una sola
+      generación. Se limita a dos migraciones por sala cada 5 min como supuesto.
 - [ ] Justificación: por qué suspender admisiones antes que arriesgar una sala
       partida; por qué cachés locales o copias asíncronas no sirven.
 
@@ -201,12 +220,14 @@ Las otras tres guías están en esta carpeta: [pablo.md](pablo.md),
       2,5 Mbps.
 - [ ] Capacidad útil por host (CPU por *worker*, pps, ancho de banda, calidad);
       ejemplo 100 salas por host → 3 hosts por núcleo.
-- [ ] Cómo el tráfico de estudios entra en el dimensionamiento.
+- [ ] Cómo se arma el presupuesto del sitio: al video se suman el tráfico
+      TURN y al menos 1 Gbps de egreso de estudios. Los 2 Gbps por sitio
+      son un mínimo supuesto; medir relays y estudios concurrentes.
 - [ ] Presupuesto de descarga de estudios por nivel del video (tabla de
       `estudios durante la consulta`): lo defendés junto con Lucas.
 
 ## 5. Atributos, riesgos, supuestos y trade-offs
-- [ ] Atributos que lideras: Rendimiento y Tolerancia a fallas.
+- [ ] Atributos que liderás: Rendimiento y Tolerancia a fallas.
 - [ ] Riesgos de videollamada (5): navegadores sin cifrado por cuadro, paciente
       sin datos, mediasoup/VP8/SFrame, DTX y tamaño de paquetes, capacidad real
       del host.
@@ -228,3 +249,5 @@ Las otras tres guías están en esta carpeta: [pablo.md](pablo.md),
 6. ¿Por qué no hay respaldo telefónico? ¿Qué ve un paciente sin datos?
 7. ¿Qué hacés si mediasoup no reconoce los cuadros clave con SFrame?
 8. ¿Por qué un flujo por emisor y no simulcast?
+9. ¿Cuál es la diferencia entre recuperar el WSS, perder un host de medios
+   y perder un núcleo completo? ¿Qué se mide en cada caso?
