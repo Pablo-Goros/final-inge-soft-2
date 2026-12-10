@@ -204,9 +204,10 @@ residencia nacional certificada.
 
 Preasignar una reserva en el otro núcleo evita calcular destinos durante
 la ráfaga de reconexión. Mantener transportes abiertos sería más rápido
-al conmutar, pero duplicaría el estado DTLS. Si el ensayo no recupera los medios con
-\(p_{95}<5\)~s ante la caída de un host, se reabre la variante con
-transportes precalentados. Las claves de cuadro se conservan. El costo es negociar ICE y DTLS durante la conmutación, mantener
+al conmutar, pero duplicaría el estado DTLS. El ensayo de caída de un
+host tiene un objetivo de \(p_{95}<3\)~s. Si el resultado es de 5~s o
+más en ese percentil, se reabre la variante con transportes
+precalentados. Las claves de cuadro se conservan. El costo es negociar ICE y DTLS durante la conmutación, mantener
 capacidad ociosa y pagar el viaje al quórum en cada asignación. Se propone
 p95 inferior a 300~ms desde la admisión hasta los parámetros ICE. Si el
 orquestador pierde el quórum, suspende los ingresos y las reasignaciones
@@ -455,9 +456,9 @@ retiene solo la auditoría.
 El conector usa HAPI FHIR con validación AR Core 0.5.0. Lee la vista de
 exportación y escribe la caché con sus propias credenciales de OpenBao
 y destinos de red limitados. Usa OAuth2 con credenciales de cliente y
-JWT firmado para consultar. En la DMZ, la autenticación entrante falla
-en cerrado; se elegirá JWKS, introspección o mTLS según la inscripción
-del dominio. El outbox permite federar al paciente con DNI de forma
+JWT firmado para consultar. El ingreso rechaza las solicitudes cuya
+autenticación no puede comprobarse. Se elegirá JWKS, introspección o mTLS
+según la inscripción del dominio. El outbox permite federar al paciente con DNI de forma
 idempotente. Ante un pedido del bus, el dominio sirve el IPS mediante
 \texttt{DocumentReference} y \texttt{Binary}, con datos registrados
 por el médico y autorizados. Cada entrega registra solicitante, paciente,
@@ -535,7 +536,7 @@ que queda como evidencia. El rol \comp{firma} usa la misma
 biblioteca para generar la firma.
 
 \begin{enumerate}[nosep]
-  \item \textbf{Tecnologías}, autooperadas en la IaaS: el módulo de
+  \item \textbf{Tecnologías}, autooperadas en los núcleos propios: el módulo de
         recetas y \comp{validacion} usan la base común del núcleo, con EU DSS (LGPL-2.1) y PDFBox
         (Apache-2.0); pyHanko (MIT) se usa solo en la integración
         continua.
@@ -698,8 +699,11 @@ azul-verde del rol de validación.
         sin confirmar». Sin acuses de auditoría se rechaza.
   \item Sin egreso: la inspección de red de la DMZ registra 0 llamadas
         externas.
-  \item Trazabilidad y aviso: el 100\,\% de las validaciones tiene versión
-        de política, reporte DSS, auditoría y aviso al paciente.
+  \item Trazabilidad y aviso: se comprueba la auditoría de intentos
+        aceptados y rechazados. Si no se puede confirmar la auditoría,
+        se rechaza la validación. Se registra la versión de política cuando
+        se aplica y el reporte DSS cuando se procesa un PDF. Se comprueba el
+        aviso al paciente cuando se identifica la receta y su destinatario.
   \item Equivalencia: 0 discrepancias entre DSS y pyHanko en integración
         continua.
   \item Lector 2D: QR de prueba leídos con lectores configurados con
@@ -797,7 +801,7 @@ y suprime el referente HTTP. La autorización dura hasta 5~minutos, se renueva
 durante la consulta y conserva la auditoría por serie.
 
 \begin{enumerate}[nosep]
-  \item \textbf{Tecnologías}, autooperadas en la IaaS. Los trabajadores de
+  \item \textbf{Tecnologías}, autooperadas en los núcleos propios. Los trabajadores de
         cuarentena, conversión, cierre y generación de DICOMweb usan la
         base común del núcleo e invocan
         DCMTK y OpenJPH como herramientas de línea de comandos dentro del
@@ -805,8 +809,9 @@ durante la consulta y conserva la auditoría por serie.
         seccomp. La subida reanudable la recibe tusd (MIT), que escribe
         directo en \texttt{transito} por S3. El frente es nginx (BSD-2)
         con njs (BSD-2) para la firma HMAC; la autorización, OPA
-        (Apache-2.0); el antivirus, ClamAV (GPLv2), y el acceso a Ceph,
-        AWS SDK for Java v2 (Apache-2.0). El visor OHIF (MIT) decodifica
+        (Apache-2.0); el antivirus, ClamAV (GPLv2). El SDK de AWS para Java
+        v2 (Apache-2.0) se usa como cliente S3 del Ceph propio.
+        El visor OHIF (MIT) decodifica
         con Cornerstone3D (MIT).
   \item \textbf{Componentes y zonas.} En la zona de aplicaciones de cada sitio, detrás del ingreso,
         \comp{ingesta-estudios} recibe las subidas por tus con el token de
@@ -1187,8 +1192,12 @@ supuesto de 10 eventos de negocio por consulta, se estiman unos
 ráfagas de cierre y reentrega.
 
 La API guarda el dato clínico y una entrada de \emph{outbox} en la misma
-transacción de PostgreSQL. El proceso \comp{relay-outbox} publica en
-JetStream y puede volver a hacerlo si pierde el acuse. Los consumidores
+transacción de PostgreSQL. Los eventos de escrituras clínicas requieren
+confirmación en ambos sitios antes de publicarse. El proceso \comp{relay-outbox}
+publica en JetStream y puede volver a hacerlo si pierde el acuse. Una fila
+puede hacerse visible en el primario antes del acuse remoto. Queda por
+definir cómo comprueba ese acuse el publicador antes de procesarla.
+Los consumidores
 deduplican por identificador; los mensajes llevan referencias opacas y
 los consumidores autorizados consultan los datos por su canal. El
 espejo asíncrono puede atrasarse. Se propone recuperar hasta 1.000 eventos

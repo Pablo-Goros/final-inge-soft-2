@@ -231,12 +231,12 @@ confirmación clínica. Se comprueban con los ensayos de cada plano.
     \textbf{Plano} & \textbf{RPO} & \textbf{RTO} \\
     \midrule
     Medios (SFU, TURN) & No aplica; la sala se recrea & $p_{95}\leq10$~s y máximo de 30~s para las salas del sitio caído \\
-    Señalización y orquestador & No aplica; el cliente reconstruye & 5~s o menos (supuesto) \\
-    Admisión (cola y consulta) & Pueden perderse transiciones sin replicar. Solo se concilian intentos cuya reserva todavía exista y esté vigente & Promoción de Patroni en 60~s o menos (supuesto) \\
+    Señalización y orquestador & No aplica; el cliente reconstruye & Objetivo propuesto de 5~s. Queda por precisar si incluye la detección de un corte silencioso \\
+    Admisión (cola y consulta) & Pueden perderse transiciones sin replicar. Se conserva la asignación confirmada que figure en el primario promovido. Para confirmar un intento pendiente se exige una reserva vigente & Promoción de Patroni en 60~s o menos (supuesto) \\
     Historia clínica, recetas y auditoría & 0 para lo confirmado & Lectura tras 60~s o menos; escrituras nuevas solo con copia remota \\
     Estudios & 0 para lo incorporado & Lectura en 60~s o menos (supuesto) \\
     Eventos clínicos (JetStream) & Se republica desde el \emph{outbox} & Hasta 2~min de drenaje tras restablecer el servicio, para un atraso de hasta 1.000 eventos (supuesto) \\
-    Secretos (OpenBao) & 0 & Hasta 30~min con recuperación manual si cae el sitio con los votantes \\
+    Secretos (OpenBao) & Depende de la última copia recuperable en Córdoba & Hasta 30~min como objetivo de recuperación manual, si está disponible la clave de desellado \\
     Corrupción lógica (PITR) & 1~min o menos & 4~h o menos \\
     \bottomrule
   \end{tabularx}
@@ -254,10 +254,10 @@ perder una observación confirmada o duplicar una receta tiene un costo
 clínico y legal mayor que demorar la emisión unas horas, y el corte de un
 sitio es un evento raro. La disponibilidad de las escrituras clínicas es
 inferior a la del ingreso a la consulta, porque depende de ambos sitios a
-la vez. Los RTO y RPO son supuestos a ensayar; el de OpenBao
-refleja su topología asimétrica, con tres votantes en AMBA y dos no
-votantes en Córdoba, que el diseño asume frente a la simetría de los
-demás planos.
+la vez. Los RTO y RPO propuestos son supuestos a ensayar. OpenBao tiene
+tres votantes en AMBA y dos nodos sin voto en Córdoba. Queda por definir
+cómo asegurar la disponibilidad de la clave de desellado en Córdoba y
+cuánta información podría perderse al recuperar la última copia.
 
 \subsection{Observación y alertas}
 Cada núcleo conserva sus métricas operativas. Prometheus las recolecta

@@ -137,7 +137,7 @@ y la política de confirmación define el RPO clínico ante un solo sitio.
 | Identidad (Keycloak) | Activo-activo sobre la misma base | 0 | < 30 s | Logins ≤ 60 s; consultas en curso: 0 |
 | Estudios (Orthanc + Ceph RGW, propuestos) | Tránsito local y copia definitiva en ambos sitios para confirmar | 0 para aportes incorporados, según la propuesta de estudios. El tránsito puede requerir otra subida | Por validar | Lectura ≤ 60 s, supuesto |
 | Eventos clínicos (NATS JetStream) | Un clúster R=3 por sitio, *gateways* y espejo asíncrono | Recuperación desde el outbox retenido; medir atraso del espejo | atraso < 5 s | Drenaje ≤ 2 min desde que vuelven el destino y el outbox, con hasta 1.000 eventos pendientes |
-| Secretos (OpenBao) | 3 votantes en A y 2 no votantes en B | 0 | < 30 s | ≤ 30 min, recuperación manual sin cortar consultas |
+| Secretos (OpenBao) | 3 votantes en A y 2 no votantes en B | Depende de la última copia recuperable en B | < 30 s | ≤ 30 min como objetivo de recuperación manual, si está disponible la clave de desellado |
 | Firma (HSM) | Dos HSM por sitio | según [custodia](custodia-de-claves-y-firma-de-recetas.md) | — | — |
 
 Cómo funciona cada pieza:
@@ -218,7 +218,7 @@ Cómo funciona cada pieza:
 | Cae el testigo | A y B conservan el quórum (2 de 3) |
 | Se corta el enlace A–B | Solo el lado con quórum puede ejercer el rol primario. Se aplazan las confirmaciones clínicas sin copia remota |
 | A caído y testigo inaccesible | Solo lectura. Promoción forzada manual: dos operadores, constancia de apagado (PDU, BMC o *remote hands*), auditada |
-| OpenBao de A caído | Recuperación desde instantánea Raft en B, con *auto-unseal* por el HSM de B, en ≤ 30 min. Las credenciales duran ≥ 24 h y están cacheadas |
+| OpenBao de A caído | Se propone recuperar en ≤ 30 min desde una instantánea Raft en B, siempre que el HSM de B pueda usar el material de desellado. Queda por definir cómo asegurar esa disponibilidad. Las credenciales cacheadas duran ≥ 24 h |
 | Cae un borde | ICE restart al núcleo más cercano; RTT peor (≤ 80 ms), sin corte de servicio |
 | Provincia aislada de Internet | Sin modo isla: se aplican los modos degradados de la decisión 10 |
 | Corte de enlaces internacionales | Puede impedir el alta de desborde nacional con plano de control externo. La recuperación de medios usa la reserva propia nacional |

@@ -35,8 +35,10 @@ ingreso registra el intento con un identificador opaco, antes de llegar
 a la cola. Los reintentos conservan el identificador y la hora inicial.
 Un pedido elegible rechazado por la plataforma, sin reserva o sin medios
 al vencer el plazo cuenta como incumplimiento. Los abandonos se informan
-como causa. Las sondas externas intentan ingresar por ambos núcleos y
-miden los cortes en los que ni siquiera el ingreso registra pedidos.
+como causa. El porcentaje se calcula sobre los pedidos registrados por el
+ingreso. Las sondas externas miden por separado los cortes que impiden
+registrar cualquier pedido. Queda por definir cómo incorporar esos
+períodos al objetivo de admisión.
 
 \subsection{Rendimiento}
 
@@ -47,7 +49,8 @@ jitter RTP de recepción inferior a 30~ms en ambos clientes y ningún
 congelamiento superior a 500~ms por consulta. Al abrir una serie ya
 preparada en el servidor desde una consulta confirmada, el visor debe
 mostrar la primera imagen útil en hasta 2~s en el percentil~95, con
-presupuesto de descarga de nivel~0 y sin degradar la llamada. En farmacia, el objetivo es mostrar el resultado
+nivel~0 y margen de ancho de banda para descargarla sin degradar
+la llamada. En farmacia, el objetivo es mostrar el resultado
 en menos de 2~s en el percentil~95 desde el escaneo, con un sitio activo,
 120 validaciones por minuto y evidencia de firma disponible. Un PDF
 alterado debe rechazarse.

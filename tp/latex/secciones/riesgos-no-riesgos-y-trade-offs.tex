@@ -61,9 +61,10 @@ Al perder el primario se pierden transiciones de admisión sin replicar & Baja /
 La pérdida de señalización o de autoridad de salas no interrumpe la
 conversación si los medios siguen sanos. Con extremos e identidad
 íntegros, SFU y TURN solo ven contenido cifrado. Con rutas utilizables,
-quórum y reserva disponible, perder un núcleo permite retomar las
-consultas afectadas en hasta 10~s en el percentil~95 y con un máximo
-de 30~s.
+quórum, reserva disponible y asignación clínica recuperable, las
+consultas afectadas pueden retomar los medios. El objetivo es de hasta
+10~s en el percentil~95 y un máximo de 30~s. Si la asignación no se puede
+conciliar, se cierra la sala huérfana.
 
 La pérdida de un sitio preserva los datos clínicos confirmados y el
 reintento conserva una sola observación. La falla del bus deja disponibles

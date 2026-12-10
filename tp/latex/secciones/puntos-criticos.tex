@@ -264,7 +264,7 @@ entre el paciente y el SFU.
   \item Volcado de memoria y captura de tráfico en el SFU y en coturn. Ningún cuadro decodificable.
   \item Pedidos de relay a 127.0.0.1, 10.0.0.0/8 y 169.254.169.254, y credenciales vencidas. coturn rechaza todos.
   \item mediasoup con VP8 cifrado con SFrame. Reconoce los cuadros clave y responde a los pedidos de cuadro clave; el cifrado agrega menos de 5~ms por cuadro (supuesto).
-  \item Matar un \emph{worker} y un host SFU con llamadas activas. Medios restablecidos en menos de 2~s y con \(p_{95}<5\)~s.
+  \item Detener un \emph{worker} con llamadas activas. Medios restablecidos en menos de 2~s. La caída del host completo se ensaya por separado con el SFU de reserva.
 \end{itemize}
 
 \subsection{Falla del control de salas}
@@ -503,7 +503,7 @@ Las pruebas cortan cada sitio en forma alternada, antes y después del
 \begin{itemize}[nosep]
   \item Descartar la respuesta antes y después del \texttt{COMMIT} y reintentar. Cada observación registrada una sola vez.
   \item Cortar el enlace entre sitios con las réplicas locales sanas. Ninguna escritura se informa como confirmada sin acuse remoto.
-  \item Apagar el sitio del primario con todas las escrituras en vuelo del pico. 0 confirmadas perdidas; promoción en 60~s o menos; 0 llamadas cortadas.
+  \item Apagar el sitio del primario con todas las escrituras en vuelo del pico. Se conservan las escrituras confirmadas y la promoción tiene un objetivo de 60~s. Las llamadas con medios sanos siguen. Para las afectadas se mide el corte de medios y se registran las salas que deban cerrarse porque la asignación no se pudo conciliar.
   \item Promover con el primario anterior todavía accesible. El primario anterior no acepta escrituras.
   \item Mantener un sitio caído 2~h y cerrar consultas durante el corte. Las observaciones de la bandeja entran como diferidas al volver la copia remota, con la hora de recepción correcta.
   \item Enviar una observación diferida a las 24~h y 1~min del cierre. Se rechaza y el médico recibe el aviso de no incorporada.
@@ -629,7 +629,7 @@ Reservada & 0 para contenido clínico & Solo recursos estáticos del visor \\
 0 & Estimado menos 2,5~Mbps, con tope de 20~Mbps & Todo, en orden de visualización \\
 1 & Estimado menos 1~Mbps, sin descarga de fondo & Solo la serie abierta \\
 2 & 15\,\% del estimado como máximo & Vistas previas y un corte a pedido \\
-3 (solo audio) & 0 & Informe en texto; un corte a pedido explícito del médico, con aviso \\
+3 (solo audio) & 0 para descarga automática de imágenes & Informe en texto; un corte a pedido explícito del médico, con aviso \\
 4 y 5 (reconexión y pausa) & 0 & Nada \\
 \bottomrule
 \end{xltabular}}
@@ -642,9 +642,11 @@ Reservada & 0 para contenido clínico & Solo recursos estáticos del visor \\
 
 \emph{Cierre.} Mientras la consulta sigue activa, el visor renueva la
 firma de cada serie abierta. Al cerrar la consulta, \comp{api-clinica}
-publica el evento de cierre por NATS y el frente rechaza las firmas de
-esa consulta en 1~s o menos. El visor borra su caché, que vive solo en
-memoria. Después del cierre, lo que el médico aceptó se copia al
+publica el evento de cierre por NATS. El objetivo es que el frente rechace
+las firmas de esa consulta en 1~s o menos. Queda por definir cómo
+mantener la revocación si el frente no recibe el evento o si una descarga
+sigue activa. El visor borra su caché, que vive solo en memoria.
+Después del cierre, lo que el médico aceptó se copia al
 \emph{bucket} definitivo y se da por guardado cuando está confirmado en
 los dos sitios. Lo rechazado y lo que no terminó de subir no se guardan.
 
@@ -657,7 +659,9 @@ sitio. Para una VM caída se propone recuperar el frente en hasta 30~s.
 Preparar las vistas previas y el primer corte en el servidor aprovecha la
 espera sin adelantar el acceso del médico. Transferirlos después de la
 confirmación agrega la demora de la primera solicitud. Por eso se mide
-la primera imagen con un estudio ya procesado y con presupuesto de nivel~0.
+la primera imagen con un estudio ya procesado y margen de descarga en
+nivel~0. El ancho de banda mínimo para los medios puede dejar
+ese margen en cero.
 El límite se impone en el cliente y el frente limita la tasa como respaldo.
 
 \paragraph{Verificación.}
@@ -668,7 +672,7 @@ en el enlace del médico y del paciente.
   \item Abrir una tomografía con el enlace del médico limitado a 6~Mbps. 0 descensos de nivel del video y ningún congelamiento de más de 500~ms.
   \item El paciente sube una tomografía durante la consulta. El video del paciente no baja de nivel; la subida se pausa y se retoma.
   \item Bajar el ancho de banda del médico al nivel~2 durante una descarga. El presupuesto baja en 2~s o menos; el video conserva el nivel~2.
-  \item Pedir el informe, el manifiesto, una vista previa o una URL de serie desde una reserva. Se deniega sin entregar datos. Repetir con la consulta confirmada, el médico asignado, el estudio preparado en el servidor y nivel~0: desde la apertura hasta la primera imagen útil, \(p_{95}\leq2\)~s como objetivo propuesto.
+  \item Pedir el informe, el manifiesto, una vista previa o una URL de serie desde una reserva. Se deniega sin entregar datos. Repetir con la consulta confirmada, el médico asignado, el estudio preparado en el servidor y margen de descarga en nivel~0. Desde la apertura hasta la primera imagen útil, el objetivo propuesto es \(p_{95}\leq2\)~s.
   \item Abrir una radiografía sin preparación previa en el nivel~0. Primera imagen con \(p_{95}\leq5\)~s (supuesto).
   \item 60 visores abiertos a la vez sobre un solo sitio. Egreso de al menos 1~Gbps con TTFB \(p_{99}\leq200\)~ms (supuesto).
   \item Usar una URL firmada después del cierre. 403 en 1~s o menos; caché del visor vacía.

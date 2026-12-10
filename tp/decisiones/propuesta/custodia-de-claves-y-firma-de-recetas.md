@@ -288,8 +288,8 @@ vencimiento.
 | OCSP caído | Se usa la CRL en caché de `firma` si es aceptable. Se evalúa emitir en B-T y sumar la evidencia después solo si la política de firma lo admite. En el portal se verifica según la evidencia disponible y la política de validación. |
 | TSA licenciada caída | Se usa la TSA propia si la política aprobada la admite. En caso contrario la firma sigue pendiente. |
 | Caída del clúster HSM de un sitio | Se usa el HSM del otro sitio por el túnel. Las consultas en curso siguen, porque validan con la clave pública en caché. |
-| OpenBao de A caído | Se recupera en B, como fija el [despliegue](despliegue-geografico-y-continuidad.md), en 30 min como máximo. La firma de recetas y tokens sigue, porque usa el HSM y credenciales en caché. |
-| OpenBao reiniciado sin el HSM | Desellado Shamir de contingencia, con procedimiento documentado. |
+| OpenBao de A caído | Se propone recuperar en B en hasta 30 min a partir de una instantánea y con la clave de desellado disponible. La firma puede continuar mientras el HSM y las credenciales en caché requeridas sigan disponibles. |
+| OpenBao reiniciado sin acceso al material de su sello | Permanece sellado. Con el desellado automático, las participaciones de recuperación [no descifran la clave raíz](https://openbao.org/docs/concepts/seal/#auto-unseal). Queda por definir cómo recuperar el material de desellado ante la pérdida de un sitio. |
 | Compromiso del certificado de un médico | Se identifican las recetas afectadas a partir del registro de emisión y se aplica la política de suspensión o anulación. El portal refleja ese estado. |
 | ReNaPDiS caído | El outbox acumula y reenvía. |
 
