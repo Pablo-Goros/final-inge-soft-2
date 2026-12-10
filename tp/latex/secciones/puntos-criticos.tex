@@ -1,12 +1,5 @@
 \section{Puntos críticos}
 
-\encargo{cada responsable escribe sus puntos; Manuel aprueba los diagramas}{%
-La consigna pide detallar cómo se resuelven los puntos críticos, con
-justificación y, si hace falta, UML de la implementación. Acá viven las
-vistas de procesos y de escenarios de 4+1: cada punto lleva al menos un
-diagrama de secuencia o de estados hecho con la plantilla común de Mateo.
-Manuel revisa que todos los diagramas usen los mismos nombres.}
-
 \subsection{Atención bajo demanda y reconexión}
 \label{sec:admision}
 El pedido y la consulta ocupan tablas separadas y tienen transiciones coordinadas. El pedido está \emph{En espera},
@@ -45,7 +38,7 @@ de capacidad de medios a los 15~minutos desde su ingreso a la cola, se
 cierra sin atención, se registra la causa, se avisa al paciente y se
 libera cualquier reserva. El cierre y la confirmación compiten sobre la
 misma fila, así que el resultado es uno solo. El plazo es una decisión
-aceptada del equipo que requiere validación asistencial.
+que requiere validación asistencial.
 
 \begin{figure}[tbp]
   \centering
@@ -131,7 +124,7 @@ observadas y la dotación médica.
 Las pruebas inyectan las fallas durante la reserva, la preparación de la sala y la confirmación.
 
 \begin{itemize}[nosep]
-  \item 50 médicos toman pedidos a la vez sobre una cola de 250. Cada pedido queda con a lo sumo una consulta confirmada; el orden de toma respeta la antigüedad.
+  \item 50 médicos toman pedidos a la vez sobre una cola de 250. Cada pedido queda con a lo sumo una consulta confirmada; el orden de toma respeta la antigüedad salvo filas bloqueadas por otra toma en curso.
   \item Se hace llegar el evento \emph{establecida} después de que la reserva venció y el pedido pasó a otro médico. Solo se confirma el intento vigente.
   \item Se descarta la respuesta del orquestador después de preparar la sala. Una sola sala por intento; ninguna capacidad sin liberar.
   \item Se mata el orquestador entre la reserva y la confirmación. El pedido vuelve a la cola con su antigüedad original; 0 tomas en bucle.
@@ -244,7 +237,7 @@ entre el paciente y el SFU.
 
 \begin{itemize}[nosep]
   \item 200 consultas con red nominal. Boca a oído \(p_{95}\leq150\)~ms; jitter RTP de recepción menor que 30~ms; ningún congelamiento de más de 500~ms.
-  \item Pérdida de 1 a 5\,\%, jitter de 30 a 100~ms y 1~Mbps en el tramo del paciente. El emisor baja de nivel sin cortar el audio; boca a oído \(p_{95}\leq150\)~ms en los niveles 0 a 2 y \(\leq300\)~ms en el nivel 3.
+  \item Pérdida de 1 a 5\,\% y 1~Mbps en el tramo del paciente. El emisor baja de nivel sin cortar el audio; boca a oído \(p_{95}\leq150\)~ms en los niveles 0 a 2 y \(\leq300\)~ms en el nivel 3. Con jitter de 30 a 100~ms el búfer crece y se acepta hasta 200~ms.
   \item La estimación cae por debajo de 150~kbps. Solo audio en 2~s o menos, sin cortar el audio.
   \item Se degrada por separado la subida o la bajada de cada participante. El emisor del sentido afectado baja de nivel en 2~s o menos; se mantiene el sentido sano y el audio. Medir el bitrate efectivo de cada nivel y comprobar el ascenso tras 10~s estables.
   \item 40~kbps, 10\,\% de pérdida y 300~ms de RTT. Ningún corte de audio de más de 1~s; menos del 3\,\% de muestras ocultadas; audio de 40~kbps o menos por sentido.
@@ -254,7 +247,7 @@ entre el paciente y el SFU.
   \item Volcado de memoria y captura de tráfico en el SFU y en coturn. Ningún cuadro decodificable.
   \item Pedidos de relay a 127.0.0.1, 10.0.0.0/8 y 169.254.169.254, y credenciales vencidas. coturn rechaza todos.
   \item mediasoup con VP8 cifrado con SFrame. Reconoce los cuadros clave y responde a los pedidos de cuadro clave; el cifrado agrega menos de 5~ms por cuadro (supuesto).
-  \item Matar un \emph{worker} y un host SFU con llamadas activas. Medios restablecidos en menos de 2~s y de 3~s.
+  \item Matar un \emph{worker} y un host SFU con llamadas activas. Medios restablecidos en menos de 2~s y con \(p_{95}<5\)~s.
 \end{itemize}
 
 \subsection{Falla del control de salas}
@@ -379,7 +372,11 @@ registrada una sola vez.
 \emph{Cómo se impone la copia remota.} Las réplicas del mismo sitio que
 el primario llevan la etiqueta \texttt{nosync} de Patroni, así que el
 conjunto síncrono solo tiene réplicas del otro sitio, en modo estricto.
-PostgreSQL hace visible un \texttt{COMMIT} local antes de recibir el
+Las etiquetas son fijas por nodo: tras cada promoción, un \emph{callback}
+de cambio de rol las reescribe y recarga Patroni en ambos sitios. Como
+Patroni solo promueve réplicas síncronas, la caída del host del primario
+también promueve la réplica del otro sitio; la réplica local sirve para
+reponer nodos. PostgreSQL hace visible un \texttt{COMMIT} local antes de recibir el
 acuse remoto. Por eso, cuando el reintento encuentra una entrada
 existente, \comp{api-clinica} comprueba en \texttt{pg\_stat\_replication}
 que una réplica remota ya persistió esa posición del WAL. Recién entonces
@@ -389,7 +386,10 @@ respuesta informa como confirmada una entrada sin copia remota.
 \emph{Cae el sitio de la réplica.} El \texttt{COMMIT} no recibe el acuse
 remoto y no se confirma. La API responde 503 con \texttt{Retry-After}. El
 médico sigue atendiendo, ve la observación como pendiente y el cliente la
-reenvía con la misma clave cuando vuelve la copia remota.
+reenvía con la misma clave cuando vuelve la copia remota. Como la
+auditoría de cada lectura también espera ese acuse, la falta de copia
+remota se trata igual que la base en solo lectura: el médico asignado lee
+el historial con la auditoría confirmada en JetStream.
 
 \emph{Cae el sitio del primario.} Patroni promueve la réplica del otro
 sitio en 60~s o menos (supuesto), después de comprobar que conserva las
@@ -549,7 +549,10 @@ y al prescriptor. La farmacia verifica las recetas emitidas mediante el portal d
 
 
 Los tiempos acotados y el cortacircuitos limitan los pedidos durante
-el corte. El ensayo pierde el acuse antes y después de firmar y
+el corte.
+
+\paragraph{Verificación.}
+El ensayo pierde el acuse antes y después de firmar y
 verifica que solo se use el respaldo cuando el primer trámite terminó
 sin firma o nunca se envió. También corta la réplica antes de aceptar
 el pedido y antes de emitir, y cruza el vencimiento con un trámite

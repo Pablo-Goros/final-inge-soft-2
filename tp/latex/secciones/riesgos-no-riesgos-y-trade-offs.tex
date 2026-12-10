@@ -10,7 +10,7 @@ medios se controlan durante la operación.
 
 \subsection{Riesgos}
 
-Si cambia la condición de un riesgo, el responsable del bloque revisa la mitigación y la decisión afectada.
+Si cambia la condición de un riesgo, se revisa la mitigación y la decisión afectada.
 
 \Needspace{9\baselineskip}
 {\small
@@ -51,7 +51,7 @@ La integración de receta no permite completar el registro, la consulta o el rep
 La Red Nacional cubre poco o la inscripción como dominio se demora & Alta / medio & La consulta nunca depende del bus; el paciente aporta lo que falta y lo propio no depende de nadie. \textit{Historia clínica} \\
 Los estudios y sus derivados ocupan más espacio que la proyección de 630~TB útiles en dos copias & Media / medio & Medir tamaños y proporción de consultas con estudios, verificar margen por sitio y ampliar Ceph antes del límite. \textit{Estudios} \\
 Un aporte del paciente está adulterado o es de otra persona & Media / medio & Se marca como no verificado, se avisa si los datos no coinciden y el médico puede rechazarlo con motivo auditado. \textit{Estudios} \\
-Los plazos de 2, 5 y 15~minutos no resultan adecuados en la práctica asistencial & Media / medio & Se registran como supuestos y se ajustan con las reconexiones observadas y la dotación médica. \textit{Admisión} \\
+Los plazos de 2, 5 y 15~minutos no resultan adecuados en la práctica asistencial & Media / medio & Los de 2 y 5~min son supuestos y el de 15~min una decisión con validación asistencial pendiente; se ajustan con las reconexiones observadas y la dotación médica. \textit{Admisión} \\
 Al perder el primario se pierden las últimas transiciones de admisión sin replicar & Baja / medio & El latido y los eventos de medios retenidos las reconstruyen; en el peor caso, el paciente vuelve a pedir atención. \textit{Admisión} \\
 \bottomrule
 \end{xltabular}}
@@ -76,7 +76,7 @@ expone como máximo la serie autorizada mientras el permiso esté vigente.
 Mantener capacidad propia de recuperación implica dos instalaciones,
 guardia, tránsito y reemplazos. Con la carga de referencia, el promedio
 calendario es de 13,3 consultas activas y ocupa cerca del 3,3\,\% de
-las 400 plazas instaladas; el pico ocupa el 50\,\%. Invertir en ambos
+las 400 plazas sostenibles con un host retirado por núcleo; el pico ocupa el 50\,\%. Invertir en ambos
 núcleos permite ensayar y recuperar el pico sin esperar recursos IaaS.
 La comparación económica requiere cotizar los sitios y estimar el impacto
 de las interrupciones con el perfil horario real.

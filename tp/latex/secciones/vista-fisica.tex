@@ -73,7 +73,7 @@ también el alta de nodos al perder acceso al plano de control de la
 región padre \texttt{us-east-1}. La reserva propia cubre la recuperación
 aunque el proveedor no pueda habilitar nodos nuevos.
 
-Por decisión aceptada, se solicita el desborde cuando las salas activas en
+Se solicita el desborde cuando las salas activas en
 capacidad propia más las reservas temporales alcancen el 70\,\%
 del límite propio de admisión, o antes si la demanda neta prevista
 agotaría el margen durante el alta. Para un límite de 200 salas, el
@@ -187,7 +187,7 @@ antes de dimensionar la plataforma.
 
 Se operan dos clústeres de etcd separados, uno para Patroni y otro
 para asignaciones de medios. Cada clúster tiene un voto en AMBA,
-otro en Córdoba y, por decisión aceptada, un tercero en el testigo de quórum de Gran Mendoza
+otro en Córdoba y un tercero en el testigo de quórum de Gran Mendoza
 (Cuyo). El testigo aloja dos VMs con redes y credenciales separadas.
 La elección del establecimiento exige verificar que sus rutas físicas,
 operadores, tránsito, energía y acceso operativo sean independientes
@@ -389,7 +389,7 @@ a confirmar con las mediciones de capacidad de medios.
   400 participantes, además del canal de espera. \\
   Aplicaciones, VMs KVM &
   \comp{api-clinica}, \comp{relay-outbox}, Keycloak, conector
-  FHIR y frente de estudios &
+  FHIR, \comp{ingesta-estudios} y \comp{frente-estudios} &
   HTTPS interno, SQL/TLS y mensajería autenticada. Se reservan
   recursos para operar con un solo núcleo. \\
   Control de salas, VMs KVM &

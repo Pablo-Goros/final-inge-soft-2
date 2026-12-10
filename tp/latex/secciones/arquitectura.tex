@@ -47,7 +47,7 @@ que los permisos impidan acceder al historial clínico y al HSM.
 \subsection{Vistas C4}
 
 C4 sitúa la frontera, las unidades ejecutables y sus componentes
-(EXT-001, sección «Estándar C4»). Azul identifica clínica; verde, medios; violeta, las zonas restringidas
+(modelo C4 de Simon Brown). Azul identifica clínica; verde, medios; violeta, las zonas restringidas
 de farmacia y firma; gris punteado, los externos. El trazo grueso
 identifica audio y video.
 
@@ -116,8 +116,7 @@ continua.
 \subsection{Vistas lógica y de desarrollo (4+1)}
 
 El modelo 4+1 organiza la descripción de la arquitectura en cuatro
-vistas relacionadas mediante escenarios (EXT-001, sección
-«Estándar 4+1»).
+vistas relacionadas mediante escenarios (Kruchten, 1995).
 Las vistas lógica y de desarrollo describen las responsabilidades y
 dependencias de los módulos y la organización del código y su empaquetado.
 La vista física ubica los servicios en sitios, nodos y zonas de red. Los puntos críticos reúnen la vista
@@ -197,7 +196,7 @@ topología y los puertos se detallan en la sección~\ref{sec:fisica}.
 \subsubsection{Asignación de servidores de medios}
 El orquestador Node.js/TypeScript, replicado y sin estado, es el único
 escritor del etcd de medios. Cada registro de sala identifica el SFU
-principal, el SFU de reserva, el sitio coordinador y la generación.
+principal, el SFU de reserva, el sitio ancla y la generación.
 Una escritura condicional con quórum garantiza un solo destino por
 generación. DNS, el balanceo de red y la selección por IP no garantizan
 que ambos participantes lleguen al mismo SFU ni reflejan la ruta móvil
@@ -207,8 +206,8 @@ residencia nacional certificada.
 
 Preasignar una reserva en el otro núcleo evita calcular destinos durante
 la ráfaga de reconexión. Mantener transportes abiertos sería más rápido
-al conmutar, pero duplicaría el estado DTLS. Si el ensayo no recupera los medios en
-menos de 3~s ante la caída de un host, se reabre la variante con
+al conmutar, pero duplicaría el estado DTLS. Si el ensayo no recupera los medios con
+\(p_{95}<5\)~s ante la caída de un host, se reabre la variante con
 transportes precalentados. Las claves de cuadro se conservan. El costo es negociar ICE y DTLS durante la conmutación, mantener
 capacidad ociosa y pagar el viaje al quórum en cada asignación. Se propone
 p95 inferior a 300~ms desde la admisión hasta los parámetros ICE. La
@@ -224,7 +223,10 @@ mientras vive. Lo que se decide es dónde vive el estado de la sala, cómo
 se reparten los mensajes entre nodos y quién los ordena. La señalización
 no lleva medios: su latencia no causa fluctuación. En cambio, dos
 mensajes de claves procesados en distinto orden bifurcan el grupo MLS y
-el video deja de descifrarse.
+el video deja de descifrarse. Si cae el sitio ancla y el espejo perdió un
+\emph{commit}, ambos clientes informan su época al reconectar; si no
+coinciden, el que inició la consulta reinicia el grupo y se derivan
+claves nuevas.
 
 Cada plano se balancea con un mecanismo propio. Ninguno usa balanceadores, DNS ni
 direcciones flotantes gestionados por un proveedor.
@@ -560,7 +562,7 @@ biblioteca para generar la firma.
         DNI del paciente, jurisdicción, versión de la política, tipo de
         firma, emisión y vencimiento) y \texttt{receta\_documentos} (hash
         como clave, receta y perfil de firma), con varios hashes por receta
-        porque la firma puede ampliarse de PAdES B-T a B-LT. El registro empieza
+        porque la firma puede ampliarse de PAdES B-LT a B-LTA. El registro empieza
         en la emisión, con los estados \emph{emitida}, \emph{anulada} y
         \emph{vencida}.
         No hay tabla de dispensas.
@@ -571,7 +573,7 @@ biblioteca para generar la firma.
           \item \texttt{consultar\_por\_hash};
           \item \texttt{consultar\_por\_cuir\_y\_dni};
           \item \texttt{validar}, que escribe la auditoría y el aviso al
-                paciente en el outbox.
+                paciente en el outbox del primario.
         \end{itemize}
         Si una vulnerabilidad en DSS o PDFBox permite ejecutar código en el
         proceso, el atacante solo puede invocar esas tres funciones: no
@@ -608,7 +610,9 @@ inválido. La cámara con \texttt{@zxing/browser} y el ingreso manual
 cubren los puestos sin lector compatible.
 
 Al escanear, \comp{validacion} consulta primero la réplica y, si falta
-el registro, el primario. Contrasta CUIR y hash; si se ingresa a mano,
+el registro, el primario. Las funciones de consulta corren en la réplica;
+\texttt{validar} escribe en el primario y, si no está disponible, la
+auditoría se confirma en JetStream y se relaya después. Contrasta CUIR y hash; si se ingresa a mano,
 valida el DNI sin revelar si la receta existe. EU DSS comprueba las
 revisiones firmadas, los anclajes locales, el sello de tiempo y la
 evidencia de revocación exigida por la política. CUIL, CUIR y tipo de
@@ -789,7 +793,7 @@ durante la consulta y conserva la auditoría por serie.
         (Apache-2.0); el antivirus, ClamAV (GPLv2), y el acceso a Ceph,
         AWS SDK for Java v2 (Apache-2.0). El visor OHIF (MIT) decodifica
         con Cornerstone3D (MIT).
-  \item \textbf{Componentes y zonas.} En la DMZ de cada sitio,
+  \item \textbf{Componentes y zonas.} En la zona de aplicaciones de cada sitio, detrás del ingreso,
         \comp{ingesta-estudios} recibe las subidas por tus con el token de
         la consulta, límite de tasa y 1~GB por estudio como máximo, y
         \comp{frente-estudios} es un nginx sin estado en al menos dos VM
@@ -874,11 +878,11 @@ pedido por urgencia.
 
 En operación normal, el sistema inserta un registro de auditoría en la misma
 transacción y confirma la operación antes de devolver el resultado. Un
-proceso aparte sella lotes con un árbol de Merkle y guarda la raíz firmada
+proceso aparte sella lotes con un árbol de Merkle, encadena cada raíz con la anterior y guarda la raíz firmada
 en un \emph{bucket} WORM de Ceph RGW del otro sitio, con \emph{Object
 Lock} en modo \emph{compliance} y credenciales independientes de las de la
 base. Si la base clínica queda en
-solo lectura, el médico asignado puede ver el historial del paciente en la
+solo lectura o sin copia remota, el médico asignado puede ver el historial del paciente en la
 plataforma si conserva el permiso y dos de las tres réplicas locales de
 JetStream confirman la auditoría antes de la entrega. La interfaz indica
 hasta cuándo está actualizada la copia.
@@ -920,7 +924,7 @@ autenticador compatible con WebAuthn.
 El sello permite detectar alteraciones a partir del momento en que se
 genera. Si alguien modifica un registro antes de que se selle, el cambio
 puede pasar inadvertido. Durante la lectura degradada, el sitio operativo
-registra el acceso y después lo replica al otro centro de datos. Si el
+registra el acceso y después lo replica al otro sitio. Si el
 sitio operativo también cae antes de enviar la copia, ese evento puede
 perderse.
 
@@ -1085,7 +1089,7 @@ consultas y sellar la auditoría.
 
 El médico revisa y confirma el documento con WebAuthn. La plataforma
 vincula esa confirmación a la huella criptográfica del PDF y guarda el
-pedido en ambos centros de datos antes de enviarlo al certificador.
+pedido en ambos sitios antes de enviarlo al certificador.
 El rol \comp{firma} revalida la matrícula del médico y solicita la firma
 remota a un certificador licenciado. El certificador custodia la clave
 privada del médico y le pide que autorice la firma con un segundo factor.
@@ -1150,9 +1154,9 @@ conciliación de pedidos se detallan en la sección~\ref{sec:firma}.
 Para incorporar la evidencia de revocación se consulta el estado del
 certificado en línea (OCSP). Si esa consulta falla, se puede usar una
 lista de certificados revocados guardada en caché cuando la política de
-firma la admite. Si aun así falta evidencia, la receta queda pendiente
-salvo que la política autorice emitir con el perfil PAdES-B-T y completar
-los datos después.
+firma la admite. Si aun así falta evidencia, o si no responde la
+autoridad de sellado de tiempo, la receta queda pendiente: una firma sin
+evidencia de revocación sería rechazada en la farmacia.
 
 \subsection{Comunicación, persistencia e infraestructura}
 

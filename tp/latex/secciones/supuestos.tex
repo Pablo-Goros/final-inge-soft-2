@@ -1,29 +1,14 @@
 \section{Supuestos}
 
-\encargo{Lucas (editor)}{%
-La consigna pide que los supuestos se basen en justificaciones de negocio
-debidamente analizadas. Cada responsable le pasa a Lucas de 3 a 5
-supuestos de su bloque; Lucas los redacta con una voz.
-\begin{itemize}[nosep]
-  \item Cada supuesto: enunciado, de dónde sale (fuente o razonamiento),
-        qué decisión depende de él y qué pasa si resulta falso.
-  \item Separar los supuestos de carga (volumen anual, pico de 200, carga
-        de espera), los de integraciones (cobertura del bus, $f$, acceso a
-        REFES y ReNaPDiS, certificadores) y los de operación.
-  \item Los parámetros sin verificar y los umbrales que Manuel no cierre en
-        atributos se listan acá como preguntas abiertas.
-\end{itemize}}
-
 \subsection{Carga y demanda}
 \label{sec:carga}
 
-El equipo acordó dimensionar a partir de 700.000 consultas completadas
+Se dimensiona a partir de 700.000 consultas completadas
 por año como supuesto de adopción, 10~minutos de duración media y un
 pico epidémico de 200 consultas simultáneas a 720p30 por sentido. El
 alcance de recuperación acordado cubre ese pico tras perder un núcleo;
 los objetivos temporales son propuestas a ensayar. La espera se estima
-por separado (\emph{Requisitos de producto}, «Carga de referencia y
-recuperación»).
+por separado.
 
 \paragraph{Carga de espera.}
 La referencia de carga usa 5.000 consultas diarias durante un pico
@@ -115,7 +100,6 @@ cerrarse el último transporte de un nodo, incluidos los relays TURN.
 Si todavía quedan transportes activos a los 60~minutos, se suspende el
 lote y se reprograma para una franja de menor demanda.
 
-% Videollamadas (Mateo). Lucas: unificar formato y voz con el resto.
 Los supuestos de la videollamada condicionan el dimensionamiento de los
 medios y la elección de la topología.
 
@@ -140,7 +124,6 @@ Pocas consultas necesitan el relay TURN & La mayoría de las redes permite UDP o
 
 \subsection{Parámetros pendientes de verificar}
 
-% Videollamadas (Mateo).
 De la videollamada quedan por medir en una implementación futura:
 \begin{itemize}[nosep]
   \item el bitrate de cada nivel de la escalera por perfil de cliente y
@@ -192,9 +175,9 @@ Promoción de Patroni & 60~s o menos, después de comprobar que la réplica cons
 \texttt{COMMIT} síncrono entre sitios & p95 $< 20$~ms adicionales por el viaje entre AMBA y Córdoba: supuesto, a medir con el RTT real entre núcleos \\
 Restauración a un punto en el tiempo & RTO de 4~h o menos y RPO de 1~min o menos con \texttt{archive\_timeout} de 60~s: supuestos, a ensayar mensualmente \\
 Retención de eventos \emph{entrada.confirmada} & 7~días en JetStream para conciliar tras una restauración: supuesto; debe superar el tiempo de detección de una corrupción \\
-Recuperación de medios por nodo & Caída de un \emph{worker} en menos de 2~s y de un host SFU con p95 $< 3$~s: supuestos, a medir con llamadas activas \\
+Recuperación de medios por nodo & Caída de un \emph{worker} en menos de 2~s y de un host SFU con p95 $< 5$~s: supuestos, a medir con llamadas activas \\
 Migraciones por sala & Como máximo 2 cada 5~minutos ante reportes de pérdida: supuesto para evitar bucles \\
-Plazo de 15~minutos por saturación de medios & Decisión aceptada que requiere validación asistencial y de demanda \\
+Plazo de 15~minutos por saturación de medios & Decisión que requiere validación asistencial y de demanda \\
 Estudios ante la caída de un sitio & Lectura de lo guardado en 60~s o menos y recuperación del frente en menos de 30~s si cae una VM: supuestos \\
 Egreso del frente de estudios & Al menos 1~Gbps por sitio con TTFB p99 $\le 200$~ms: supuesto, a medir con 60 visores \\
 \bottomrule
