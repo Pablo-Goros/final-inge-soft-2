@@ -26,9 +26,7 @@ pendientes y la capacidad del canal de espera.
 Se usa un escenario de dimensionamiento en el que el 60\,\% de las
 consultas termina con receta y otro de menor carga con el 12\,\%.
 Los valores redondean el 58,9\,\% y el 11,5\,\% observados en muestras
-distintas de Llamando al Doctor. Se usan para comparar cargas posibles.\footnote{%
-Busso, González y Scartascini (2022), \emph{Health Economics}, tablas~1
-y~A4. \href{https://doi.org/10.1002/hec.4523}{DOI 10.1002/hec.4523}.}
+distintas de Llamando al Doctor. Se usan para comparar cargas posibles \cite[tablas~1 y~A4]{busso2022}.
 De este supuesto dependen
 la carga de firma y de emisión de recetas (unas 12 por minuto en el pico).
 Si resulta menor, el diseño sobra;
@@ -45,8 +43,9 @@ el antecedente como $f = 1 - c \cdot p$:
         como valor medio). Es un rango exploratorio ante la falta de una
         medición de cobertura sobre la población que atendería la plataforma.
   \item $p$ es la probabilidad de que ese tipo de dato viaje por el bus.
-        Se supone un valor cercano a cero para imágenes y un valor entre
-        30 y 70\,\% para informes y resúmenes.
+        Se supone un valor cercano a cero para imágenes, porque la guía
+        AR Core no perfila estudios por imágenes \cite{guia-arcore}, y un
+        valor entre 30 y 70\,\% para informes y resúmenes.
 \end{itemize}
 El resultado es $f \approx 100$\,\% para imágenes y $f \approx 88$\,\%
 (entre 72 y 95\,\%) para informes. La historia clínica extiende ese valor al
@@ -57,7 +56,7 @@ Si la cobertura resulta mucho mayor, la carga del paciente se usa menos pero
 el diseño no cambia, porque el bus nunca está en el camino de la consulta.
 
 \paragraph{Acceso a la red.}
-Se supone que la plataforma puede inscribirse como dominio
+Se supone que la plataforma puede inscribirse como dominio \cite{dto393-2023}
 y leer el IPS de otros dominios. Falta
 confirmar si un dominio puede leer IPS ajenos sin aportar los suyos; si no
 puede, la HC queda limitada a lo propio y a lo que aporta el paciente, que

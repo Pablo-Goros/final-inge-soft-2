@@ -1,7 +1,7 @@
 \section{Atributos de calidad}
 
 Los atributos se ordenan por el impacto de su incumplimiento en la atención
-y en la custodia de los datos clínicos. Los umbrales son objetivos de diseño
+y en la custodia de los datos clínicos \cite[unidad~1, «Calidad», y unidad~2, «Attribute Driven Design»]{EXT-001}. Los umbrales son objetivos de diseño
 a verificar en una implementación. La carga nominal es de 200 consultas
 activas con clientes compatibles, video de 720p a 30 cuadros por segundo,
 al menos 2,5~Mbps utilizables por sentido y hasta 40~ms de RTT por tramo
@@ -44,7 +44,7 @@ períodos al objetivo de admisión.
 
 La demora y los congelamientos dificultan la conversación y pueden demorar
 una decisión clínica. Con 200 consultas en el perfil nominal, se espera
-una latencia boca a oído de hasta 150~ms en el percentil~95 por sentido,
+una latencia boca a oído de hasta 150~ms en el percentil~95 por sentido \cite{itu-g114},
 jitter RTP de recepción inferior a 30~ms en ambos clientes y ningún
 congelamiento superior a 500~ms por consulta. Al abrir una serie ya
 preparada en el servidor desde una consulta confirmada, el visor debe

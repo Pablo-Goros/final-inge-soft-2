@@ -184,7 +184,7 @@ margen. En una ruta de desborde con 80~ms de RTT en un participante, ese
 tramo aporta 40~ms y el total sube a unos 148~ms: sin margen. Por eso el
 objetivo de \(p_{95}\leq150\)~ms rige para la ruta nominal y para la que
 tiene RTT de 40~ms o menos; en el desborde con RTT mayor se acepta un
-objetivo de 200~ms. El ensayo mide ambos casos.
+objetivo de 200~ms \cite{itu-g114}. El ensayo mide ambos casos.
 
 \emph{Adaptación por sentido.} Cada emisor recorre su propia escalera. Baja de nivel en cuanto se cumple la
 condición y sube solo después de 10~s estables, para evitar oscilaciones. El emisor mide su subida
@@ -226,7 +226,7 @@ Nivel & Condición de entrada & Qué se envía & Audio & Boca a oído \(p_{95}\)
 
 \emph{Rutas de red y cifrado.} ICE prueba primero UDP directo al SFU,
 después ICE-TCP al mismo SFU y por último TURN sobre TLS en el puerto 443
-por coturn. TCP agrega bloqueo de cabecera, así que solo se usa cuando
+por coturn \cite{rfc8445}. TCP agrega bloqueo de cabecera, así que solo se usa cuando
 falta UDP. En todas las rutas, SFrame cifra el contenido de cada cuadro
 y DTLS-SRTP protege cada tramo. El SFU y coturn reenvían cuadros que no
 pueden descifrar.
@@ -346,7 +346,7 @@ el riesgo de que los participantes lleguen a destinos distintos o de que se
 consuma la capacidad reservada. Una copia asíncrona del registro podría hacer
 que el sitio sobreviviente lea una generación anterior. El quórum confirma un
 solo cambio de destino por generación y suma a cada escritura la latencia
-entre los tres sitios; el etcd de medios se separa del clínico para que mover
+entre los tres sitios \cite{etcd-garantias}; el etcd de medios se separa del clínico para que mover
 una sala no dependa de recuperar el primario de la base. Se prefiere
 suspender admisiones a arriesgar una sala partida.
 

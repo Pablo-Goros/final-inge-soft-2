@@ -57,13 +57,13 @@ del HSM se mantienen en los núcleos. La opción agrega cómputo con
 menos anticipación que una compra de hardware, con el costo de
 verificar cuotas, rutas, tiempo de alta y dependencia del plano de
 control del proveedor. Si se usa nube pública, el alcance se limita
-a IaaS.
+a IaaS \cite[p.~1]{PR-001}.
 
 \paragraph{Candidata para el desborde.}
 Se evalúa la zona local de AWS en Buenos Aires
 (\texttt{us-east-1-bue-1a}). El diseño de desborde usa instancias
 EC2 con disco de arranque EBS gp2, una subred pública de VPC con salida
-local a Internet y una IPv4 pública por nodo.
+local a Internet y una IPv4 pública por nodo \cite[Sudamérica, Buenos Aires]{aws-zonas-locales}\cite{aws-salida-local}.
 El DNS y la asignación de salas siguen en los núcleos propios. La
 admisión de esta candidata depende de verificar que el mapeo entre la
 dirección pública y la privada permita anunciar los
@@ -215,7 +215,7 @@ estudios se ensaya por separado.
 \subsection{Objetivos de continuidad por plano}
 
 Cada plano se recupera de forma distinta y por eso tiene su propio RTO
-(cuánto tarda en volver) y RPO (cuánto puede perder). Los objetivos se
+(cuánto tarda en volver) y RPO (cuánto puede perder) \cite[p.~2]{PR-001}. Los objetivos se
 derivan de la carga de referencia, el alcance de la recuperación y la política de
 confirmación clínica. Se comprueban con los ensayos de cada plano.
 

@@ -9,7 +9,7 @@ credenciales propias. En medios, la señalización intercambia mensajes
 con los clientes, el orquestador confirma la asignación de salas y los
 SFU reenvían audio y video cifrados. La llamada y las operaciones clínicas
 usan conexiones independientes. Si una versión de la API se reinicia,
-la sesión de medios puede continuar mientras sus transportes sigan sanos.
+la sesión de medios puede continuar mientras sus transportes sigan sanos \cite[p.~2]{PR-001}.
 
 Una aplicación que incluyera la señalización compartiría su ciclo de
 vida con la API clínica. Un microservicio por módulo clínico daría más
@@ -19,7 +19,7 @@ aislados. Así las operaciones clínicas pueden registrar sus cambios,
 la deduplicación y su auditoría dentro de una transacción local.
 La API comparte recursos entre sus módulos y requiere limitar las
 conexiones de integraciones lentas. Los roles separados agregan
-configuración de red, permisos y capacidad por zona.
+configuración de red, permisos y capacidad por zona \cite[unidad~2, «Estilos Arquitectónicos» y unidad~7, «Microservicios»]{EXT-001}.
 
 El núcleo comparte código y versión. La integración continua genera
 una imagen por rol y coordina los cambios de contratos y esquemas.
@@ -46,7 +46,7 @@ que los permisos impidan acceder al historial clínico y al HSM.
 
 \subsection{Vistas C4}
 
-C4 sitúa la frontera, las unidades ejecutables y sus componentes.
+C4 sitúa la frontera, las unidades ejecutables y sus componentes \cite{brown-c4}.
 El azul identifica la clínica, el verde los medios y el violeta las
 zonas restringidas de farmacia y firma. El gris punteado identifica
 los externos y el trazo grueso indica audio y video.
@@ -117,7 +117,7 @@ continua.
 \subsection{Vistas lógica y de desarrollo (4+1)}
 
 El modelo 4+1 organiza la descripción de la arquitectura en cuatro
-vistas relacionadas mediante escenarios.
+vistas relacionadas mediante escenarios \cite[pp.~42--43]{kruchten1995}.
 Las vistas lógica y de desarrollo describen las responsabilidades y
 dependencias de los módulos y la organización del código y su empaquetado.
 La vista física ubica los servicios en sitios, nodos y zonas de red. Los puntos críticos reúnen la vista
@@ -170,7 +170,7 @@ Las llamadas no se graban.
 
 \subsubsection{Topología y servidor de medios}
 La propuesta combina un SFU mediasoup v3 por sala, coturn propio como
-respaldo y SFrame sobre DTLS-SRTP. Frente a P2P con TURN, que cifra de
+respaldo y SFrame sobre DTLS-SRTP \cite{rfc9605}. Frente a P2P con TURN, que cifra de
 extremo a extremo con menos piezas, el SFU mide pérdida, jitter y bitrate
 por tramo mediante RTCP, retransmite cerca del receptor y da a la
 plataforma un destino que puede asignar y recuperar. P2P directo pierde
@@ -179,7 +179,7 @@ una MCU exponen contenido en el servidor, y el híbrido P2P/SFU duplica el
 camino operativo y obliga a conmutarlo durante la degradación. Se aceptan
 el salto adicional, el tránsito y la operación de servidores con estado.
 mediasoup deja bajo control propio la reserva y la señalización con un
-agente Node.js y trabajadores C++; LiveKit OSS reduce el código, pero
+agente Node.js y trabajadores C++ \cite{mediasoup-escalado}; LiveKit OSS reduce el código, pero
 condiciona el ruteo y queda como segunda opción. Janus y Jitsi agregan
 carga de integración u operación para el caso 1 a 1.
 
@@ -190,14 +190,14 @@ objetivo falla en estabilidad o reconexión cifrada, se reabre la propuesta
 para los perfiles afectados con P2P y TURN forzado, que pierde la medición
 desde el servidor. Queda por verificar el reconocimiento de cuadros clave
 VP8; ante un fallo se evalúa un prefijo visible y autenticado. coturn
-acepta credenciales efímeras HMAC y solo destinos SFU autorizados.
+acepta credenciales efímeras HMAC y solo destinos SFU autorizados \cite{rfc8656}.
 
 \subsubsection{Asignación de servidores de medios}
 El orquestador Node.js/TypeScript, replicado y sin estado, es el único
 escritor del etcd de medios. Cada registro de sala identifica el SFU
 principal, el SFU de reserva, el sitio ancla y la generación.
 Una escritura condicional con quórum garantiza un solo destino por
-generación. DNS, el balanceo de red y la selección por IP no garantizan
+generación \cite{etcd-garantias}. DNS, el balanceo de red y la selección por IP no garantizan
 que ambos participantes lleguen al mismo SFU ni reflejan la ruta móvil
 real. La selección usa el RTT medido en la prueba previa, prioriza el del
 paciente, exige hasta 80~ms para el médico y filtra por latido, CPU y egreso por debajo del 70\,\%, ausencia de drenaje y
@@ -223,13 +223,13 @@ mientras vive. Lo que se decide es dónde vive el estado de la sala, cómo
 se reparten los mensajes entre nodos y quién los ordena. La señalización
 no lleva medios: su latencia no causa fluctuación. En cambio, dos
 mensajes de claves procesados en distinto orden bifurcan el grupo MLS y
-el video deja de descifrarse. Si cae el sitio ancla y el espejo perdió un
+el video deja de descifrarse \cite{rfc9420}. Si cae el sitio ancla y el espejo perdió un
 \emph{commit}, ambos clientes informan su época al reconectar; si no
 coinciden, el que inició la consulta reinicia el grupo y se derivan
 claves nuevas.
 
 Cada plano se balancea con un mecanismo propio. Ninguno usa balanceadores, DNS ni
-direcciones flotantes gestionados por un proveedor.
+direcciones flotantes gestionados por un proveedor \cite[p.~1]{PR-001}.
 
 {\small
 \begin{xltabular}{\textwidth}{>{\raggedright\arraybackslash}p{3.2cm}>{\raggedright\arraybackslash}p{3.4cm}X}
@@ -336,7 +336,7 @@ Mensajería & NATS con JetStream & Apache~2.0 & Ya se usa en el sistema; ordena 
 Registro de asignación & etcd v3 & Apache~2.0 & Transacciones que comparan la revisión, con quórum Raft \\
 Ingreso & HAProxy y keepalived & GPL-2.0 & \texttt{leastconn}, TLS~1.3 y VIP con VRRP \\
 DNS & PowerDNS Authoritative & GPL-2.0 & Autoritativo propio con DNSSEC en ambos núcleos \\
-Cliente web & WebRTC del navegador con \texttt{RTCRtp\allowbreak Script\allowbreak Transform} & Estándar W3C & Cifrado por cuadro en el navegador \\
+Cliente web & WebRTC del navegador con \texttt{RTCRtp\allowbreak Script\allowbreak Transform} & Estándar W3C & Cifrado por cuadro en el navegador \cite{w3c-encoded-transform} \\
 Aplicación nativa & libwebrtc con \texttt{FrameEncryptor} & BSD-3-Clause & Recomendada en zonas remotas \\
 MLS en los clientes & OpenMLS o mls-rs, en WebAssembly y nativo & MIT o Apache~2.0 & Implementaciones libres de MLS \\
 Códecs & VP8 y Opus & BSD-3-Clause & Codificación liviana por software; VP8 se cifra con SFrame sin el tratamiento por unidades NAL que exige H.264 \\
@@ -383,7 +383,7 @@ mediante exportación entre cuentas.
 
 El módulo de historia clínica (HC) reúne los antecedentes del paciente
 antes de que el médico lo atienda, registra las observaciones de la
-teleconsulta sin interrumpir la videollamada y conserva lo producido
+teleconsulta sin interrumpir la videollamada \cite[p.~2]{PR-001} y conserva lo producido
 durante al menos 10 años. No reemplaza a la HC de los efectores: custodia
 lo que se produce en la plataforma y lo que el paciente aporta, y consulta
 el resto en la Red Nacional de Salud Digital.
@@ -399,7 +399,7 @@ salas, el módulo recibe unas 10 transacciones cortas por segundo. La base crece
 consultas por 5 entradas de alrededor de 1~KB, supuesto); los archivos
 van al almacenamiento de objetos (Ceph RGW).
 La elección de un primario se verifica con la mezcla de lecturas y
-escrituras del pico y el costo del acuse remoto.
+escrituras del pico y el costo del acuse remoto \cite[unidad~5, «Escalamiento de Bases Relacionales»]{EXT-001}.
 En este caso, lo que domina el diseño es
 la integridad, la auditoría en la misma transacción y no perder ninguna
 observación confirmada: un punto de recuperación objetivo (RPO, la cantidad
@@ -438,7 +438,7 @@ operación; el \emph{event sourcing} puede demorar la lectura de lo recién
 guardado. El costo es mantener el mapeo y garantizar la inmutabilidad con
 roles y disparadores. La firma electrónica no depende de un certificador, pero ante un conflicto
 habría que probar su validez, algo que pesa en un registro de 10~años; se
-elige la firma digital de cierre por su presunción de autoría e integridad
+elige la firma digital de cierre por su presunción de autoría e integridad \cite[arts.~7 y~8]{ley25506-2001}
 y por reutilizar el certificado de recetas, aceptando la dependencia del
 certificador.
 
@@ -446,7 +446,7 @@ certificador.
 La API reúne el historial propio, el perfil declarado versionado y los
 aportes aceptados. Con autorización por consulta, el conector busca al
 paciente por DNI en el federador y obtiene de los dominios el resumen
-IPS (alergias, medicación, problemas e inmunizaciones). Tanto la
+IPS (alergias, medicación, problemas e inmunizaciones) \cite{guia-arcore}. Tanto la
 denegación en Mi Argentina como la falta de autorización impiden la
 consulta externa. La caché \texttt{hc\_externa} vence si se cierra el
 pedido o a las 24~h del cierre de la atención. Se auditan URL, versión
@@ -489,7 +489,7 @@ realiza y registra la dispensa en su propio sistema.
 
 \paragraph{Requisitos y carga.}
 Las farmacias adheridas deben poder validar al instante la firma digital
-de una receta, con operación continua. Con 200 salas de 10
+de una receta, con operación continua \cite[p.~2]{PR-001}. Con 200 salas de 10
 minutos cierran unas 20 consultas por minuto y se supone que el 60\,\%
 termina con receta. En ese escenario se emiten unas 12 recetas por minuto,
 $\approx 0{,}2$ por segundo. También se ensaya un escenario de 12\,\%. La carga del portal depende
@@ -533,7 +533,7 @@ justificaría si el portal volviera a recibir PDF externos.
 
 EU DSS comprueba las firmas PAdES con anclajes propios sin conexión,
 admite una política de validación por jurisdicción y genera un reporte
-que queda como evidencia. El rol \comp{firma} usa la misma
+que queda como evidencia \cite{etsi-en-319-102-1}. El rol \comp{firma} usa la misma
 biblioteca para generar la firma.
 
 \begin{enumerate}[nosep]
@@ -609,7 +609,7 @@ Al escanear, \comp{validacion} busca el documento por CUIR y hash.
 La réplica puede entregar el PDF registrado, cuya identidad se
 comprueba por hash. Si no lo encuentra, se consulta al primario
 autorizado por Patroni. En el ingreso manual se verifica también
-el DNI sin revelar si la receta existe. EU DSS comprueba las
+el DNI sin revelar si la receta existe \cite[arts.~4 y~9]{ley25326-2000}. EU DSS comprueba las
 revisiones firmadas, los anclajes locales, el sello de tiempo y la
 evidencia de revocación exigida por la política. CUIL, CUIR y tipo de
 firma deben coincidir con el registro. En recetas controladas se
@@ -721,14 +721,14 @@ azul-verde del rol de validación.
 
 El módulo de estudios permite que el médico vea durante la consulta
 estudios por imágenes de alta resolución (radiografías, tomografías,
-resonancias) y sus informes, sin interrumpir la videollamada. Los estudios
+resonancias) y sus informes, sin interrumpir la videollamada \cite[p.~2]{PR-001}. Los estudios
 usan DICOM, el formato estándar de imágenes médicas, que lleva dentro los
 datos del paciente y organiza cada estudio en series y cada serie en cortes.
 
 No es un PACS, el sistema con el que un hospital archiva y sirve sus
 imágenes: la plataforma no reúne los estudios de las instituciones ni se
 conecta con sus archivos. Custodia durante 10 años lo que el paciente aportó
-y el médico no rechazó en la consulta, como parte de la historia clínica.
+y el médico no rechazó en la consulta, como parte de la historia clínica \cite[art.~18]{ley26529-2009}.
 Lo que trae el bus no se copia, y los aportes del paciente, imágenes
 incluidas, no se comparten por el bus de la Red Nacional: cuando el bus
 pide el resumen del paciente, solo incluye lo que registró el médico.
@@ -768,18 +768,13 @@ llamada. Se acepta tener imágenes en memoria del cliente, con CSP,
 indexa la ingesta y permanece fuera de la lectura; dcm4chee-arc agrega
 WildFly, LDAP y funciones de PACS ajenas al alcance.
 
-Ceph RGW autooperado cubre la API S3 y la retención con Object Lock.\footnote{%
-Ceph, \href{https://docs.ceph.com/en/squid/radosgw/s3/bucketops/}{operaciones
-S3 sobre buckets} y \href{https://docs.ceph.com/en/squid/radosgw/multisite/}{replicación entre sitios}.}
-La edición comunitaria de MinIO quedó archivada y sin mantenimiento.
-Garage indica que carece de las operaciones de Object Lock requeridas.
-SeaweedFS sí documenta retención en modo \emph{compliance} y queda como
+Ceph RGW autooperado cubre la API S3 y la retención con Object Lock \cite{ceph-rgw-object-lock,ceph-rgw-multisite}.
+La edición comunitaria de MinIO quedó archivada y sin mantenimiento \cite{minio-repo}.
+Garage indica que carece de las operaciones de Object Lock requeridas \cite{garage-s3-compatibility}.
+SeaweedFS sí documenta retención en modo \emph{compliance} \cite{seaweedfs-object-lock} y queda como
 alternativa. Se prioriza Ceph para usar el mismo almacenamiento protegido
 en estudios, auditoría y respaldos. El ensayo debe probar el bloqueo de
-borrado y la recuperación de objetos protegidos tras perder un sitio.\footnote{%
-\href{https://github.com/minio/minio}{Repositorio comunitario de MinIO},
-\href{https://garagehq.deuxfleurs.fr/documentation/reference-manual/s3-compatibility/}{matriz S3 de Garage}
-y \href{https://github.com/seaweedfs/seaweedfs/wiki/S3-Object-Lock-and-Retention}{retención en SeaweedFS}.}
+borrado y la recuperación de objetos protegidos tras perder un sitio.
 Ceph exige operar un clúster por sitio y confirmar las dos
 copias desde la aplicación, dado que su réplica es asíncrona. El tránsito
 local de archivos de hasta 1~GB usa disco en Ceph y no Redis, que los
@@ -1186,7 +1181,7 @@ sin recuperación al consumidor desconectado. RabbitMQ con colas de
 quórum también cubre el trabajo durable. NATS con JetStream reúne ambas
 modalidades en una plataforma autooperada y separa los permisos de
 medios y clínica mediante cuentas. Operar un broker con estado agrega
-replicación, respaldo y monitoreo.
+replicación, respaldo y monitoreo \cite{nats-jetstream}.
 Con 200 consultas simultáneas, una duración media de 10~minutos y el
 supuesto de 10 eventos de negocio por consulta, se estiman unos
 200~eventos por minuto en régimen sostenido. Las garantías de entrega y el aislamiento guían la elección. La capacidad se verifica con las
@@ -1222,7 +1217,7 @@ La colocation nacional conserva la custodia y el control del software
 con intervención local contratada por SLA. Un centro propio aumenta
 la carga operativa; una IaaS integral exige demostrar independencia
 entre sitios y custodia de claves. La opción IaaS se limita al desborde
-de medios.
+de medios \cite[p.~1]{PR-001}.
 
 \paragraph{Ejecución y observación.}
 Los contenedores OCI se ejecutan con Podman y unidades Quadlet de systemd.
@@ -1246,7 +1241,7 @@ la autorización aplicable y se entregan solo los datos necesarios.
 El responsable prevé un canal autenticado para solicitudes de acceso,
 rectificación y supresión cuando corresponda. Una rectificación clínica
 queda como asiento vinculado al anterior y la supresión se evalúa
-según las obligaciones de guarda.
+según las obligaciones de guarda \cite[arts.~2, 4--5, 7--11 y 14--16]{ley25326-2000}.
 
 \paragraph{Derechos del paciente y custodia.}
 El paciente es titular de su historia clínica. La plataforma informa
@@ -1264,17 +1259,17 @@ con su autor, y se protegen con firma, almacenamiento inmutable para
 los adjuntos incorporados y respaldos restaurables. La guarda mínima
 de 10~años se computa desde la última actuación registrada. La purga
 verifica ese plazo por historia y los bloqueos de conservación antes
-de borrar una entrada o un objeto.
+de borrar una entrada o un objeto \cite[arts.~2, 5--7 y 12--19]{ley26529-2009}.
 El intercambio mediante FHIR y el registro como dominio complementan
-la custodia del historial propio.
+la custodia del historial propio \cite{ley27706-2023,dto393-2023}.
 
 \paragraph{Receta electrónica y firma digital.}
-La receta del caso exige firma digital del prescriptor. Al validarla
+La receta del caso exige firma digital del prescriptor \cite[anexo, arts.~1 y 4]{dto98-2023}. Al validarla
 se comprueban la autoría, la integridad, la vigencia del certificado
 al firmar y que lo haya emitido un certificador licenciado. Se firman los bytes
 aprobados por el médico y se conservan el PDF firmado, la huella y
 la evidencia de validación. Las claves de la plataforma quedan
-separadas de la credencial del prescriptor.
+separadas de la credencial del prescriptor \cite[arts.~1--4]{ley27553-2020}\cite[arts.~2, 5 y 7--9]{ley25506-2001}.
 
 \paragraph{Registro e interoperabilidad de la receta.}
 El diseño contempla la inscripción de los roles que correspondan en
@@ -1286,7 +1281,7 @@ corresponda. El documento incluye su código de lectura. El repositorio
 conserva la receta firmada y debe garantizar el acceso fiscalizador
 y al menos tres años de guarda para los subtipos bajo receta archivada
 y de expendio legalmente restringido. Estos últimos además requieren
-verificar la habilitación específica en REFEPS antes de emitir.
+verificar la habilitación específica en REFEPS antes de emitir \cite[art.~1]{res1959-2024}\cite[arts.~2--7 y anexos~I, II y IV]{res2214-2025}.
 
 El portal es el canal de validación del caso. El núcleo prevé una
 integración con autenticación y auditoría para dar acceso a cualquier
@@ -1303,7 +1298,7 @@ del núcleo con credenciales acotadas y destinos autorizados. La
 DMZ del portal conserva su acceso limitado a la validación local. Los reintentos preservan la CUIR y el identificador de
 transacción. El PDF y la información clínica circulan solo entre
 sistemas autorizados. Si la publicación queda pendiente, el paciente
-puede ver ese estado y operaciones recibe una alerta para conciliarlo.
+puede ver ese estado y operaciones recibe una alerta para conciliarlo \cite[arts.~1--4]{res5744-2024}\cite[art.~7 y anexo~IV]{res2214-2025}.
 
 El alta productiva requiere ensayar el registro y el intercambio con
 el entorno oficial, verificar el acceso de una farmacia habilitada
@@ -1312,7 +1307,7 @@ reglas de dispensa y contingencias. Para los medicamentos sujetos a
 fiscalización, el libro recetario digital corresponde al director
 técnico de la farmacia. Las reglas de emisión se versionan y se
 bloquea el tipo de receta cuya habilitación o circuito exigido no se
-pueda verificar.
+pueda verificar \cite[anexo~I]{res2214-2025}.
 
 \subsection{Tecnologías, metodología y proceso de desarrollo}
 
@@ -1323,7 +1318,7 @@ y EU DSS~6.4 declaran compatibilidad. Java~21 es la alternativa si el
 proveedor de firma o algún controlador indispensable impide operar con
 Java~25. La imagen OCI y los parches exactos se fijan tras pasar en Linux
 las pruebas de módulos, JDBC, firma remota, acceso PKCS\#11 para las
-claves de plataforma y validación con certificados argentinos.
+claves de plataforma y validación con certificados argentinos \cite{spring-boot-requisitos,eu-dss-64}.
 
 Java concentra la lógica transaccional y la verificación PAdES.
 Node.js~24 LTS y TypeScript alojan la señalización, el orquestador y el
@@ -1344,9 +1339,7 @@ admite endpoints bloqueantes. Exigiría adoptar otro conjunto de
 integraciones y reemplazar en CI las comprobaciones de módulos que ya
 ofrece Spring Modulith. El tiempo de arranque no guía la elección:
 las instancias son persistentes y el costo se evalúa con la carga
-concurrente y el aislamiento del validador.\footnote{%
-Spring Framework, \href{https://docs.spring.io/spring-framework/reference/web/webflux/new-framework.html}{comparación de MVC y WebFlux}.
-Quarkus, \href{https://quarkus.io/guides/rest/}{modelo de ejecución de Quarkus REST}.}
+concurrente y el aislamiento del validador \cite{spring-mvc-webflux,quarkus-rest}.
 Spring Modulith~2.0
 (Apache~2.0) permite mantener transacciones locales y comprobar
 dependencias y ciclos entre módulos en integración continua. El rol
@@ -1373,7 +1366,7 @@ esquema. En preproducción se ensayan la carga acordada, la pérdida de
 dependencias y el despliegue con datos sintéticos. Se firma cada imagen
 y se promueve por \emph{digest} el artefacto ya probado. El costo es
 mantener un entorno representativo y repetir los ensayos cuando cambien
-el despliegue o los contratos.
+el despliegue o los contratos \cite[unidad~2, «Attribute Driven Design»]{EXT-001}.
 
 \subsection{Cómo la arquitectura resuelve cada atributo}
 

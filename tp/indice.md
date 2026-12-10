@@ -18,5 +18,7 @@ LaTeX. A continuación aparecen las secciones en este orden.
 8. [Riesgos, no riesgos y trade-offs](latex/secciones/riesgos-no-riesgos-y-trade-offs.tex)
 9. [Conclusión](latex/secciones/conclusion.tex)
 
+El PDF cierra con la [bibliografía](latex/bibliografia.bib).
+
 Los [borradores históricos en Markdown](borradores-del-informe/) documentan
 el estado del informe anterior a la consolidación en LaTeX.
