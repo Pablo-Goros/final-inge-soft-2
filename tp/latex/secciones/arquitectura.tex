@@ -79,6 +79,7 @@ Se omiten los enlaces mTLS de OpenBao para hacer visibles las fronteras de farma
   \caption{Contenedores del núcleo clínico, el portal de farmacias y la zona de firma.}
 \end{figure}
 
+\FloatBarrier
 \subsubsection{Componentes}
 
  En la señalización, el gestor de conexión valida el token y la
@@ -93,9 +94,9 @@ escritura condicionada (CAS). Los sujetos de NATS identifican cada
 intercambio: \texttt{orq.asignar}, \texttt{sfu-estado},
 \texttt{sfu.<id>.ctl} y \texttt{ds.<sala>}.
 
-\begin{figure}[tbp]
+\begin{figure}[H]
   \centering
-  \includegraphics[width=\textwidth,height=0.80\textheight,keepaspectratio]{c4-componentes-medios.png}
+  \includegraphics[width=\textwidth,height=0.70\textheight,keepaspectratio]{c4-componentes-medios.png}
   \caption{Componentes de la señalización y del orquestador de salas.}
 \end{figure}
 
@@ -107,7 +108,7 @@ transacción. Cada módulo tiene su esquema y su rol en PostgreSQL, y las
 dependencias permitidas entre módulos se verifican en la integración
 continua.
 
-\begin{figure}[tbp]
+\begin{figure}[H]
   \centering
   \includegraphics[width=\textwidth,height=0.70\textheight,keepaspectratio]{c4-componentes-api-clinica.png}
   \caption{Componentes de \comp{api-clinica}.}
