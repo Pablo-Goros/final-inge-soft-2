@@ -30,10 +30,12 @@ Las otras tres guías están en esta carpeta: [pablo.md](pablo.md),
       40 ms por tramo al SFU. Boca a oído p95 ≤ 150 ms, jitter < 30 ms y
       ningún congelamiento > 500 ms por consulta.
 - [ ] Disponibilidad: 99,95 % mensual de reservas elegibles con medios
-      cifrados en ambos sentidos dentro de 30 s desde la reserva. Las fallas
-      previas a reservar y la espera se miden por separado. Recuperación de
-      medios tras perder un núcleo: p95 ≤ 10 s, máximo 30 s. RPO 0 para las
-      escrituras clínicas confirmadas ante la pérdida de un sitio.
+      cifrados en ambos sentidos dentro de 30 s desde la reserva. Desde el
+      primer intento se propone 99 % de pedidos elegibles con medios en
+      15 min, con hasta 1.000 pedidos/h y dotación acorde. Los pedidos que
+      no se reservan también cuentan. Recuperación de medios tras perder
+      un núcleo: p95 ≤ 10 s, máximo 30 s. RPO 0 para las escrituras clínicas
+      confirmadas ante la pérdida de un sitio.
 - [ ] Seis funciones en orden: videollamada, historia clínica, emisión de
       recetas, validación en farmacias, estudios e identidad. Atributos:
       seguridad, disponibilidad, rendimiento, tolerancia a fallas,
@@ -80,6 +82,9 @@ Las otras tres guías están en esta carpeta: [pablo.md](pablo.md),
       lectura; el cierre lo revoca; 24 h para firmar el documento pendiente o
       registrar observación diferida, cada permiso limitado a su tarea. Sin
       lectura fuera de consulta, ni siquiera por urgencia.
+- [ ] Antes de confirmar, el médico puede cargar los recursos estáticos del
+      visor. El servidor prepara los estudios, pero entrega informes,
+      imágenes, manifiestos y URL firmadas solo tras autorizar su apertura.
 - [ ] Qué pasa si cae Keycloak (validación local del token).
 - [ ] **Auditoría:** registro en la misma transacción, árbol de Merkle por
       lote, raíz enlazada con la anterior y firmada en un *bucket* WORM de
@@ -186,11 +191,15 @@ Las otras tres guías están en esta carpeta: [pablo.md](pablo.md),
 - [ ] El flujo y las seis respuestas: *Vigente*, *Anulada o vencida*,
       *Firma digital verificada · Vigencia sin confirmar*, *Vigencia sin
       confirmar*, *No emitida*, *Validación rechazada*.
-- [ ] Separar firma válida y estado actualizado. Si falta la receta en una
+- [ ] Separar firma válida y estado actualizado. Aunque la réplica tenga la
+      receta, la vigencia se comprueba en el primario autorizado en la
+      transacción que registra el resultado. Si falta la receta en una
       réplica atrasada y el primario es inaccesible, se informa *Vigencia sin
       confirmar*. Si se verifica la firma pero falta estado actualizado,
       se informa *Firma digital verificada · Vigencia sin confirmar*. El
-      caso para defender es una anulación aún ausente de la réplica.
+      caso para defender es una anulación aún ausente de la réplica:
+      con primario se informa *Anulada* y sin primario la firma puede
+      comprobarse con vigencia sin confirmar.
 - [ ] En modo degradado, la respuesta requiere dos acuses locales de
       JetStream. Si falta auditoría, se rechaza.
 - [ ] Ensayos de hash, enumeración, evidencia, saturación y auditoría.

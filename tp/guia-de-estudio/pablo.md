@@ -30,10 +30,12 @@ Las otras tres guías están en esta carpeta: [mateo.md](mateo.md),
       40 ms por tramo al SFU. Boca a oído p95 ≤ 150 ms, jitter < 30 ms y
       ningún congelamiento > 500 ms por consulta.
 - [ ] Disponibilidad: 99,95 % mensual de reservas elegibles con medios
-      cifrados en ambos sentidos dentro de 30 s desde la reserva. Las fallas
-      previas a reservar y la espera se miden por separado. Recuperación de
-      medios tras perder un núcleo: p95 ≤ 10 s, máximo 30 s. RPO 0 para las
-      escrituras clínicas confirmadas ante la pérdida de un sitio.
+      cifrados en ambos sentidos dentro de 30 s desde la reserva. Desde el
+      primer intento se propone 99 % de pedidos elegibles con medios en
+      15 min, con hasta 1.000 pedidos/h y dotación acorde. Los pedidos que
+      no se reservan también cuentan. Recuperación de medios tras perder
+      un núcleo: p95 ≤ 10 s, máximo 30 s. RPO 0 para las escrituras clínicas
+      confirmadas ante la pérdida de un sitio.
 - [ ] Seis funciones en orden: videollamada, historia clínica, emisión de
       recetas, validación en farmacias, estudios e identidad. Atributos:
       seguridad, disponibilidad, rendimiento, tolerancia a fallas,
@@ -127,7 +129,9 @@ Las otras tres guías están en esta carpeta: [mateo.md](mateo.md),
       (supuesto). Descartadas: confirmar solo en el sitio sobreviviente (réplica
       asíncrona), multimaestro (resolver conflictos clínicos).
 - [ ] Excepción: la admisión usa `synchronous_commit = local` para seguir
-      admitiendo con un sitio caído (RPO de segundos de cola, no clínico).
+      admitiendo con un sitio caído. Las transiciones sin replicar pueden
+      perderse. La conciliación requiere reserva vigente y evidencia del
+      mismo intento, salvo consultas confirmadas que conserva el primario.
 - [ ] Dos clústeres etcd separados (Patroni y medios), cada uno con un voto en
       AMBA, uno en Córdoba y uno en el testigo; por qué un voto por núcleo exige
       testigo y por qué no dos votos en un núcleo.
@@ -161,10 +165,10 @@ Las otras tres guías están en esta carpeta: [mateo.md](mateo.md),
 - [ ] Patrón *outbox*: dato clínico y entrada de outbox en la misma transacción;
       `relay-outbox` publica en JetStream; consumidores deduplican por
       identificador; mensajes con referencias opacas.
-- [ ] Espejo asíncrono entre núcleos, atraso ≤ 2 min como supuesto y
-      republicación desde el outbox. Para defender cómo se mediría, distinguir
-      cuánto duró la caída, cuántos eventos quedaron acumulados y a qué tasa
-      podrían drenarse.
+- [ ] Espejo asíncrono y republicación desde el outbox. Corte de hasta 5 min
+      a 200 eventos/min: 1.000 pendientes. Aplicar 20 eventos/s con unos
+      3,3 nuevos/s deja unos 16,7/s para el atraso. Meta de hasta 2 min desde
+      que vuelven el destino y el outbox, con un solo efecto por evento.
 - [ ] Ensayos: cortar JetStream tras confirmar, perder el acuse, detener un
       consumidor.
 - [ ] Sujetos NATS que conocés: `orq.asignar`, `sfu-estado`, `sfu.<id>.ctl`,
@@ -194,6 +198,9 @@ Las otras tres guías están en esta carpeta: [mateo.md](mateo.md),
 - [ ] Temurin 25 (con Java 21 de alternativa y su condición), Spring Boot 4.0,
       Spring Modulith 2.0, EU DSS 6.4, `jnats`, Node.js 24 + TypeScript para
       medios.
+- [ ] MVC encaja con JDBC, la firma remota y la validación de PDF. WebFlux
+      exigiría aislar esas operaciones bloqueantes. Quarkus REST las admite,
+      con otro conjunto de integraciones y controles de módulos en CI.
 - [ ] Por qué dos lenguajes: Java concentra transacciones y PAdES; Node integra
       mediasoup. Alternativas: todo Java (puente a mediasoup) y todo Node
       (PAdES en otro proceso o sustituir EU DSS). Contratos por HTTP y NATS
@@ -229,21 +236,20 @@ Las otras tres guías están en esta carpeta: [mateo.md](mateo.md),
 - [ ] Observación y alertas (2.9).
 - [ ] Dimensionamiento inicial supuesto: 3 hosts SFU por núcleo (100 salas c/u),
       ≥ 2 coturn, 2 HAProxy, 2 nodos PostgreSQL, 3 JetStream, 2 HSM por sitio,
-      OpenBao 3 votantes AMBA + 2 no votantes Córdoba. Los ≥ 2 Gbps por
-      sitio son un supuesto que combina unos 0,9 Gbps de medios por sentido
-      y al menos 1 Gbps de egreso de estudios, antes de sumar TURN.
+      OpenBao 3 votantes AMBA + 2 no votantes Córdoba. Se proponen 4 Gbps
+      útiles simétricos aunque se pierda una ruta: 0,92 Gbps por sentido
+      de medios más hasta 0,92 de relay con tramo público adicional y
+      1 de estudios. Sumar la replicación si usa ese circuito.
 - [ ] Inventario por zona (ingreso, aplicaciones, control de salas, medios,
-      farmacia, firma, datos, coordinación, observación). Comparar la
-      ubicación del frente de estudios en el inventario y en el texto de
-      arquitectura.
+      farmacia, firma, datos, coordinación, observación). El frente de
+      estudios y la ingesta quedan en aplicaciones, detrás del ingreso.
 - [ ] Explicar el diagrama de sitios y el detalle de un núcleo con Manuel.
       Distinguir WireGuard entre sitios, mTLS entre servicios y las rutas
       públicas para HTTPS, WSS, ICE y TURN.
 
 ## 4. Atributos de calidad que liderás
-- [ ] Disponibilidad (99,95 % de reservas elegibles con medios en ambos
-      sentidos en 30 s). La espera y las fallas anteriores a la reserva
-      quedan fuera de ese porcentaje.
+- [ ] Disponibilidad: 99,95 % desde la reserva en 30 s y 99 % propuesto desde
+      el primer intento en 15 min, medidos sobre sus poblaciones elegibles.
 - [ ] Escalabilidad (nodo de medios extra aumenta consultas nominales; desborde).
 - [ ] Mantenibilidad (reversión ≤ 5 min).
 - [ ] La tabla «Cómo la arquitectura resuelve cada atributo» completa.

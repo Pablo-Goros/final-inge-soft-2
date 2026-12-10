@@ -66,11 +66,26 @@ primer cierre confirmado.
 Las transacciones de admisión (alta, toma, reserva, confirmación, pausa y
 cierre, con su auditoría) usan `synchronous_commit = local`: se confirman
 con el WAL del primario y se replican de forma asíncrona. Con un sitio
-caído se sigue admitiendo. Si se pierde el primario, las últimas
-transiciones sin replicar se reconstruyen con el latido del cliente y los
-eventos de medios retenidos en JetStream; un pedido perdido obliga a volver
-a pedir atención. Las escrituras clínicas mantienen la copia remota
-obligatoria.
+caído se sigue admitiendo después de la promoción. Se conserva cada
+asignación confirmada que exista en el nuevo primario. Si queda una reserva
+vigente, solo se confirma con evidencia de medios del mismo intento.
+Si falta el evento en el espejo, puede recibirse nueva evidencia antes de
+vencer la reserva. Al vencer, el pedido conserva su antigüedad y el médico
+queda libre. Si falta la reserva y no hay confirmación concordante, la
+sala del intento perdido se cierra y se revocan sus permisos. Se conserva
+el pedido que figure en el primario o se pide al paciente iniciar otro
+si se perdió. Una asignación posterior conserva su estado. Las escrituras
+clínicas confirmadas mantienen la copia remota obligatoria.
+
+### Disponibilidad desde el pedido
+
+El 99,95 % mensual se mide desde la transición a Reservada, con una ventana
+de 30 s. Se propone medir además el 99 % de pedidos elegibles con medios
+en 15 min desde el primer intento, para hasta 1.000 pedidos/h y dotación
+acorde. Se cuenta el pedido una vez con un identificador opaco registrado
+en el ingreso. El rechazo, la falta de reserva y el vencimiento sin
+medios se computan como incumplimientos. Las sondas externas miden las
+interrupciones en que ningún pedido puede llegar al ingreso.
 
 ## Verificación
 
@@ -79,6 +94,10 @@ entre la reserva y la confirmación, respuesta perdida luego del alta
 de medios y respuesta tardía tras vencer la reserva. Debe quedar como
 máximo una consulta confirmada, sin capacidad huérfana y con la
 antigüedad original para los pedidos devueltos a la espera.
+Se pierde a la vez la reserva y el evento de JetStream, con y sin pedido
+conservado. Debe cerrarse la sala huérfana y quedar libre el médico anterior
+sin afectar una asignación posterior. También se bloquea el ingreso o la
+cola y se comprueba el indicador de los pedidos sin reserva.
 Se prueba también la reconexión dentro y al vencimiento de cada plazo.
 Mientras el paciente está desconectado, los pedidos conectados siguen
 avanzando. Una consulta confirmada puede retomarse con la misma asignación

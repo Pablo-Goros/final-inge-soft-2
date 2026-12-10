@@ -8,6 +8,7 @@ La subida del paciente se describe en la
 
 ```mermaid
 %% salida: secuencia-apertura-estudio.png
+%%{init: {"sequence": {"messageMargin": 22, "noteMargin": 6, "boxMargin": 6, "height": 54}}}%%
 sequenceDiagram
     participant Vis as Visor OHIF del médico
     participant API as api-clinica
@@ -16,32 +17,28 @@ sequenceDiagram
     participant Sen as Señalización
     participant SFU as SFU mediasoup
 
-    Note over Vis,API: Desde la reserva, el visor ya precargó informe, vistas previas y serie principal
-    Vis->>API: Abre una serie de la consulta (token y DPoP)
-    Note over API: OPA comprueba que el estudio es del paciente de la consulta y se registra la auditoría
-    API-->>Vis: URL firmada con HMAC (consulta y serie, 5 min) y manifiesto con SHA-256
+    Note over Vis,RGW: Durante la reserva, el servidor prepara los derivados.<br/>El visor solo carga recursos estáticos.
+    Vis->>API: Intenta abrir en reserva
+    API-->>Vis: 403, sin datos ni URL
+    Note over Vis,API: Consulta confirmada
+    Vis->>API: Abre la serie (token y DPoP)
+    Note over API,Fre: OPA valida el permiso.<br/>La API audita la apertura.
+    API-->>Vis: URL (5 min) y manifiesto
     loop Cada 2 s
-        SFU->>Sen: Ancho de banda estimado hacia el médico
-        Sen-->>Vis: Presupuesto de descarga según el nivel del video
+        SFU->>Sen: Estimación de enlace
+        Sen-->>Vis: Presupuesto por nivel de video
     end
-    Vis->>Fre: GET DICOMweb, con token bucket según el presupuesto
-    Note over Fre: Verifica la firma y la lista de consultas cerradas, y limita la tasa
+    Vis->>Fre: GET DICOMweb según presupuesto
+    Note over Fre,RGW: Verifica HMAC, cierre y límite de tasa
     Fre->>RGW: Lee los objetos (mTLS)
     RGW-->>Fre: HTJ2K progresivo
-    Fre-->>Vis: Cortes con no-store
-    Note over Vis: Primera imagen útil en baja resolución, luego el detalle
-    alt El video baja al nivel 2
-        Sen-->>Vis: Presupuesto de 15 % del ancho de banda estimado
-        Note over Vis: Deja de leer el stream y TCP frena al frente. El video conserva su nivel
-    else Nivel 3 (solo audio) o reconexión
-        Sen-->>Vis: Presupuesto 0
-        Note over Vis: Solo el informe en texto. Un corte a pedido del médico, con aviso
-    end
-    opt La firma está por vencer y la consulta sigue activa
+    Fre-->>Vis: Primera imagen y detalle, con no-store
+    Note over Vis,Fre: Nivel 2 limita la tasa, nivel 3 deja texto o un corte a pedido.<br/>En reconexión o pausa se suspenden las descargas.
+    opt Consulta activa y URL próxima a vencer
         Vis->>API: Renueva la firma de la serie
         API-->>Vis: Nueva URL firmada
     end
-    API->>Fre: Evento de cierre de la consulta (NATS)
+    API->>Fre: Evento de cierre (NATS)
     Vis->>Fre: GET con la firma anterior
     Fre-->>Vis: 403 en 1 s o menos
     Note over Vis: Se borra la caché en memoria

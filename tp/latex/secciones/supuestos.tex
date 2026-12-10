@@ -25,6 +25,10 @@ pendientes y la capacidad del canal de espera.
 \paragraph{Consultas con receta.}
 Se usa un escenario de dimensionamiento en el que el 60\,\% de las
 consultas termina con receta y otro de menor carga con el 12\,\%.
+Los valores redondean el 58,9\,\% y el 11,5\,\% observados en muestras
+distintas de Llamando al Doctor. Se usan para comparar cargas posibles.\footnote{%
+Busso, González y Scartascini (2022), \emph{Health Economics}, tablas~1
+y~A4. \href{https://doi.org/10.1002/hec.4523}{DOI 10.1002/hec.4523}.}
 De este supuesto dependen
 la carga de firma y de emisión de recetas (unas 12 por minuto en el pico).
 Si resulta menor, el diseño sobra;
@@ -158,7 +162,7 @@ Perfil de carga del portal de farmacias & Cuándo y cuántas veces se presenta c
 Objetivo «al instante» & p95 $< 2$~s desde el escaneo hasta el resultado en la farmacia, a 10 veces el pico con un solo sitio: objetivo propuesto, a acordar y medir \\
 Lectura del QR con lectores 2D USB & Confirmar qué proporción de las farmacias ya tiene un lector 2D y no solo uno láser 1D; probar lectores comunes en farmacias con distintas distribuciones de teclado y confirmar que el formato del QR use solo caracteres que no cambian entre distribuciones \\
 Firma remota & Confirmar integración, plazos y evidencia del prestador \\
-Apertura de estudios & Primera imagen útil de una serie precargada con p95 $\le 2$~s, radiografía sin precarga con p95 $\le 5$~s y serie de 150~MB con 20~Mbps con p95 $\le 60$~s: objetivos propuestos, a medir. Supone además un 30\,\% de consultas con estudios, sin fuente \\
+Apertura de estudios & Primera imagen útil de una serie preparada en el servidor con p95 $\le 2$~s desde la apertura en consulta confirmada y nivel~0. Radiografía sin preparación previa con p95 $\le 5$~s y serie de 150~MB con 20~Mbps con p95 $\le 60$~s. Se supone que el 30\,\% de las consultas incluye estudios \\
 Transcodificación de estudios & Se supone que una tomografía de 500 cortes se recodifica a HTJ2K en 1 a 2 minutos con 8 núcleos; a medir. Condiciona la CPU de la zona de datos \\
 Cifrado en Ceph RGW & Definir el cifrado del lado del servidor con claves en OpenBao para los \emph{buckets} de estudios, auditoría y respaldos \\
 Protocolos asistenciales y custodia & Validar el consentimiento por acto, la entrega de copias autenticadas, los plazos de guarda y la orientación ante emergencias por jurisdicción \\

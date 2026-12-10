@@ -30,10 +30,12 @@ Las otras tres guías están en esta carpeta: [pablo.md](pablo.md),
       40 ms por tramo al SFU. Boca a oído p95 ≤ 150 ms, jitter < 30 ms y
       ningún congelamiento > 500 ms por consulta.
 - [ ] Disponibilidad: 99,95 % mensual de reservas elegibles con medios
-      cifrados en ambos sentidos dentro de 30 s desde la reserva. Las fallas
-      previas a reservar y la espera se miden por separado. Recuperación de
-      medios tras perder un núcleo: p95 ≤ 10 s, máximo 30 s. RPO 0 para las
-      escrituras clínicas confirmadas ante la pérdida de un sitio.
+      cifrados en ambos sentidos dentro de 30 s desde la reserva. Desde el
+      primer intento se propone 99 % de pedidos elegibles con medios en
+      15 min, con hasta 1.000 pedidos/h y dotación acorde. Los pedidos que
+      no se reservan también cuentan. Recuperación de medios tras perder
+      un núcleo: p95 ≤ 10 s, máximo 30 s. RPO 0 para las escrituras clínicas
+      confirmadas ante la pérdida de un sitio.
 - [ ] Seis funciones en orden: videollamada, historia clínica, emisión de
       recetas, validación en farmacias, estudios e identidad. Atributos:
       seguridad, disponibilidad, rendimiento, tolerancia a fallas,
@@ -220,9 +222,10 @@ Las otras tres guías están en esta carpeta: [pablo.md](pablo.md),
       2,5 Mbps.
 - [ ] Capacidad útil por host (CPU por *worker*, pps, ancho de banda, calidad);
       ejemplo 100 salas por host → 3 hosts por núcleo.
-- [ ] Cómo se arma el presupuesto del sitio: al video se suman el tráfico
-      TURN y al menos 1 Gbps de egreso de estudios. Los 2 Gbps por sitio
-      son un mínimo supuesto; medir relays y estudios concurrentes.
+- [ ] Presupuesto por núcleo: 0,92 Gbps por sentido de medios, hasta otros
+      0,92 por tramos públicos adicionales de relay y 1 Gbps agregado por
+      sentido para estudios. Se proponen 4 Gbps útiles simétricos por sitio
+      aun con una ruta caída. El relay local también carga la red interna.
 - [ ] Presupuesto de descarga de estudios por nivel del video (tabla de
       `estudios durante la consulta`): lo defendés junto con Lucas.
 

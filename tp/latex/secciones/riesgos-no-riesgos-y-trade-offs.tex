@@ -52,7 +52,7 @@ La Red Nacional cubre poco o la inscripción como dominio se demora & Alta / med
 Los estudios y sus derivados ocupan más espacio que la proyección de 630~TB útiles en dos copias & Media / medio & Medir tamaños y proporción de consultas con estudios, verificar margen por sitio y ampliar Ceph antes del límite. \textit{Estudios} \\
 Un aporte del paciente está adulterado o es de otra persona & Media / medio & Se marca como no verificado, se avisa si los datos no coinciden y el médico puede rechazarlo con motivo auditado. \textit{Estudios} \\
 Los plazos de 2, 5 y 15~minutos no resultan adecuados en la práctica asistencial & Media / medio & Los de 2 y 5~min son supuestos y el de 15~min una decisión con validación asistencial pendiente; se ajustan con las reconexiones observadas y la dotación médica. \textit{Admisión} \\
-Al perder el primario se pierden las últimas transiciones de admisión sin replicar & Baja / medio & El latido y los eventos de medios retenidos las reconstruyen; en el peor caso, el paciente vuelve a pedir atención. \textit{Admisión} \\
+Al perder el primario se pierden transiciones de admisión sin replicar & Baja / medio & Se conserva la asignación que confirma el nuevo primario. Si faltan la reserva y la confirmación se cierra la sala huérfana. Si tampoco queda el pedido, el paciente vuelve a solicitar atención. \textit{Admisión} \\
 \bottomrule
 \end{xltabular}}
 

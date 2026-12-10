@@ -218,7 +218,7 @@ legalmente restringido se verifica en REFEPS antes de emitir.
    farmacia, y *timeouts*.
 1. **Escaneo.** La SPA lee el QR con el lector 2D o la cámara y envía la CUIR y el hash
    (`POST /recetas/validar`). `validacion` llama a `consultar_por_hash` en la
-   réplica local. Si no aparece, reintenta una vez contra el primario. Si
+   réplica local para obtener el documento. Si no aparece, consulta el primario. Si
    el primario confirma que la receta no está registrada, responde
    `NO_EMITIDA` sin abrir ningún PDF. Si solo se dispone de una réplica
    atrasada, la ausencia por sí sola deja la vigencia sin confirmar. La
@@ -234,14 +234,18 @@ legalmente restringido se verifica en REFEPS antes de emitir.
    debe ser igual a `prescriptor_cuil`, la CUIR del PDF a la del registro, y
    el `tipo_firma` debe coincidir.
 3. **Reglas.** La política de la jurisdicción controla el `tipo_firma`
-   admitido y la vigencia. La función `validar` registra la auditoría (quién,
+   admitido. Aun cuando la réplica tenga el documento, `validar` consulta el
+   estado en el primario autorizado, verifica el documento asociado y
+   serializa la lectura con las anulaciones. En la misma transacción registra la auditoría (quién,
    qué farmacia, qué receta, cuándo, `policy_version` y el reporte DSS) y
    deja en el outbox el aviso al paciente.
 4. **Resultado.** La SPA muestra por separado la verificación de la firma
    digital y el estado de la receta (`emitida`, `anulada`, `vencida` o
-   `suspendida`). Si la firma se verifica y la réplica atrasada impide
-   confirmar el estado actual, muestra **«Firma digital verificada · Vigencia
-   sin confirmar»**. El resultado **«Vigente»** requiere un estado confirmado
+   `suspendida`). Si la firma se verifica y el primario no confirma la
+   transacción, se exige primero la auditoría y el aviso con dos acuses
+   locales de JetStream. La disponibilidad del PDF en la réplica permite
+   comprobar la firma. En ese caso se muestra **«Firma digital verificada
+   · Vigencia sin confirmar»**. El resultado **«Vigente»** requiere un estado confirmado
    con datos actualizados y el cumplimiento de la política de validación.
    Si la política lo exige (controlados), el farmacéutico verifica el DNI
    del portador.
@@ -300,7 +304,7 @@ legalmente restringido se verifica en REFEPS antes de emitir.
 | Solo lectura | Desde el rol de PG de `validacion`: `SELECT`, `INSERT` o `UPDATE` sobre tablas | 0 éxitos | [Descomposición](descomposicion-del-sistema.md) |
 | "Al instante" | Escaneo a resultado en la SPA, a 10× el pico con un solo sitio y la API del médico en paralelo | p95 < 2 s (a acordar); sin degradar la p95 del médico | Supuesto derivado de PR-001, p. 2 |
 | Continuidad | Validar con la base sin quórum | Sigue validando con auditoría diferida; 0 validaciones sin auditoría | [Identidad](identidad-y-control-de-acceso.md) |
-| Firma verificada con vigencia incierta | Simular una réplica atrasada que todavía figura como `emitida` aunque el primario registró una anulación. Repetir con la receta ausente de la réplica y el primario inaccesible | Se muestra «Firma digital verificada · Vigencia sin confirmar» si se pudo comprobar la firma. La ausencia en la réplica sola tampoco se informa como `NO_EMITIDA` | Elección |
+| Firma verificada con vigencia incierta | Simular una réplica atrasada que todavía figura como `emitida` aunque el primario registró una anulación. Validar con el primario disponible y después aislarlo. Repetir sin documento y sin quórum de auditoría | Con primario se informa «Anulada». Sin primario y con firma comprobada, «Firma digital verificada · Vigencia sin confirmar». Sin documento, «Vigencia sin confirmar». Sin auditoría, rechazo | Elección |
 | Sin egreso | Inspección de red de la DMZ | 0 llamadas externas | [Custodia](custodia-de-claves-y-firma-de-recetas.md) |
 | Trazabilidad | Validaciones con `policy_version`, reporte DSS y auditoría | 100 % | [Identidad](identidad-y-control-de-acceso.md) |
 | Aviso al paciente | Validaciones que generan el aviso | 100 % | Elección |

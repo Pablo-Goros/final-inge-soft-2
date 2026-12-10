@@ -136,7 +136,7 @@ y la política de confirmación define el RPO clínico ante un solo sitio.
 | Validación de farmacias | Portal propio. La respuesta depende de la evidencia de firma y del registro de auditoría | Pendiente para auditoría degradada | Por medir | Por acordar según la política de evidencia y auditoría durante la promoción |
 | Identidad (Keycloak) | Activo-activo sobre la misma base | 0 | < 30 s | Logins ≤ 60 s; consultas en curso: 0 |
 | Estudios (Orthanc + Ceph RGW, propuestos) | Tránsito local y copia definitiva en ambos sitios para confirmar | 0 para aportes incorporados, según la propuesta de estudios. El tránsito puede requerir otra subida | Por validar | Lectura ≤ 60 s, supuesto |
-| Eventos (NATS JetStream) | Un clúster R=3 por sitio, *gateways* y espejo asíncrono | Recuperación desde el outbox retenido; medir atraso del espejo | atraso < 5 s | atraso ≤ 2 min |
+| Eventos clínicos (NATS JetStream) | Un clúster R=3 por sitio, *gateways* y espejo asíncrono | Recuperación desde el outbox retenido; medir atraso del espejo | atraso < 5 s | Drenaje ≤ 2 min desde que vuelven el destino y el outbox, con hasta 1.000 eventos pendientes |
 | Secretos (OpenBao) | 3 votantes en A y 2 no votantes en B | 0 | < 30 s | ≤ 30 min, recuperación manual sin cortar consultas |
 | Firma (HSM) | Dos HSM por sitio | según [custodia](custodia-de-claves-y-firma-de-recetas.md) | — | — |
 
@@ -284,4 +284,6 @@ se bloquee si el sobreviviente también pierde el testigo.
 | Cadena Merkle tras failover y failback | 0 huecos | [identidad](identidad-y-control-de-acceso.md) |
 | Escaneo del árbol etcd en CI | 0 secretos | regla de la plataforma |
 | Inventario y asignación de SFU/TURN | 0 nodos de medios habilitados fuera de Argentina | requisitos de producto |
-| SLO mensual | Ingreso técnico a consulta ≥ 99,95 % desde la reserva clínica bajo red cubierta. Se informan espera, interrupciones, recuperación y cierres aparte | supuesto; operaciones completadas (EXT-001, «Calidad») |
+| SLO mensual | Medios en ≤ 30 s para ≥ 99,95 % de las reservas elegibles desde la transición a Reservada. Desde el primer intento, ≥ 99 % de los pedidos elegibles con medios en ≤ 15 min, hasta 1.000 pedidos/h con dotación acorde | Objetivos propuestos |
+| Drenaje de eventos clínicos | Con 1.000 mensajes pendientes y llegadas de 200/min, verificar 20 eventos/s aplicados en destino y un único efecto por identificador. Medir ≤ 2 min desde la disponibilidad del destino y del outbox hasta aplicar el último pendiente | Supuesto de cinco minutos de corte a carga de referencia |
+| Capacidad de Internet por núcleo | Probar 4 Gbps simétricos útiles aun con una ruta caída. Presupuesto de 0,92 Gbps/sentido de medios, hasta otros 0,92 de relay con tramo público adicional y 1 Gbps/sentido agregado para estudios. Si la red pública lleva réplicas, se calcula esa carga además | Supuesto conservador |

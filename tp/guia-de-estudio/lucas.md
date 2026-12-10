@@ -30,10 +30,12 @@ Las otras tres guías están en esta carpeta: [pablo.md](pablo.md),
       40 ms por tramo al SFU. Boca a oído p95 ≤ 150 ms, jitter < 30 ms y
       ningún congelamiento > 500 ms por consulta.
 - [ ] Disponibilidad: 99,95 % mensual de reservas elegibles con medios
-      cifrados en ambos sentidos dentro de 30 s desde la reserva. Las fallas
-      previas a reservar y la espera se miden por separado. Recuperación de
-      medios tras perder un núcleo: p95 ≤ 10 s, máximo 30 s. RPO 0 para las
-      escrituras clínicas confirmadas ante la pérdida de un sitio.
+      cifrados en ambos sentidos dentro de 30 s desde la reserva. Desde el
+      primer intento se propone 99 % de pedidos elegibles con medios en
+      15 min, con hasta 1.000 pedidos/h y dotación acorde. Los pedidos que
+      no se reservan también cuentan. Recuperación de medios tras perder
+      un núcleo: p95 ≤ 10 s, máximo 30 s. RPO 0 para las escrituras clínicas
+      confirmadas ante la pérdida de un sitio.
 - [ ] Seis funciones en orden: videollamada, historia clínica, emisión de
       recetas, validación en farmacias, estudios e identidad. Atributos:
       seguridad, disponibilidad, rendimiento, tolerancia a fallas,
@@ -92,18 +94,19 @@ Las otras tres guías están en esta carpeta: [pablo.md](pablo.md),
       que informa el evento de medios; evento *reconectada*.
 - [ ] Saturación: 15 min sin capacidad → cierre con causa y aviso. Margen
       agotado: el pedido espera y no se reofrece.
-- [ ] Explicar qué mide Disponibilidad desde la reserva y qué ocurre con
-      los pedidos que nunca llegan a reservarse. El 99,95 % usa las reservas
-      elegibles. La espera y la admisión previa se miden aparte.
+- [ ] Distinguir el 99,95 % desde la reserva y el 99 % propuesto desde el
+      primer intento. El segundo incluye a quienes nunca llegan a una
+      reserva y las sondas externas detectan cortes completos del ingreso.
 - [ ] **Punto crítico:** repasar los ensayos (50 médicos
       sobre 250 pedidos; evento tardío; orquestador muerto; cortes a 1:50/2:10 y
       4:50/5:10; sala movida durante pausa; base sin quórum 2 min; primario
       muerto; saturación 16 min; *cookie* rechazada por las API clínicas).
-- [ ] Admisión con sitio caído: `synchronous_commit = local`, RPO de segundos de
-      cola, promoción ≤ 60 s como supuesto. Justificación de por qué no
-      exigir copia remota. El evento `establecida` solo confirma si sigue
-      vigente la reserva y coincide el intento. Preparar el caso en que
-      el nuevo primario haya perdido la reserva o falte también el evento.
+- [ ] Admisión con sitio caído: `synchronous_commit = local`, posible
+      pérdida de transiciones sin replicar y promoción ≤ 60 s como supuesto.
+      El evento `establecida` solo confirma con reserva vigente y mismo
+      intento. Si falta la reserva y la confirmación, se cierra la sala
+      huérfana, se revocan sus permisos y se libera al médico. Se conserva
+      el pedido si sobrevivió. Si se perdió, el paciente pide otra vez.
 
 ## 3. Historia clínica
 
@@ -173,8 +176,10 @@ Las otras tres guías están en esta carpeta: [pablo.md](pablo.md),
       copia (queda como evolución), **O4 bus primero y subida del paciente**.
 - [ ] **Entrega:** E1 OHIF + DICOMweb estático (HTJ2K) con precarga (elegida) vs
       E2 *render* en servidor vs E3 visor como pista de video por el SFU.
-- [ ] **Almacenamiento:** Ceph RGW (S3 + Object Lock). Descartados: MinIO
-      (comunitaria archivada el 25/4/2026), SeaweedFS, Garage. La copia en dos
+- [ ] **Almacenamiento:** Ceph RGW (S3 + Object Lock) compartido con auditoría
+      y respaldos. MinIO comunitario está archivado, Garage no cubre las
+      operaciones requeridas y SeaweedFS queda como alternativa con modo
+      de retención *compliance*. La copia en dos
       sitios la hace la plataforma porque la replicación de Ceph es asíncrona.
 - [ ] **Espera de subidas:** *bucket* de tránsito en Ceph (sin réplica, borrado
       automático) vs Redis (memoria, tope 512 MB). Subida reanudable con **tus**.
@@ -194,20 +199,19 @@ Las otras tres guías están en esta carpeta: [pablo.md](pablo.md),
 - [ ] Cuarentena en *sandbox* sin red (bubblewrap, seccomp), DCMTK, preámbulo
       en cero, listas blancas, rasterizado de PDF/imagen,
       ClamAV, OpenJPH; DNI que no coincide → aviso y decide el médico.
-- [ ] Zonas: el texto de arquitectura ubica `ingesta-estudios` y
+- [ ] Zonas: arquitectura e inventario ubican `ingesta-estudios` y
       `frente-estudios` en aplicaciones, detrás del ingreso. Orthanc y
-      Ceph quedan sin ruta desde Internet, en datos. Cruzar esta ubicación
-      con el inventario físico para preparar la defensa.
+      Ceph quedan sin ruta desde Internet, en datos.
 - [ ] Prioridad del video: presupuesto cada 2 s atado a la escalera,
       *token bucket* en el visor, `limit_rate` de respaldo; subida del paciente
       pausada si baja el video. Tabla de presupuesto por nivel (la defendés con
       Mateo).
 - [ ] **Punto crítico (estudios durante la consulta):** el servidor prepara
-      durante la espera. El flujo de estudios describe una precarga en el
-      visor desde la reserva y la política difiere la lectura clínica hasta
-      confirmar. Preparar qué puede preparar el servidor y qué permiso
-      necesita el visor. Al cerrar, 403 en ≤ 1 s y caché borrada.
-- [ ] Objetivos de imágenes: primera imagen útil precargada p95 ≤ 2 s,
+      los derivados durante la espera y la reserva. El visor carga solo
+      recursos estáticos antes de confirmar. Después, la API autoriza con
+      OPA y audita la apertura por serie. Al cerrar, 403 en ≤ 1 s y caché borrada.
+- [ ] Objetivos de imágenes: primera imagen útil de una serie preparada en el
+      servidor p95 ≤ 2 s desde la apertura, con consulta confirmada y nivel 0,
       radiografía sin precarga p95 ≤ 5 s y serie de 150 MB en 20 Mbps
       p95 ≤ 60 s. Son objetivos a medir.
 

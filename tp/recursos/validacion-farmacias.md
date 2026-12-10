@@ -1,29 +1,34 @@
 # Secuencia de validación de firma en farmacias
 
 ```mermaid
+%% salida: validacion-farmacias-secuencia.png
+%%{init: {"sequence": {"messageMargin": 22, "noteMargin": 6, "boxMargin": 6, "height": 54}}}%%
 sequenceDiagram
     participant Farma as Farmacéutico
     participant Portal as Portal de<br/>farmacias
     participant Validacion as validacion
-    participant Registro as Registro<br/>de recetas
+    participant Replica as Réplica
+    participant Primario as Primario de recetas
     participant JetStream
 
-    Farma->>Portal: Ingresa con WebAuthn
-    Farma->>Portal: Escanea el QR
+    Farma->>Portal: WebAuthn y QR
     Portal->>Validacion: Envía CUIR y hash
-    Validacion->>Registro: Busca el PDF y su estado
-    Registro-->>Validacion: PDF y estado disponible
-    Note over Validacion,Registro: validacion verifica el PDF con EU DSS<br/>y aplica la política
-    alt Registro con escritura
-        Validacion->>Registro: Guarda auditoría y aviso
-        Registro-->>Validacion: Confirma el registro
-    else Registro en solo lectura
-        Validacion->>JetStream: Guarda la auditoría
-        JetStream-->>Validacion: Acuse de dos réplicas locales
+    Validacion->>Replica: Busca PDF registrado
+    opt La réplica no tiene el documento
+        Validacion->>Primario: Busca el PDF
     end
-    Validacion-->>Portal: Resultado y estado disponibles
-    Portal-->>Farma: Muestra firma y vigencia
+    Note over Validacion,Replica: Si hay PDF, verifica firma y política.
+    Validacion->>Primario: Comprueba estado, audita y avisa
+    alt El primario confirma la transacción
+        Primario-->>Validacion: Estado y auditoría confirmados
+    else El primario no confirma
+        Validacion->>JetStream: Registra resultado degradado y auditoría
+        JetStream-->>Validacion: Resultado del acuse local
+        Note over Validacion,JetStream: Con dos acuses informa vigencia sin confirmar.<br/>Si falta auditoría, rechaza.
+    end
+    Validacion-->>Portal: Resultado
+    Portal-->>Farma: Muestra el resultado
 ```
 
-La secuencia muestra el caso en que se encuentra el PDF en el registro.
-El resultado solo se muestra una vez confirmada la auditoría.
+La réplica puede suministrar el documento. Para afirmar su vigencia se
+requiere el resultado del primario autorizado con la auditoría confirmada.

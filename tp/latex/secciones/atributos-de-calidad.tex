@@ -22,9 +22,21 @@ Una reserva solo se traduce en atención cuando el médico y el
 paciente logran ingresar y conversar. El objetivo mensual es que al menos
 el 99,95\,\% de las reservas con ambos clientes disponibles, compatibles y
 con una ruta utilizable permita intercambiar medios cifrados en ambos
-sentidos dentro de 30~s desde la reserva. Se cuenta cada reserva
-elegible una vez, incluidos los intentos fallidos. La espera en cola y
-las fallas previas a la reserva se miden por separado.
+sentidos dentro de 30~s desde la transición a \emph{Reservada}. Se
+cuenta cada reserva elegible una vez, incluidos los intentos fallidos.
+Los relojes de ambos indicadores siguen corriendo durante los cortes.
+
+Para cubrir también la admisión, se propone que al menos el 99\,\% mensual
+de los pedidos elegibles llegue a intercambiar medios cifrados en ambos
+sentidos dentro de 15~minutos desde el primer intento de pedir atención.
+El escenario de diseño supone hasta 1.000 pedidos por hora, dotación
+para ese caudal y clientes compatibles con una ruta utilizable. El
+ingreso registra el intento con un identificador opaco, antes de llegar
+a la cola. Los reintentos conservan el identificador y la hora inicial.
+Un pedido elegible rechazado por la plataforma, sin reserva o sin medios
+al vencer el plazo cuenta como incumplimiento. Los abandonos se informan
+como causa. Las sondas externas intentan ingresar por ambos núcleos y
+miden los cortes en los que ni siquiera el ingreso registra pedidos.
 
 \subsection{Rendimiento}
 
@@ -32,9 +44,10 @@ La demora y los congelamientos dificultan la conversación y pueden demorar
 una decisión clínica. Con 200 consultas en el perfil nominal, se espera
 una latencia boca a oído de hasta 150~ms en el percentil~95 por sentido,
 jitter RTP de recepción inferior a 30~ms en ambos clientes y ningún
-congelamiento superior a 500~ms por consulta. Abrir una serie precargada
-debe mostrar la primera imagen útil en hasta 2~s en el percentil~95 sin
-degradar la llamada. En farmacia, el objetivo es mostrar el resultado
+congelamiento superior a 500~ms por consulta. Al abrir una serie ya
+preparada en el servidor desde una consulta confirmada, el visor debe
+mostrar la primera imagen útil en hasta 2~s en el percentil~95, con
+presupuesto de descarga de nivel~0 y sin degradar la llamada. En farmacia, el objetivo es mostrar el resultado
 en menos de 2~s en el percentil~95 desde el escaneo, con un sitio activo,
 120 validaciones por minuto y evidencia de firma disponible. Un PDF
 alterado debe rechazarse.

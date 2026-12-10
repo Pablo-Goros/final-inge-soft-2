@@ -232,10 +232,10 @@ confirmación clínica. Se comprueban con los ensayos de cada plano.
     \midrule
     Medios (SFU, TURN) & No aplica; la sala se recrea & $p_{95}\leq10$~s y máximo de 30~s para las salas del sitio caído \\
     Señalización y orquestador & No aplica; el cliente reconstruye & 5~s o menos (supuesto) \\
-    Admisión (cola y consulta) & Unos segundos de transiciones; se reconstruyen con el latido y JetStream & Promoción de Patroni en 60~s o menos (supuesto) \\
+    Admisión (cola y consulta) & Pueden perderse transiciones sin replicar. Solo se concilian intentos cuya reserva todavía exista y esté vigente & Promoción de Patroni en 60~s o menos (supuesto) \\
     Historia clínica, recetas y auditoría & 0 para lo confirmado & Lectura tras 60~s o menos; escrituras nuevas solo con copia remota \\
     Estudios & 0 para lo incorporado & Lectura en 60~s o menos (supuesto) \\
-    Eventos (JetStream) & Se republica desde el \emph{outbox} & Atraso de 2~min o menos (supuesto) \\
+    Eventos clínicos (JetStream) & Se republica desde el \emph{outbox} & Hasta 2~min de drenaje tras restablecer el servicio, para un atraso de hasta 1.000 eventos (supuesto) \\
     Secretos (OpenBao) & 0 & Hasta 30~min con recuperación manual si cae el sitio con los votantes \\
     Corrupción lógica (PITR) & 1~min o menos & 4~h o menos \\
     \bottomrule
@@ -357,11 +357,28 @@ a confirmar con las mediciones de capacidad de medios.
   \item \textbf{Almacenamiento de estudios:} unos 315~TB útiles por sitio
         a 10~años (630~TB con las dos copias); el tamaño del clúster Ceph
         surge de ese valor.
-  \item \textbf{Red por sitio:} unos 0,9~Gbps de video por sentido en el
-        pico más al menos 1~Gbps de egreso de estudios, de modo que cada
-        sitio necesita un enlace de internet de al menos 2~Gbps
-        (supuesto), a lo que se suma el tráfico de TURN.
 \end{itemize}
+
+\paragraph{Red por sitio.}
+Para 200 salas se presupuestan \(2 \times 200 \times 2~\mathrm{Mbps}
+\times 1{,}15 = 0{,}92~\mathrm{Gbps}\) por sentido para medios.
+Cuando TURN y el SFU comparten sitio, el tramo de relay hacia el SFU
+consume red interna. Como envolvente conservadora se reservan otros
+0,92~Gbps por sentido si los relays asignados agregan un tramo que cruza
+la red pública del núcleo. Se limitan por sitio las subidas y las
+descargas de estudios a 1~Gbps agregado en cada sentido. La estimación
+total concurrente es 2,84~Gbps por sentido.
+
+Se propone contratar 4~Gbps simétricos útiles por núcleo, disponibles
+también al perder una ruta de ingreso. Quedan 1,16~Gbps por sentido de
+margen para señalización, tráfico web y variación sobre el perfil
+nominal. Si la replicación por WireGuard comparte un circuito, se
+presupuesta su tráfico además de esta envolvente. La aceptación combina
+200 salas a 720p30, rutas directas y el máximo de relays configurado,
+hasta 60 visores, hasta 75 subidas y la pérdida alternada de los
+enlaces. Se comprueba que la red sostenga los objetivos de medios.
+La plataforma limita primero las nuevas transferencias de estudios y
+la admisión si se agota el margen para proteger las llamadas en curso.
 
 \subsection{Inventario de despliegue por zona}
 

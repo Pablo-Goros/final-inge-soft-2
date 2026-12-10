@@ -603,22 +603,38 @@ compatible. El QR usa caracteres neutros y la SPA detecta un formato
 inválido. La cámara con \texttt{@zxing/browser} y el ingreso manual
 cubren los puestos sin lector compatible.
 
-Al escanear, \comp{validacion} consulta primero la réplica y, si falta
-el registro, el primario. Las funciones de consulta corren en la réplica;
-\texttt{validar} escribe en el primario y, si no está disponible, la
-auditoría se confirma en JetStream y se relaya después. Contrasta CUIR y hash; si se ingresa a mano,
-valida el DNI sin revelar si la receta existe. EU DSS comprueba las
+Al escanear, \comp{validacion} busca el documento por CUIR y hash.
+La réplica puede entregar el PDF registrado, cuya identidad se
+comprueba por hash. Si no lo encuentra, se consulta al primario
+autorizado por Patroni. En el ingreso manual se verifica también
+el DNI sin revelar si la receta existe. EU DSS comprueba las
 revisiones firmadas, los anclajes locales, el sello de tiempo y la
 evidencia de revocación exigida por la política. CUIL, CUIR y tipo de
 firma deben coincidir con el registro. En recetas controladas se
 verifica además el DNI de quien las presenta. El reporte DSS, la
-versión de política y la identidad de la farmacia quedan en la
-auditoría. El aviso al paciente sale por outbox en operación normal.
+versión de política y la identidad de la farmacia quedan en la auditoría.
+
+En cada validación, aunque la réplica tenga la receta, \texttt{validar}
+comprueba su estado en el primario autorizado y registra el resultado y
+el aviso en una transacción. Se comprueba el documento asociado y se
+serializa la lectura del estado con las anulaciones de esa receta.
+El estado informado corresponde a esa comprobación. Una anulación ya
+confirmada en el primario prevalece sobre cualquier estado de la réplica.
+Se muestra \emph{No emitida} solo cuando el primario confirma la
+ausencia, o como respuesta indistinguible a un DNI incorrecto verificado.
+
+Si falta el primario o la transacción no se confirma, el portal usa la
+réplica solo como evidencia del documento. Si puede verificarlo, indica
+\emph{Firma digital verificada}, con \emph{Vigencia sin confirmar}.
+Si tampoco tiene el documento, indica \emph{Vigencia sin confirmar}.
+Para responder en este modo exige primero dos acuses locales de
+JetStream para la auditoría y el aviso. Se rechaza la validación ante
+una firma inválida, evidencia obligatoria faltante o auditoría sin confirmar.
 
 \begin{figure}[H]
   \centering
-  \includegraphics[width=\textwidth,height=0.55\textheight,keepaspectratio]{validacion-farmacias-secuencia.png}
-  \caption{Secuencia de validación cuando se encuentra el PDF en el registro.}
+  \includegraphics[width=\textwidth,height=0.70\textheight,keepaspectratio]{validacion-farmacias-secuencia.png}
+  \caption{Validación de firma y consulta del estado en el primario.}
 \end{figure}
 
 \begin{table}[H]
@@ -657,11 +673,7 @@ auditoría. El aviso al paciente sale por outbox en operación normal.
 \end{table}
 
 
-El portal separa firma de vigencia cuando consulta una réplica atrasada
-y exige dos acuses locales de JetStream para auditar y avisar antes de
-responder. Si falta auditoría o la firma es inválida, rechaza la
-validación; una ausencia en la réplica no prueba que la receta no fue
-emitida. El límite de recursos devuelve 422 ante un PDF fuera de
+El límite de recursos devuelve 422 ante un PDF fuera de
 presupuesto y 503 con \texttt{Retry-After} al saturar el pool, que está
 aislado de la API clínica. Un paquete de políticas o anclajes inválido
 impide activar la versión nueva. La operación requiere mantener la
@@ -678,9 +690,12 @@ azul-verde del rol de validación.
         sobre tablas desde el rol de \comp{validacion} dan 0 éxitos.
   \item Continuidad: con la base sin quórum sigue validando con auditoría
         diferida, con 0 validaciones sin auditoría.
-  \item Vigencia incierta: con una réplica atrasada se muestra «Firma
-        digital verificada \textperiodcentered{} Vigencia sin confirmar», y
-        la ausencia en la réplica sola no se informa como «No emitida».
+  \item Anular en el primario y demorar la réplica que aún indica
+        «vigente». Con primario se informa «Anulada». Aislar el
+        primario y repetir: si el PDF se verifica, se informa «Firma
+        digital verificada \textperiodcentered{} Vigencia sin confirmar».
+        Sin documento en la réplica y sin primario se informa «Vigencia
+        sin confirmar». Sin acuses de auditoría se rechaza.
   \item Sin egreso: la inspección de red de la DMZ registra 0 llamadas
         externas.
   \item Trazabilidad y aviso: el 100\,\% de las validaciones tiene versión
@@ -726,7 +741,7 @@ Magnitud & Valor & Origen \\
 \endhead
 Visores abiertos en el pico & $\approx 60$ & 30\,\% de las consultas con estudios (supuesto sin fuente; con atención mayormente aguda, probablemente menos) \\
 Tamaño de un estudio & 150~MB de promedio & Radiografía 10--30~MB, tomografía 100--500~MB, resonancia 50--300~MB (conocimiento general) \\
-Egreso sin precarga & $\approx 0{,}6$~Gbps en total & 60 visores que descargan 150~MB en 2 minutos (ventana supuesta); un sitio lo absorbe solo si cae el otro, y un enlace de 10~GbE por sitio sobra \\
+Egreso de estudios & $\approx 0{,}6$~Gbps en total & 60 visores que descargan 150~MB en 2 minutos (ventana supuesta). Cada sitio reserva 1~Gbps de presupuesto agregado para estudios cuando opera solo \\
 Almacenamiento & 31,5~TB/año; 630~TB en 10 años con la copia en los dos sitios & 700.000 consultas, 30\,\% con estudios, 150~MB y $f \approx 100$\,\%. Con 15\,\% y 50~MB serían unos 100~TB en 10 años, también con la copia; se usa la cifra conservadora. Es capacidad útil: la redundancia interna de Ceph y los derivados la aumentan \\
 Estudios que el bus no trae ($f$) & $\approx 100$\,\% de las imágenes; $\approx 88$\,\% de los informes & Supuesto de cobertura efectiva y proporción de datos que transporta la red \\
 \bottomrule
@@ -748,12 +763,19 @@ llamada. Se acepta tener imágenes en memoria del cliente, con CSP,
 indexa la ingesta y permanece fuera de la lectura; dcm4chee-arc agrega
 WildFly, LDAP y funciones de PACS ajenas al alcance.
 
-Ceph RGW autooperado cubre la API S3 y la retención con Object Lock. Se
-prefiere frente a MinIO, más simple de operar pero cuya edición
-comunitaria se archivó el 25 de abril de 2026 y se declara sin
-mantenimiento (inadmisible para custodiar datos clínicos 10 años), y frente
-a SeaweedFS y Garage, cuyo soporte de Object Lock con retención es parcial o
-inexistente (conocimiento general, a verificar); exige operar un clúster por sitio y confirmar las dos
+Ceph RGW autooperado cubre la API S3 y la retención con Object Lock.\footnote{%
+Ceph, \href{https://docs.ceph.com/en/squid/radosgw/s3/bucketops/}{operaciones
+S3 sobre buckets} y \href{https://docs.ceph.com/en/squid/radosgw/multisite/}{replicación entre sitios}.}
+La edición comunitaria de MinIO quedó archivada y sin mantenimiento.
+Garage indica que carece de las operaciones de Object Lock requeridas.
+SeaweedFS sí documenta retención en modo \emph{compliance} y queda como
+alternativa. Se prioriza Ceph para usar el mismo almacenamiento protegido
+en estudios, auditoría y respaldos. El ensayo debe probar el bloqueo de
+borrado y la recuperación de objetos protegidos tras perder un sitio.\footnote{%
+\href{https://github.com/minio/minio}{Repositorio comunitario de MinIO},
+\href{https://garagehq.deuxfleurs.fr/documentation/reference-manual/s3-compatibility/}{matriz S3 de Garage}
+y \href{https://github.com/seaweedfs/seaweedfs/wiki/S3-Object-Lock-and-Retention}{retención en SeaweedFS}.}
+Ceph exige operar un clúster por sitio y confirmar las dos
 copias desde la aplicación, dado que su réplica es asíncrona. El tránsito
 local de archivos de hasta 1~GB usa disco en Ceph y no Redis, que los
 guardaría en memoria, con un tope de 512~MB por valor (a verificar), y
@@ -1169,7 +1191,16 @@ transacción de PostgreSQL. El proceso \comp{relay-outbox} publica en
 JetStream y puede volver a hacerlo si pierde el acuse. Los consumidores
 deduplican por identificador; los mensajes llevan referencias opacas y
 los consumidores autorizados consultan los datos por su canal. El
-espejo asíncrono puede atrasarse. El estado que autoriza un destino de
+espejo asíncrono puede atrasarse. Se propone recuperar hasta 1.000 eventos
+clínicos en 2~minutos desde que vuelven a estar disponibles el flujo de
+destino y el outbox. Son 5~minutos de corte al ritmo estimado de
+200~eventos por minuto. Con un caudal probado de 20~eventos por segundo
+publicados y aplicados en destino, descontar las nuevas llegadas deja
+unos 16,7~eventos por segundo para el atraso. Se estima un minuto para
+drenar y se reserva el otro para detectar, seleccionar y republicar
+los faltantes. El ensayo mide desde la recuperación hasta que el
+consumidor aplica el último evento pendiente, sin duplicar efectos.
+Un atraso mayor activa una alerta y sigue en recuperación. El estado que autoriza un destino de
 sala se conserva en el etcd de medios. El ensayo corta JetStream tras
 confirmar una escritura, lo repone y comprueba que se recuperen los
 eventos pendientes. También se pierde el acuse de publicación y se
@@ -1295,7 +1326,18 @@ contratos se verifican por HTTP y NATS, con mensajes versionados
 y sin acceso desde medios a tablas clínicas.
 
 El núcleo usa Temurin~25 (GPLv2 con Classpath Exception) y Spring
-Boot~4.0 con Spring MVC, Security y JDBC. Spring Modulith~2.0
+Boot~4.0 con Spring MVC, Security y JDBC. MVC mantiene el modelo de
+ejecución imperativo de JDBC, la firma remota y el procesamiento de PDF.
+Spring WebFlux aporta entrada no bloqueante, pero conservar esas
+dependencias exigiría aislar la ejecución bloqueante. Quarkus REST también
+admite endpoints bloqueantes. Exigiría adoptar otro conjunto de
+integraciones y reemplazar en CI las comprobaciones de módulos que ya
+ofrece Spring Modulith. El tiempo de arranque no guía la elección:
+las instancias son persistentes y el costo se evalúa con la carga
+concurrente y el aislamiento del validador.\footnote{%
+Spring Framework, \href{https://docs.spring.io/spring-framework/reference/web/webflux/new-framework.html}{comparación de MVC y WebFlux}.
+Quarkus, \href{https://quarkus.io/guides/rest/}{modelo de ejecución de Quarkus REST}.}
+Spring Modulith~2.0
 (Apache~2.0) permite mantener transacciones locales y comprobar
 dependencias y ciclos entre módulos en integración continua. El rol
 \comp{validacion} comparte esa base y

@@ -86,11 +86,30 @@ cierre de la consulta, junto con su auditoría. Así, con un sitio caído,
 el sitio sobreviviente sigue admitiendo consultas. El costo es que, si
 se pierde el nodo primario, pueden perderse las últimas transiciones de
 admisión que no llegaron a replicarse. En ese caso el latido del cliente
-devuelve el estado que conoce el nuevo primario. Una consulta en curso
-cuya confirmación se perdió vuelve a confirmarse con el evento
-\emph{establecida}, que sigue retenido en JetStream, y un pedido perdido
-obliga al paciente a volver a pedir atención. No se pierde ningún dato
-clínico, porque esos siguen exigiendo la copia remota. Exigir copia remota
+devuelve el estado que conoce el nuevo primario. Se distinguen tres casos:
+
+\begin{itemize}[nosep]
+  \item Si el primario conserva la consulta confirmada o en pausa,
+        se conserva el médico asignado. Los clientes retoman con el
+        destino y la generación autorizados, aunque falte el evento histórico.
+  \item Si se perdió la confirmación y queda una reserva vigente, se
+        reproduce \emph{establecida} solo si está disponible y coincide
+        con el intento. Si el evento falta, puede recibirse una confirmación
+        nueva de medios de ese intento mientras la reserva sigue vigente.
+        Al vencer, el pedido vuelve a la cola y se libera al médico.
+  \item Si falta la reserva o ya corresponde a otro intento, ningún evento
+        reconstruye la asignación anterior. Se cierra la sala huérfana y se
+        revocan sus permisos. Si existe el pedido, se aplica su estado en el
+        primario: un pedido en espera conserva su antigüedad y una asignación
+        nueva sigue vigente. Si falta el pedido, se avisa al paciente que
+        debe solicitar atención otra vez. El médico del intento perdido
+        queda libre. Un borrador clínico se conserva cifrado para seguimiento
+        y queda fuera de cualquier otra consulta.
+\end{itemize}
+
+Mientras se concilia, las API suspenden el acceso clínico de los intentos
+sin confirmación en el primario promovido. Los datos clínicos ya confirmados
+se conservan por la exigencia de copia remota. Exigir copia remota
 también a la admisión suspendería todas las consultas nuevas al caer un
 sitio, lo que impediría continuar la atención bajo demanda.
 
@@ -132,7 +151,9 @@ Las pruebas inyectan las fallas durante la reserva, la preparación de la sala y
   \item Se mueve la sala al SFU de reserva durante la pausa. El cliente se reconecta al destino de la generación vigente.
   \item Se quita el quórum de la base durante 2~minutos. 0 admisiones nuevas, 0 llamadas cortadas; los pacientes desconectados conservan su lugar al volver el quórum.
   \item Se apaga el sitio de la réplica remota con la cola llena. Se siguen tomando y confirmando consultas; las observaciones quedan pendientes.
-  \item Se mata el primario justo después de confirmar consultas. Cada consulta en curso termina confirmada una sola vez tras la promoción; ninguna entrada clínica perdida.
+  \item Se pierde una confirmación y se conserva la reserva vigente. Reproducir el evento del mismo intento confirma una sola vez. Repetir sin evento hasta que venza la reserva: el pedido conserva su antigüedad y se libera al médico.
+  \item Perder a la vez la reserva del primario y el evento en el espejo. La sala huérfana se cierra, se revocan sus permisos y no se afecta una asignación posterior. Ensayar con el pedido sobreviviente y con el pedido perdido. Las entradas clínicas ya confirmadas se conservan.
+  \item Bloquear la admisión en el ingreso y en la cola con pedidos elegibles. El indicador desde el primer intento cuenta los errores y vencimientos aunque no haya reservas. Las sondas detectan el corte aun cuando ningún pedido alcance el ingreso.
   \item Se saturan los medios durante 16~minutos. Los pedidos con 15~minutos se cierran sin atención con su causa; ninguno queda a la vez confirmado y cerrado.
   \item Se presenta la \emph{cookie} de avisos ante las API clínicas. Ninguna la acepta.
 \end{itemize}
@@ -448,8 +469,9 @@ quedan en Ceph RGW y la fila guarda su clave y su SHA-256.
 \paragraph{Recuperación ante corrupción o borrado.}
 Si un error de aplicación o de operación corrompe o borra datos, la
 réplica síncrona ya lo copió. pgBackRest archiva el WAL de forma continua
-con \texttt{archive\_timeout} de 60~s, así que el punto recuperable queda
-a un minuto o menos del incidente (RPO supuesto). Operaciones aísla la
+con \texttt{archive\_timeout} de 60~s. El objetivo es recuperar hasta un
+minuto antes de la primera escritura corrupta. Se mide con el último
+WAL completo y comprobado en el otro sitio. Operaciones aísla la
 base afectada, elige un punto anterior al incidente y restaura en un
 entorno separado desde el respaldo y el WAL archivado. Antes de habilitar
 las escrituras, verifica la integridad contra las raíces Merkle, la
@@ -458,14 +480,16 @@ servicio en 4~horas o menos desde que se declara la restauración
 (supuesto). Mientras dura, las escrituras quedan pendientes en las
 bandejas, como en la caída de un sitio.
 
-Con la restauración se pierde todo lo confirmado después del punto
-restaurado: lo previo al incidente y también lo registrado hasta que se
-detectó, que puede ser hasta 24~horas. Para no perderlas en silencio, se concilian
-con los eventos \emph{entrada.confirmada} retenidos en JetStream: cada
+La restauración deja fuera lo confirmado después del punto elegido.
+Además del intervalo previo al incidente medido por el RPO, se concilia
+la actividad entre la primera escritura corrupta y la detección
+(ventana de hasta 24~horas en el escenario de diseño). Se compara la
+base restaurada con los eventos \emph{entrada.confirmada} retenidos en JetStream: cada
 identificador que falta en la base restaurada se informa al médico que
 la registró, con la consulta y la hora, para que la vuelva a registrar
-como entrada nueva. La verificación diaria de las raíces Merkle detecta
-una alteración dentro de las 24~horas, dentro de la retención de 7~días.
+como entrada nueva. El ensayo supone detección dentro de 24~horas,
+por ejemplo al verificar las raíces Merkle de un lote sellado. Los
+identificadores se conservan 7~días para la conciliación.
 
 Sin quórum de Patroni se bloquea la promoción. La lectura degradada
 requiere auditoría durable aunque el historial esté disponible. Perder
@@ -563,19 +587,20 @@ y la del paciente no son de la plataforma y el navegador no puede marcar
 el tráfico HTTP con DSCP. La descarga respeta un presupuesto atado al
 nivel del video, y el servidor solo entrega archivos ya preparados.
 
-\emph{Preparación durante la espera.} Mientras el paciente espera en la
-cola, el servidor reúne lo que hay: aportes anteriores, el bus si el
-paciente dio su consentimiento y lo que el paciente sube por tus. La
-cuarentena y la conversión generan los derivados DICOMweb en HTJ2K
-progresivo. En la cola todavía no hay
-médico asignado. Desde que un médico toma el pedido, su visor precarga el
-informe, las vistas previas y la serie principal hasta que empieza el
-video.
+\emph{Preparación durante la espera y la reserva.} El servidor reúne
+aportes anteriores, antecedentes del bus autorizados por el paciente y
+archivos subidos por tus. La cuarentena y la conversión preparan los
+derivados DICOMweb en HTJ2K progresivo, sus vistas previas y el manifiesto
+en el sitio de la consulta. Durante la reserva, el dispositivo del médico
+puede cargar el código del visor y establecer la conexión. El informe,
+las imágenes, sus metadatos y las URL firmadas permanecen en el servidor
+hasta la confirmación.
 
 
-\emph{Apertura.} La API concede y audita el permiso por serie.
-El visor muestra primero
-la imagen a baja resolución y coteja las instancias con el manifiesto;
+\emph{Apertura.} Con la consulta confirmada, la API verifica que el médico
+está asignado, autoriza y audita la apertura, y emite el permiso por serie.
+El visor prioriza la primera imagen útil en baja resolución dentro de
+su presupuesto y después trae el detalle. Coteja las instancias con el manifiesto;
 si falta alguna, indica que la serie está incompleta.
 
 \emph{Presupuesto por nivel.} Cada 2~s la señalización le envía al visor
@@ -600,7 +625,7 @@ Nivel del video & Presupuesto & Qué se descarga \\
 Nivel del video & Presupuesto & Qué se descarga \\
 \midrule
 \endhead
-Reservada, antes del video & Hasta 20~Mbps & Informe, vistas previas y serie principal \\
+Reservada & 0 para contenido clínico & Solo recursos estáticos del visor \\
 0 & Estimado menos 2,5~Mbps, con tope de 20~Mbps & Todo, en orden de visualización \\
 1 & Estimado menos 1~Mbps, sin descarga de fondo & Solo la serie abierta \\
 2 & 15\,\% del estimado como máximo & Vistas previas y un corte a pedido \\
@@ -629,11 +654,11 @@ se solicita repetir la subida; lo ya guardado se sirve desde el otro
 sitio. Para una VM caída se propone recuperar el frente en hasta 30~s.
 
 \paragraph{Justificación.}
-Precargar desde la reserva aprovecha los segundos previos al video, cuando
-todavía no hay competencia por el enlace; esperar a la confirmación
-simplificaría el flujo, pero la primera imagen llegaría con la llamada en
-curso. Como el navegador no puede marcar prioridades en una red ajena, el
-límite se impone en el emisor y el frente solo limita la tasa como respaldo.
+Preparar las vistas previas y el primer corte en el servidor aprovecha la
+espera sin adelantar el acceso del médico. Transferirlos después de la
+confirmación agrega la demora de la primera solicitud. Por eso se mide
+la primera imagen con un estudio ya procesado y con presupuesto de nivel~0.
+El límite se impone en el cliente y el frente limita la tasa como respaldo.
 
 \paragraph{Verificación.}
 Las pruebas se hacen con el cifrado por cuadro activo y con red emulada
@@ -643,8 +668,8 @@ en el enlace del médico y del paciente.
   \item Abrir una tomografía con el enlace del médico limitado a 6~Mbps. 0 descensos de nivel del video y ningún congelamiento de más de 500~ms.
   \item El paciente sube una tomografía durante la consulta. El video del paciente no baja de nivel; la subida se pausa y se retoma.
   \item Bajar el ancho de banda del médico al nivel~2 durante una descarga. El presupuesto baja en 2~s o menos; el video conserva el nivel~2.
-  \item Abrir una serie precargada desde la reserva. Primera imagen útil con \(p_{95}\leq2\)~s (supuesto).
-  \item Abrir una radiografía sin precarga en el nivel~0. Primera imagen con \(p_{95}\leq5\)~s (supuesto).
+  \item Pedir el informe, el manifiesto, una vista previa o una URL de serie desde una reserva. Se deniega sin entregar datos. Repetir con la consulta confirmada, el médico asignado, el estudio preparado en el servidor y nivel~0: desde la apertura hasta la primera imagen útil, \(p_{95}\leq2\)~s como objetivo propuesto.
+  \item Abrir una radiografía sin preparación previa en el nivel~0. Primera imagen con \(p_{95}\leq5\)~s (supuesto).
   \item 60 visores abiertos a la vez sobre un solo sitio. Egreso de al menos 1~Gbps con TTFB \(p_{99}\leq200\)~ms (supuesto).
   \item Usar una URL firmada después del cierre. 403 en 1~s o menos; caché del visor vacía.
   \item Pedir un estudio de otro paciente con un token válido de otra consulta. 403 siempre.
@@ -655,8 +680,9 @@ en el enlace del médico y del paciente.
 \paragraph{Ensayos de ingesta y custodia.}
 
 \begin{itemize}[nosep]
-  \item Una serie de 150~MB con un enlace de 20~Mbps se abre con
-        p95 $\le 60$~s (supuesto).
+  \item Con 20~Mbps útiles para el estudio y margen en el presupuesto
+        agregado, una serie de 150~MB se abre con p95 $\le 60$~s
+        (supuesto).
   \item Una subida de 1~GB cortada a la mitad se retoma desde donde quedó.
   \item Cuarentena: un corpus de DICOM malformados y de archivos que son a
         la vez DICOM y ejecutables no llega a Orthanc y no provoca caídas
